@@ -113,3 +113,18 @@ test('a review leaves the lists once a visit is booked, a call says booked, or t
   assert.equal(back.status, 200, JSON.stringify(back.body));
   assert.equal(await review(b), undefined, 'met: off the follow-up list');
 });
+
+test('a full hour takes one extra booking per doctor, no more', async () => {
+  const owner = await as('owner@demo.clinic'); const desk = await as('reception@demo.clinic');
+  const cfg = (await owner('GET', '/config')).body;
+  const doc = cfg.practitioners[0].id; const branchId = cfg.branches[0].id;
+  const s = (await owner('POST', '/sessions', { branchId, practitionerId: doc, day: addDays(today(), 9), startTime: '09:00', endTime: '10:00', capacity: 1 })).body;
+  const reg = async (fullName: string) => (await desk('POST', '/patients?force=1', { fullName })).body.id as string;
+  const [a, b, c] = [await reg('Extra A'), await reg('Extra B'), await reg('Extra C')];
+  assert.equal((await desk('POST', '/appointments', { sessionId: s.id, patientId: a })).status, 200);
+  assert.equal((await desk('POST', '/appointments', { sessionId: s.id, patientId: b })).body.code, 'WINDOW_FULL');
+  const extra = await owner('POST', '/appointments', { sessionId: s.id, patientId: b, overbook: true });
+  assert.equal(extra.status, 200, JSON.stringify(extra.body));
+  const more = await owner('POST', '/appointments', { sessionId: s.id, patientId: c, overbook: true });
+  assert.equal(more.status, 409); assert.equal(more.body.code, 'WINDOW_FULL'); assert.equal(more.body.extraTaken, true);
+});

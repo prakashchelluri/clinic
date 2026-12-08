@@ -52,7 +52,7 @@ const SIT: Record<string, [string, string]> = { done: ['Done', 'bg-sage text-whi
 export function CourseList() {
   const nav = useNavigate(); const { perms } = useOutletContext<any>();
   const [f, setF] = useState<Stage | 'all'>('all'); const [sel, setSel] = useState<string | null>(null);
-  const [act, setAct] = useState<'schedule' | 'course' | null>(null);
+  const [act, setAct] = useState<'schedule' | 'course' | 'pay' | null>(null);
   const [q] = usePageSearch('Find a course: patient or procedure');
   const r = useQuery({ queryKey: ['procedure-plans'], queryFn: () => get('/procedure-plans'), refetchInterval: 30000 });
   if (r.isError && !r.data) return <LoadError onRetry={() => r.refetch()} />;
@@ -89,15 +89,15 @@ export function CourseList() {
           </tbody>
         </table>
       </div>
-      {d && !act && <CourseSide p={d} canBook={can(perms, 'worklist.write')} onClose={() => setSel(null)} onSchedule={() => setAct('schedule')} onCourse={() => setAct('course')} onRecord={() => nav(`/patients/${d.patient.id}`)} />}
+      {d && !act && <CourseSide p={d} canBook={can(perms, 'worklist.write')} onClose={() => setSel(null)} onSchedule={() => setAct('schedule')} onCourse={() => setAct('course')} onPay={() => setAct('pay')} onRecord={() => nav(`/patients/${d.patient.id}`)} />}
       {d && act === 'schedule' && <ScheduleModal rec={{ id: d.id, procedureId: d.procedureId, sittings: d.sittings, dueOn: d.dueOn, patient: d.patient }} sitting={d.next ?? undefined} onClose={() => { setAct(null); refresh(); }} />}
-      {d && act === 'course' && <CourseDialog rec={{ id: d.id, procedureId: d.procedureId, procedure: d.procedure, sittings: d.sittings, amountPaise: d.amountPaise, package: d.package, patient: d.patient }} patientId={d.patient.id} patientName={d.patient.fullName} onClose={() => { setAct(null); refresh(); }} />}
+      {d && (act === 'course' || act === 'pay') && <CourseDialog payNow={act === 'pay'} rec={{ id: d.id, procedureId: d.procedureId, procedure: d.procedure, sittings: d.sittings, amountPaise: d.amountPaise, package: d.package, patient: d.patient }} patientId={d.patient.id} patientName={d.patient.fullName} onClose={() => { setAct(null); refresh(); }} />}
     </div>
   );
 }
 
 /** One course on the right: where it stands, each sitting, the money, and the one or two things to do next. */
-function CourseSide({ p, canBook, onClose, onSchedule, onCourse, onRecord }: { p: any; canBook: boolean; onClose: () => void; onSchedule: () => void; onCourse: () => void; onRecord: () => void }) {
+function CourseSide({ p, canBook, onClose, onSchedule, onCourse, onPay, onRecord }: { p: any; canBook: boolean; onClose: () => void; onSchedule: () => void; onCourse: () => void; onPay: () => void; onRecord: () => void }) {
   const s = standing(p); const open = p.stage !== 'finished';
   return (
     <Drawer title={p.patient.fullName} subtitle={`${p.procedure} · ${p.sittings} sessions${p.gapDays ? `, every ${p.gapDays} days` : ''}${p.doctor ? ` · ${p.doctor}` : ''}`} width="max-w-md" onClose={onClose}>
@@ -120,7 +120,7 @@ function CourseSide({ p, canBook, onClose, onSchedule, onCourse, onRecord }: { p
       <div className="flex flex-wrap gap-2 border-t border-line/60 pt-4">
         {p.stage === 'advised' ? <button className="btn btn-sm btn-primary" onClick={onCourse}>Quote and payment</button>
           : open && canBook ? <button className="btn btn-sm btn-primary" onClick={onSchedule}>{p.next ? 'Move session' : `Schedule session ${p.doneSittings + 1}`}</button> : null}
-        {p.stage !== 'advised' && (p.totalPaise == null ? open && p.listPaise != null : p.stillToPayPaise > 0) && <button className="btn btn-sm" onClick={onCourse}>{p.totalPaise == null ? 'Pay for sessions' : 'Take payment'}</button>}
+        {p.stage !== 'advised' && (p.totalPaise == null ? open && p.listPaise != null : p.stillToPayPaise > 0) && <button className="btn btn-sm" onClick={p.totalPaise == null ? onCourse : onPay}>{p.totalPaise == null ? 'Pay for sessions' : 'Take payment'}</button>}
         <button className="btn btn-sm" onClick={onRecord}><Icon name="eye" />View profile</button>
       </div>
     </div>

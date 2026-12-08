@@ -270,6 +270,7 @@ function FollowUp({ days, disabled, onChange }: { days: number | null; disabled?
           <input ref={cal} type="date" tabIndex={-1} aria-hidden className="pointer-events-none absolute inset-0 opacity-0" min={today} value={days ? iso(days) : ''} disabled={disabled} onChange={(e) => { const d = e.target.value ? Math.round((Date.parse(e.target.value) - Date.parse(today)) / 86400000) : 0; const n = d > 0 ? Math.min(365, d) : null; setV(n ? afterText(n) : ''); set(n); }} /></span>
       </div>
       <div className="mt-2 flex flex-wrap gap-1.5">{((() => { const n = Math.max(1, Math.min(365, parseInt(v, 10) || 1)); const pl = (w: string) => `${n} ${w}${n === 1 ? '' : 's'}`;
+        if (!/^\s*\d+\s*$/.test(v)) return [[7, '1 week'], [14, '2 weeks'], [21, '3 weeks'], [30, '1 month']] as [number, string][]; // nothing typed yet: the usual choices
         return ([[n, pl('day')], ...(n * 7 <= 365 ? [[n * 7, pl('week')]] : []), ...(n <= 12 ? [[n * 30, pl('month')]] : [])] as [number, string][]); })()).map(([d, l]) => <button key={l} type="button" disabled={disabled} aria-pressed={days === d} className={days === d ? 'pick-chip' : 'toggle-opt'} onClick={() => { setV(afterText(d)); set(days === d ? null : d); }}>{l}</button>)}</div>
     </div>
   );
@@ -706,7 +707,7 @@ export function Encounter() {
                 detail={(o) => { const m = meds.find((x: any) => x.name === o); const c = m && stock.data ? stock.data[m.id] ?? 0 : null; return c === null ? null : c ? `${c} in stock` : 'out of stock'; }}
                 onChange={(v) => { const m = meds.find((x: any) => x.name === v); upd(k, { name: v, medicineId: m?.id ?? null, ...(m ? { dose: m.defaults?.dose, route: m.defaults?.route, frequency: m.defaults?.frequency, durationDays: m.defaults?.durationDays, durationNote: null, instructions: m.defaults?.instructions } : {}) }); }} />
                 {/* a brand reads with what it is under it */}
-                {medOf(i)?.generic && medOf(i).generic !== i.name && <div className="-mt-1.5 truncate px-2 pb-1.5 text-[11px] text-muted">{medOf(i).generic}</div>}</td>
+                {medOf(i)?.generic && !i.name.toLowerCase().includes(String(medOf(i).generic).trim().toLowerCase()) && <div className="-mt-1.5 truncate px-2 pb-1.5 text-[11px] text-muted">{medOf(i).generic}</div>}</td>
               {/* empty cells read as examples, faded and in italics, never as values */}
               <td className={cell}><input aria-label="Unit per dose" className={`cell-in ${PH}`} placeholder="e.g. 1 tablet" value={i.dose ?? ''} disabled={off} onChange={(ev) => upd(k, { dose: ev.target.value })} /></td>
               <td className={cell}><Combo label="Frequency" className={`cell-in ${PH}`} placeholder="e.g. 1-0-1" value={i.frequency ?? ''} options={FREQ} disabled={off} onChange={(v) => upd(k, { frequency: v })} /></td>
@@ -1012,7 +1013,7 @@ export function Encounter() {
           </aside>
           {(() => {
             const used: Record<string, boolean> = { tests: tests.length > 0, procedures: recs.some((r) => r.kind === 'procedure'), referral: !!(data.referral?.to || data.referral?.reason) };
-            const OPT_TITLE: Record<string, string> = { tests: 'Investigations', procedures: 'Procedures', referral: 'Referral' };
+            const OPT_TITLE: Record<string, string> = { referral: 'Referral' }; // Investigations and Procedures are always on the pad: an added-but-empty section used to vanish on save
             const waiting = !readOnly ? order.filter((k) => !LEFT[k] && k in OPT_TITLE && !used[k] && !addedSecs.has(k) && !padOf(k).required) : [];
             const secs = order.filter((k) => !LEFT[k] && k !== 'results' && !waiting.includes(k)); // results live in the Reports & records drawer
             return <div className="pad-sheet min-w-0 space-y-3">

@@ -83,7 +83,7 @@ export function TakePayment({ patientId, patientName, ahead, onlyBill, onClose }
   const bl = useQuery({ queryKey: ['bills', 'patient', patientId], queryFn: () => get(`/patients/${patientId}/bills`) });
   const ready = t.data && cs.data && asks.data && adv.data && bl.data; const gstOn = !!cfg?.tenant?.settings?.gstin;
   return (
-    <Modal title={onlyBill ? "Collect payment" : "Generate invoice"} subtitle={`${patientName} · prices from the clinic price list${gstOn ? ', GST included' : ''}`} onClose={onClose} width="max-w-6xl">
+    <Modal title={onlyBill ? "Collect payment" : "Generate Invoice"} subtitle={`${patientName} · prices from the clinic price list${gstOn ? ', GST included' : ''}`} onClose={onClose} width="max-w-6xl">
       {!ready ? <div className="text-sm text-muted">Loading…</div> : <BillForm patientId={patientId} patientName={patientName} ahead={ahead} onlyBill={onlyBill} invoiceNo={Object.fromEntries((bl.data?.bills ?? []).map((b: any) => [b.id, b.invoiceNo]))} tl={t.data} courses={cs.data} asks={asks.data} advPaise={adv.data.balancePaise} dayClosed={!!adv.data.dayClosed} cfg={cfg} perms={perms} onClose={onClose} />}
     </Modal>
   );
@@ -258,7 +258,7 @@ function BillForm({ patientId, patientName, ahead, onlyBill, invoiceNo, tl, cour
               <td className="pr-3 text-right tabular-nums"><b>{money(g - o)}</b>{o > 0 && <div className="text-xs text-muted">−{money(o)} off</div>}</td>
             </tr>; })}</tbody>
         </table></div>
-        <div className="text-xs text-muted">{gstOn ? 'Prices include GST. ' : ''}Consultation fees are taken at check-in; medicines at the pharmacy.</div>
+        <div className="text-xs text-muted">{gstOn ? 'Prices include GST.' : ''}</div>
         <div className={off > 0 ? '' : 'invisible'} aria-hidden={off > 0 ? undefined : true}><label className="label" htmlFor="bill-why">Reason for the discount</label><input id="bill-why" className="input" maxLength={200} tabIndex={off > 0 ? undefined : -1} placeholder="for example: staff family, second course" value={why} onChange={(e) => setWhy(e.target.value)} /></div>
         {asks.some((a) => a.status === 'pending') && <div className="text-xs text-muted">Waiting for approval: {asks.filter((a) => a.status === 'pending').map((a) => `${money(a.offPaise)} off (${a.reason}), asked by ${a.askedBy}`).join(' · ')}</div>}
       </div>

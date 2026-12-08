@@ -1,7 +1,7 @@
 import { useState } from 'react';
 import { useMutation, useQuery } from '@tanstack/react-query';
 import { del, errText, get, post, qc, today } from './api';
-import { Icon, Modal, Skeleton, toast } from './ui';
+import { fmtTime, Icon, Modal, Skeleton, toast } from './ui';
 
 export type ChangeKind = 'late' | 'break' | 'early' | 'extra' | 'away' | 'stop';
 const toMin = (t: string) => { const [h, m] = t.split(':').map(Number); return h * 60 + m; };
@@ -96,7 +96,7 @@ export function ChangeMyDay({ practitionerId, name, initialKind = 'late', initia
             {details && <>
               <div className="max-h-48 overflow-y-auto rounded-[8px] border border-line">{affected.map((a) => (
                 <div key={a.id} className="flex items-center gap-3 border-t border-line px-3 py-1.5 text-[13px] first:border-t-0">
-                  <b className="w-11 shrink-0 font-medium">{a.time}</b><span className="min-w-0 flex-1 truncate">{a.name}{a.status === 'arrived' ? <span className="text-muted"> · waiting</span> : ''}</span>
+                  <b className="w-[4.5rem] shrink-0 font-medium">{fmtTime(a.time)}</b><span className="min-w-0 flex-1 truncate">{a.name}{a.status === 'arrived' ? <span className="text-muted"> · waiting</span> : ''}</span>
                   {kind !== 'late' && handling === 'move' ? <span className="shrink-0 text-xs text-muted">{a.to ? `→ ${dayLabel(a.to.day)} ${a.to.startTime}` : 'asked to pick'}</span> : a.phone && <span className="shrink-0 text-xs text-muted">{a.phone}</span>}
                 </div>))}</div>
               {sample && handling !== 'call' && <div className="rounded-[8px] bg-[#F0FDF4] px-3 py-2 text-[13px] leading-snug text-[#14532D]">
@@ -110,7 +110,7 @@ export function ChangeMyDay({ practitionerId, name, initialKind = 'late', initia
         {kind === 'stop' && ready && <div className="text-[13.5px] text-muted">Nobody is messaged. Everyone already booked stays booked.</div>}
 
         {existing.length > 0 && <div className="text-[13px]"><div className="text-muted">Already changed on {dayLabel(day)}</div>
-          {existing.map((b: any) => <div key={b.id} className="mt-1 flex items-center gap-2"><span className="flex-1">{b.note ?? b.kind}{b.startTime !== b.endTime && b.kind !== 'leave' ? ` · ${b.startTime}–${b.endTime}` : ''}</span><button className="font-medium text-clay hover:underline" disabled={undo.isPending} onClick={() => undo.mutate(b.id)}>Undo</button></div>)}</div>}
+          {existing.map((b: any) => <div key={b.id} className="mt-1 flex items-center gap-2"><span className="flex-1">{b.note ?? b.kind}{b.startTime !== b.endTime && b.kind !== 'leave' ? ` · ${fmtTime(b.startTime)}–${fmtTime(b.endTime)}` : ''}</span><button className="font-medium text-clay hover:underline" disabled={undo.isPending} onClick={() => undo.mutate(b.id)}>Undo</button></div>)}</div>}
 
         <div className="modal-foot">
           {onRoutine && <button className="btn btn-ghost btn-sm" onClick={onRoutine}>Weekly hours</button>}

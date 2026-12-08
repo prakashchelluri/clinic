@@ -417,8 +417,9 @@ export function schedulingRoutes(app: FastifyInstance) {
     // The doctor is away for the whole hour (leave, holiday, gone early): no booking there, not even an overbooking.
     if (w.effectiveCapacity === 0 && w.reductions.length) throw new HttpError(409, 'DOCTOR_AWAY', { reductions: w.reductions });
     const full = w.allocated + places > w.effectiveCapacity;
-    if (full && !(overbook && can(req.perms, 'appointment.overbook'))) {
-      throw new HttpError(409, 'WINDOW_FULL', { alternatives: all.filter((x) => x.free >= places).map((x) => ({ id: x.id, startTime: x.startTime, endTime: x.endTime, free: x.free, practitionerId: x.practitionerId })), overrideRequires: 'appointment.overbook', reductions: w.reductions });
+    if (full && !(overbook && can(req.perms, 'appointment.overbook') && w.allocated + places <= w.effectiveCapacity + 1)) { // one extra booking per doctor per hour, never more
+      const extraTaken = w.allocated >= w.effectiveCapacity + 1 && overbook;
+      throw new HttpError(409, 'WINDOW_FULL', { alternatives: all.filter((x) => x.free >= places).map((x) => ({ id: x.id, startTime: x.startTime, endTime: x.endTime, free: x.free, practitionerId: x.practitionerId })), overrideRequires: 'appointment.overbook', reductions: w.reductions, extraTaken });
     }
     return { w, full };
   }

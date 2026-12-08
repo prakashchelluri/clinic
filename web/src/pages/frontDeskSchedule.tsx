@@ -4,7 +4,7 @@ import { useNavigate, useOutletContext } from 'react-router';
 import { can } from '../App';
 import { ProcedureDrawer } from '../procDrawer';
 import { get, patch, qc, errText, ApiError } from '../api';
-import { Floating, cap, Icon, Segmented, Skeleton, Tabs, ask, toast } from '../ui';
+import { fmtTime, Floating, cap, Icon, Segmented, Skeleton, Tabs, ask, toast } from '../ui';
 import { told } from '../apptDrawer';
 import { RoomBooking } from '../roomBooking';
 
@@ -69,10 +69,10 @@ export function DaySchedule({ today, visitsToday, doctors, rooms, selectedId, ki
   const [over, setOver] = useState<string | null>(null);
   const move = useMutation({
     mutationFn: ({ appt, to, overbook }: any) => patch(`/appointments/${appt.id}`, { sessionId: to.id, overbook }),
-    onSuccess: (r: any, { appt, to }: any) => { ['calendar', 'frontdesk', 'queue'].forEach((k) => qc.invalidateQueries({ queryKey: [k] })); toast(`${appt.name} moved to ${to.startTime}. ${told(r?.whatsapp)}`); },
+    onSuccess: (r: any, { appt, to }: any) => { ['calendar', 'frontdesk', 'queue'].forEach((k) => qc.invalidateQueries({ queryKey: [k] })); toast(`${appt.name} moved to ${fmtTime(to.startTime)}. ${told(r?.whatsapp)}`); },
     onError: (e: any, vars: any) => {
-      if (e instanceof ApiError && e.body?.code === 'WINDOW_FULL' && canOverbook && !vars.overbook) {
-        ask({ title: `${vars.to.startTime} is full`, body: `Move ${vars.appt.name} into it anyway? It will go over the places set for that hour.`, confirmLabel: 'Add anyway (over the limit)', cancelLabel: 'Leave it' }).then((r) => { if (r) move.mutate({ ...vars, overbook: true }); });
+      if (e instanceof ApiError && e.body?.code === 'WINDOW_FULL' && canOverbook && !vars.overbook && !e.body?.extraTaken) {
+        ask({ title: `${vars.to.startTime} is full`, body: `Move ${vars.appt.name} into it as one extra? Only one extra is allowed in an hour.`, confirmLabel: 'Add one extra (over the limit)', cancelLabel: 'Leave it' }).then((r) => { if (r) move.mutate({ ...vars, overbook: true }); });
         return;
       }
       toast(errText(e), 'err');

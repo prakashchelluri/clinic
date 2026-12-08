@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react';
 import { useQuery, useMutation } from '@tanstack/react-query';
 import { get, post, today, uuid, ApiError, errText, useConfig } from '../api';
-import { Drawer, Avatar, Chip, Empty, Icon, Skeleton, toast, NumInput, ask } from '../ui';
+import { fmtTime, Drawer, Avatar, Chip, Empty, Icon, Skeleton, toast, NumInput, ask } from '../ui';
 import { FlagChips } from '../flags';
 import { normPhone, searchText, looksLikePhone } from '../phone';
 import { told } from '../apptDrawer';
@@ -58,7 +58,7 @@ export function NewBooking({ cfg, me, initialPatient, initialDay, initialDoc, on
               const tone = w.free <= 0 ? 'rose' : w.free <= 2 ? 'amber' : 'sage';
               return (
                 <button key={w.id} role="radio" aria-checked={win?.id === w.id} onClick={() => setWin(w)} className={`tap rounded-2xl border px-2 py-2.5 text-left transition-shadow ${win?.id === w.id ? 'border-ink bg-surface ring-1 ring-ink' : 'border-line bg-surface hover:bg-surface-2'} ${w.effectiveCapacity === 0 ? 'opacity-50' : ''}`}>
-                  <div className="font-semibold">{w.startTime}</div>
+                  <div className="font-semibold">{fmtTime(w.startTime)}</div>
                   <Chip tone={tone as any} className="mt-1 !text-[10.5px]">{w.free > 0 ? `${w.free} free` : 'full'}</Chip>
                 </button>
               );
@@ -127,11 +127,11 @@ export function BookForm({ session, arriveEarly, onDone, initialPatient }: { ses
     },
     onError: (e: any) => setErr(e instanceof ApiError ? e.body : { code: e.message }),
   });
-  const addAnyway = async () => { if (await ask({ title: 'This time is full', body: `Add ${newName || 'this patient'} anyway? It goes over the places set for ${session.startTime}.`, confirmLabel: 'Add anyway', cancelLabel: 'Leave it' })) book.mutate(true); };
+  const addAnyway = async () => { if (await ask({ title: 'This time is full', body: `Add ${newName || 'this patient'} as one extra? Only one extra is allowed in an hour; it goes over the places set for ${fmtTime(session.startTime)}.`, confirmLabel: 'Add anyway', cancelLabel: 'Leave it' })) book.mutate(true); };
   const arriveBy = minus(session.startTime, arriveEarly);
   return (
     <div className="space-y-3">
-      <div className="flex items-baseline gap-2"><div className="serif text-xl">Book {session.startTime}–{session.endTime}</div><Chip tone="clay">{session.free} free</Chip></div>
+      <div className="flex items-baseline gap-2"><div className="serif text-xl">Book {fmtTime(session.startTime)}–{fmtTime(session.endTime)}</div><Chip tone="clay">{session.free} free</Chip></div>
       <div className="text-xs text-muted bg-paper rounded-xl p-3 flex gap-2"><Icon name="phone" className="h-4 w-4 shrink-0 text-clay" /><span>Tell the caller: <b className="text-ink">arrive by {arriveBy}</b>, the wait can be 30–45 minutes. No exact time is promised.</span></div>
       {services.length > 0 && (
         <div role="radiogroup" aria-label="Visit type" className="flex flex-wrap gap-1.5">
@@ -158,8 +158,8 @@ export function BookForm({ session, arriveEarly, onDone, initialPatient }: { ses
         <label className="flex items-center gap-2"><input type="checkbox" checked={notify} onChange={(e) => setNotify(e.target.checked)} />Send confirmation</label>
       </div>
       {repeatBad && <div className="text-xs text-rose -mt-1">Repeat between 2 and 26 visits.</div>}
-      {err && <div className="text-xs text-rose anim-fade-in">{err.code === 'WINDOW_FULL' ? <>This time is full. Free times: {err.alternatives.map((a: any) => `${a.startTime} (${a.free})`).join(', ') || 'none today'}.</> : errText({ body: err })}</div>}
-      <div className="modal-foot">{err?.code === 'WINDOW_FULL' && <button className="btn anim-fade-in" onClick={addAnyway}>Add anyway (over the limit)</button>}<button className="btn btn-primary" disabled={book.isPending || (!patientId && (newName.length < 2 || needChoice || searchErr || checking)) || phoneBad || repeatBad} onClick={() => book.mutate(false)}><Icon name="check" />{needChoice ? 'Pick a patient or “Someone new”' : 'Book'}</button></div>
+      {err && <div className="text-xs text-rose anim-fade-in">{err.code === 'WINDOW_FULL' ? <>This time is full{err.extraTaken ? ', and its one extra place is taken' : ''}. Free times: {err.alternatives.map((a: any) => `${fmtTime(a.startTime)} (${a.free})`).join(', ') || 'none today'}.</> : errText({ body: err })}</div>}
+      <div className="modal-foot">{err?.code === 'WINDOW_FULL' && !err.extraTaken && <button className="btn anim-fade-in" onClick={addAnyway}>Add one extra (over the limit)</button>}<button className="btn btn-primary" disabled={book.isPending || (!patientId && (newName.length < 2 || needChoice || searchErr || checking)) || phoneBad || repeatBad} onClick={() => book.mutate(false)}><Icon name="check" />{needChoice ? 'Pick a patient or “Someone new”' : 'Book'}</button></div>
     </div>
   );
 }
