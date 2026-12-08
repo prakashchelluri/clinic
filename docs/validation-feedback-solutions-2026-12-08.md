@@ -29,10 +29,10 @@ Where I could, I named the file the change lands in. Items marked **(check)** re
 **Fix:** one formatter, 12-hour with am/pm everywhere ("10:30 am"), used by Calendar, New booking, drawers and Calls. Today the code builds times in five different ways (`Intl.DateTimeFormat` with `hour12:false` in `apptDrawer.tsx`, `dayChange.tsx`, `Booking.tsx`; `toLocaleTimeString` in `FrontDesk.tsx`, `Encounter.tsx`; a custom `clock()` in `Display.tsx`). Replace them with the existing `fmtTime` in `web/src/ui.tsx`.
 **Open question:** you said "consistent", not which. I propose 12-hour because patients and the receptionist read it that way. Say so if the doctor prefers 24-hour.
 
-### A4. Current hour shows "Now" but not whether slots are free
+### A4. Current hour shows "Now" but not whether slots are free - DONE 8 Dec
 **Fix:** the "Now" hour label also carries "3 of 8 free" (same count the hour rows already show). Colour: green free, amber under 25 % left, red full. This reuses the hourly-window count, no new data.
 
-### A5. Doctor-wise slot visibility when all doctors are shown
+### A5. Doctor-wise slot visibility when all doctors are shown - DONE 8 Dec
 **Fix:** in the all-doctors view each doctor column header shows "Booked 5 · Free 3" for the visible day, and the hour rows show a tiny per-doctor dot strip. Keep the overall count too. This is the receptionist's decision view, so it sits in the column header where the eye already is.
 
 ---
@@ -53,7 +53,7 @@ Where I could, I named the file the change lands in. Items marked **(check)** re
 
 Then search the Pharmacy pages and `Help.tsx` for "issue", "part" and "parts" and replace them with pharmacy words (dispense, stock, batch). Internal field names stay as they are, so there is no migration.
 
-### B2. Pharmacy layout feels off: the selected patient looks different from the other patients' tabs
+### B2. Pharmacy layout feels off: the selected patient looks different from the other patients' tabs - DONE 8 Dec
 **Seen:** the open patient ("Varshini") is shown in a different style from the others in the queue.
 **Fix:** one queue row component. The selected row is the same row with a highlight (left bar and tint), not a different card. The detail panel on the right carries the patient's name and chips. **(check)** against the screenshot at full size.
 
@@ -70,7 +70,7 @@ Then search the Pharmacy pages and `Help.tsx` for "issue", "part" and "parts" an
 ### C3. Pre-screening data visible in the main doctor's Rx form
 **Fix:** a "Pre-screening" strip at the top of the pad, collapsed, showing what the junior captured (vitals, complaints, diagnosis, checklist answers). Each item has "Use" which copies it into the pad. No retyping, and the source is labelled "from Dr X" so it is not mistaken for the main doctor's own entry.
 
-### C4. Checklist layout in the pre-screening Rx form
+### C4. Checklist layout in the pre-screening Rx form - DONE 8 Dec
 **Fix:** group the checklist questions under headings, two columns on wide screens, yes/no as toggles, one line per question. Confirm the actual question list with the doctor before laying it out.
 
 ### C5. Investigations and Procedures should be default sections, and must survive Save - DONE 8 Dec
@@ -82,7 +82,7 @@ Then search the Pharmacy pages and `Help.tsx` for "issue", "part" and "parts" an
 ### C6. Follow-up choices - DONE 8 Dec
 **Fix:** quick chips "1 week · 2 weeks · 3 weeks · 1 month" above a clear date picker (today's date highlighted, next-clinic-days marked). The pad already has a free-typed field (`Encounter.tsx:257`); the chips go above it.
 
-### C7. Paediatric calculator in Medicines (Enhancement, under Issue 1)
+### C7. Paediatric calculator in Medicines (Enhancement, under Issue 1) - DONE 8 Dec
 **Ask:** the Consultation form should have a paediatric dose calculator in Medicines, so the doctor can work out the dose quickly (refer Tatva Practice).
 **Fix:** a "Dose" button on each medicine row opens a small popover: child weight (prefilled from vitals), mg/kg from the medicine library, strength per ml or per tablet, giving the dose to write in "Unit per dose". Needs a mg/kg field per medicine in Settings; start with the common paediatric medicines.
 **Also:** the Notion note says "2 weeks, 3 weeks follow-up compared to the current 1 day, 1 week, 1 month as quick select" - same as C6 above; the chips become 1 week, 2 weeks, 3 weeks, 1 month.
@@ -100,7 +100,7 @@ Then search the Pharmacy pages and `Help.tsx` for "issue", "part" and "parts" an
 ### D3. Payments for diagnostic tests
 **Fix:** tests become billable lines: a price per test in Settings, and test orders appear in Generate invoice (like procedures). Payment is taken against the patient, as agreed.
 
-### D4. Bulk test-result entry
+### D4. Bulk test-result entry - DONE 8 Dec
 **Fix:** one table per patient (test name · value · unit · flag), tab key moves down, one Save. Replaces open-each-test, close, open-next.
 **Where:** `web/src/pages/TestReports.tsx`.
 

@@ -38,13 +38,15 @@ export function ScreenBlock({ lists, answers, onAnswers, history, onHistory, dis
         {lists.map((l) => (
           <div key={l.name}>
             {/* no "All the rest: No": a question nobody asked must reach the doctor as Not asked, never as a clinical No */}
-            <div className="mb-1 flex items-center gap-2"><b className="text-[15px]">{l.name}</b></div>
+            <div className="mb-1.5 flex items-center gap-2 rounded-md bg-field px-2.5 py-1.5"><b className="text-[15px]">{l.name}</b><span className="ml-auto text-xs font-medium text-muted">{l.questions.filter((q) => answers[q.q]).length} of {l.questions.length}</span></div>
+            <div className="grid gap-x-8 lg:grid-cols-2">
             {l.questions.map((q) => { const a = answers[q.q]; return (
-              <div key={q.q} className="flex flex-wrap items-center gap-x-3 gap-y-1.5 border-t border-line/60 py-2 text-[14.5px] first:border-t-0">
+              <div key={q.q} className={`flex flex-wrap items-center gap-x-3 gap-y-1.5 border-t border-line/60 py-2 text-[14.5px] ${a?.a === 'yes' && q.detail ? 'lg:col-span-2' : ''}`}>
                 <span className="min-w-0 flex-1">{q.q}</span>
                 <YesNo label={q.q} value={a?.a} disabled={disabled} onChange={(v) => set(q.q, v ? { a: v, ...(v === 'yes' && a?.detail ? { detail: a.detail } : {}) } : undefined)} />
                 {a?.a === 'yes' && q.detail && <input aria-label={`${q.q} ${q.detail}`} className="input !py-1.5 text-sm basis-full" maxLength={120} placeholder={q.detail} value={a.detail ?? ''} disabled={disabled} onChange={(e) => set(q.q, { a: 'yes', detail: e.target.value })} />}
               </div>); })}
+            </div>
           </div>))}
       </div>}
     </div>

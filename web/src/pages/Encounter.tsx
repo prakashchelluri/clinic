@@ -254,6 +254,25 @@ function AdvicePicker({ options, have, onToggle, sets = [] }: { options: string[
   );
 }
 
+/** Paediatric dose: weight x mg per kg, divided by the strength, as ml or tablets. The doctor types the mg/kg; nothing here is prescribed for them. */
+function DoseCalc({ weight, names, onApply, onClose }: { weight: string; names: string[]; onApply: (row: number, dose: string) => void; onClose: () => void }) {
+  const [kg, setKg] = useState(weight); const [mgkg, setMgkg] = useState(''); const [mg, setMg] = useState(''); const [per, setPer] = useState('5'); const [unit, setUnit] = useState<'ml' | 'tablet'>('ml'); const [row, setRow] = useState(0);
+  const need = (Number(kg) || 0) * (Number(mgkg) || 0); const amount = unit === 'ml' ? (need / ((Number(mg) || 0) / (Number(per) || 1)) || 0) : need / (Number(mg) || 0) || 0;
+  const r = unit === 'ml' ? Math.round(amount * 10) / 10 : Math.round(amount * 4) / 4; const ok = need > 0 && Number.isFinite(r) && r > 0;
+  const text = ok ? `${r} ${unit === 'ml' ? 'ml' : r === 1 ? 'tablet' : 'tablets'}` : '';
+  return <Modal title="Dose calculator" subtitle="Child dose from weight. Check it before it goes on the prescription." onClose={onClose} width="max-w-md">
+    <div className="grid grid-cols-2 gap-3">
+      <label className="block"><span className="label">Weight (kg)</span><NumInput className="input" aria-label="Weight in kg" value={kg} onChange={(e) => setKg(e.target.value)} /></label>
+      <label className="block"><span className="label">Dose (mg per kg)</span><NumInput className="input" aria-label="mg per kg" value={mgkg} onChange={(e) => setMgkg(e.target.value)} /></label>
+      <label className="block"><span className="label">Strength (mg)</span><NumInput className="input" aria-label="Strength in mg" value={mg} onChange={(e) => setMg(e.target.value)} /></label>
+      <label className="block"><span className="label">In</span><select className="input" aria-label="Per" value={unit === 'ml' ? per : 'tablet'} onChange={(e) => { if (e.target.value === 'tablet') setUnit('tablet'); else { setUnit('ml'); setPer(e.target.value); } }}><option value="5">5 ml</option><option value="1">1 ml</option><option value="tablet">1 tablet</option></select></label>
+    </div>
+    <div className="mt-3 rounded-lg bg-field px-3 py-2.5 text-[14.5px]">{ok ? <>Needs <b>{Math.round(need)} mg</b> per dose, which is <b>{text}</b>.</> : <span className="text-muted">Fill weight, dose and strength.</span>}</div>
+    {names.length > 0 && <label className="mt-3 block"><span className="label">Write it in</span><select className="input" aria-label="Medicine row" value={row} onChange={(e) => setRow(Number(e.target.value))}>{names.map((n, i) => <option key={i} value={i}>{n || `Row ${i + 1}`}</option>)}</select></label>}
+    <div className="modal-foot"><button className="btn btn-ghost" onClick={onClose}>Close</button><button className="btn btn-primary" disabled={!ok || !names.length} onClick={() => { onApply(row, text); onClose(); }}>Use this dose</button></div>
+  </Modal>;
+}
+
 /** Follow-up: type a number and pick N days / N weeks / N months (or type "3 weeks", or pick a date). */
 function FollowUp({ days, disabled, onChange }: { days: number | null; disabled?: boolean; onChange: (d: number | null) => void }) {
   const [v, setV] = useState(days ? afterText(days) : ''); const last = useRef(days); const cal = useRef<HTMLInputElement>(null);
@@ -348,7 +367,7 @@ export function Encounter() {
   const [capture, setCapture] = useState(false); const [compare, setCompare] = useState<[any, any] | null>(null);
   const loaded = useRef(false); const dirty = useRef(false); const justLoaded = useRef(false);
   const edits = useRef(0); // counts changes, so a save that was on its way while the doctor kept typing does not mark the pad saved
-  const [signing, setSigning] = useState(false); // Finish → the sign-off sheet, showing the paper as it prints
+  const [calc, setCalc] = useState(false); const [signing, setSigning] = useState(false); // Finish → the sign-off sheet, showing the paper as it prints
   const [checking, setChecking] = useState<string[] | null>(null); // serious warnings waiting for the doctor's reasons
   // a draft save that never reached the server is kept on this computer per pad, and offered back when the pad opens again
   const localKey = `pad-draft:${id}`;
@@ -720,6 +739,7 @@ export function Encounter() {
             </tr>); })}</tbody>
         </table>
       </div>}
+      {!readOnly && rx.length > 0 && <div className="mb-2 flex justify-end"><button type="button" className="btn btn-sm" onClick={() => setCalc(true)}>Dose calculator</button></div>}
       {!readOnly && <SearchLine placeholder='Search medicines by name · or type the line “itra 100 1-0-1 7d after food”' options={meds.map((m: any) => m.name)} invalid={bad('medicines')} onAdd={(t) => smartAdd(t, 'medicine')} sets={setsFor('medicine')} common={notHave((freqRx.data ?? []).map((x) => x.name), rx.map((x) => x.name))} commonTitle="Often prescribed" />}
       {leaflets.length > 0 && <div className="mt-2 flex flex-wrap items-center gap-1.5 text-xs text-muted"><span>{p.noWhatsapp ? 'Not sent: the patient asked for no WhatsApp — print it instead:' : 'Sent with the Rx on WhatsApp:'}</span>{leaflets.map((m: any) => <Chip key={m.id} tone="sage">{m.name}: how to use</Chip>)}</div>}
     </Card> : null,
@@ -1023,6 +1043,7 @@ export function Encounter() {
               {/* one line for everything that can be added: the optional sections, then a custom module (pick one the clinic has or make a new one) */}
               {(waiting.length > 0 || (!readOnly && isDoctor)) && <div className="card !px-4 !py-3 text-[14.5px]"><span className="text-muted">Add a section:</span> {waiting.map((k, n) => <span key={k}>{n > 0 && <span className="text-muted"> · </span>}<button type="button" className="font-medium text-clay hover:underline" onClick={() => { setAddedSecs(new Set(addedSecs).add(k)); setTimeout(() => document.getElementById(`sec-${k}`)?.scrollIntoView({ block: 'center' }), 50); }}>+ {OPT_TITLE[k]}</button></span>)}
                 {!readOnly && isDoctor && <span>{waiting.length > 0 && <span className="text-muted"> · </span>}<button type="button" className="font-medium text-clay hover:underline" title={myMods.length ? `${myMods.length} on your pad` : 'Your own table on the pad'} onClick={() => setModDrawer({})}>+ Custom module</button></span>}</div>}
+              {calc && <DoseCalc weight={String((enc.data as any)?.visit?.details?.weight_kg ?? '')} names={rx.map((i) => i.name)} onApply={(row, dose) => upd(row, { dose })} onClose={() => setCalc(false)} />}
               {modDrawer && <AddModuleDrawer editing={modDrawer.edit} onClose={() => setModDrawer(null)} />}
             </div>; })()}
         </div>

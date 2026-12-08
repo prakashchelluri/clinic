@@ -240,7 +240,7 @@ function Counter({ sel, pick }: { sel: string | null; pick: (rx: string | null) 
             {head('To fill', toFill.length + procs.filter((r) => r.status === 'asked').length)}
             {toFill.length === 0 && !procs.length && <div className="px-2.5 py-2 text-[12.5px] text-muted">No prescriptions waiting.</div>}
             {toFill.map((r) => row(r))}
-            {procs.length > 0 && <div className="space-y-1.5 px-1 py-1">{procs.map((r) => <ProcAskCard key={r.sessionId} r={r} onOpen={() => setProcAsk(r.sessionId)} />)}</div>}
+            {procs.length > 0 && <div>{procs.map((r) => <ProcAskCard key={r.sessionId} r={r} onOpen={() => setProcAsk(r.sessionId)} />)}</div>}
             {doneRx.length > 0 && <>{head('Done today', doneRx.length)}{doneRx.map((r) => row(r))}</>}
             {(d?.balances ?? []).length > 0 && <>
               <button type="button" className="flex w-full items-center gap-2 px-2.5 pb-1 pt-3 text-left text-[11.5px] font-semibold uppercase tracking-wide text-muted" aria-expanded={earlier} onClick={() => setEarlier(!earlier)}>Earlier prescriptions<span className="font-medium normal-case tracking-normal">{d.balances.length}</span><Icon name={earlier ? 'up' : 'chevR'} className="ml-auto h-3.5 w-3.5" /></button>

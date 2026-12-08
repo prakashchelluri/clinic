@@ -93,6 +93,33 @@ export function ReportDialog({ order, testId, onClose, inVisit }: { order: Order
 }
 
 
+/** Every pending test of an order in one sheet: type the values for all of them, one Save. Tests left empty stay pending. */
+function BulkResults({ order, onClose }: { order: Order; onClose: () => void }) {
+  const todo = order.tests.filter((x) => !x.receivedAt && !x.reviewedAt);
+  const { cfg } = useOutletContext<any>();
+  const [rows, setRows] = useState<Record<string, LabDraft[]>>(() => Object.fromEntries(todo.map((t) => [t.id, ((t.params ?? []).length ? t.params : [t.name]).map((n) => ({ test: n, value: '', note: '' }))])));
+  const set = (id: string, i: number, v: string) => setRows({ ...rows, [id]: rows[id].map((r, j) => (j === i ? { ...r, value: v } : r)) });
+  const filled = todo.filter((t) => rows[t.id].some((r) => r.value.trim()));
+  const save = useMutation({
+    mutationFn: async () => { let n = 0; for (const t of filled) { n += (await saveLabValues({ patientId: order.patient.id, encounterId: order.encounterId, recommendationId: t.id, documentId: null, rows: rows[t.id] })).length; } await post('/orders/received', { ids: filled.map((t) => t.id) }); return n; },
+    onSuccess: (n: number) => { refresh(); toast(`${filled.length} test${filled.length === 1 ? '' : 's'} saved · ${n} value${n === 1 ? '' : 's'}${filled.length === todo.length ? ' · sent to the doctor' : ''}`); onClose(); },
+    onError: (e) => toast(errText(e), 'err') });
+  return (
+    <Drawer title={`All results · ${order.patient.fullName}`} subtitle={`Order ${order.orderNo} · type what the reports say; leave a box empty to skip it`} onClose={onClose} width="max-w-xl">
+      <div className="space-y-4">
+        {todo.map((t) => <div key={t.id}><b className="text-sm">{t.name}</b>
+          <div className="mt-1 rounded-2xl bg-paper-2/60 p-3">{rows[t.id].map((r, i) => { const p = findParam(r.test, cfg?.labParams ?? []); const fl = flagFor(r.value, p);
+            return <div key={i} className="mt-1.5 grid grid-cols-[minmax(0,1.4fr)_130px_minmax(0,1fr)] items-center gap-2 first:mt-0">
+              <span className="truncate text-[13.5px] text-ink-2">{r.test}</span>
+              <input aria-label={`${r.test} for ${t.name}`} className={`input !py-1.5 ${isOut(fl) ? '!text-rose !shadow-[inset_0_0_0_1.5px_var(--color-rose)]' : ''}`} placeholder={p?.expect ? p.expect : ''} value={r.value} onChange={(e) => set(t.id, i, e.target.value)} />
+              <span className="truncate text-[12px] text-muted">{[p?.unit, rangeText(p)].filter(Boolean).join(' · ')}{fl && fl !== 'normal' && <b className="ml-1.5 text-rose">{fl}</b>}</span>
+            </div>; })}</div></div>)}
+        <div className="modal-foot"><span className="mr-auto text-xs text-muted" role="status">{filled.length ? `${filled.length} of ${todo.length} tests to save` : 'Type at least one value'}</span><button className="btn btn-ghost" onClick={onClose}>Cancel</button>
+          <button className="btn btn-primary" disabled={save.isPending || !filled.length} onClick={() => save.mutate()}><Icon name="check" />{save.isPending ? 'Saving…' : 'Save all'}</button></div>
+      </div>
+    </Drawer>);
+}
+
 type Stage = 'results' | 'review' | 'done';
 const FILTERS: [Stage | 'all', string][] = [['all', 'All'], ['results', 'Results pending'], ['review', 'Review pending'], ['done', 'Completed']];
 const ORDER: Stage[] = ['review', 'results', 'done'];
@@ -119,7 +146,7 @@ const Steps = ({ state }: { state: Order['state'] }) => (
 
 /** One order on the right: each test with its values and files, and the one thing to do next. The doctor reviews in the
  *  consultation (Open consultation); the desk adds results, and can still add one after the order is completed. */
-function OrderDrawer({ o, perms, isDoctor, onAdd, onClose }: { o: Order; perms: string[]; isDoctor: boolean; onAdd: (testId: string) => void; onClose: () => void }) {
+function OrderDrawer({ o, perms, isDoctor, onAdd, onBulk, onClose }: { o: Order; perms: string[]; isDoctor: boolean; onAdd: (testId: string) => void; onBulk: () => void; onClose: () => void }) {
   const nav = useNavigate();
   const canDesk = can(perms, 'worklist.write') || isDoctor; const canUpload = can(perms, 'document.write');
   const s = standing(o); const done = stageOf(o) === 'done';
@@ -135,7 +162,7 @@ function OrderDrawer({ o, perms, isDoctor, onAdd, onClose }: { o: Order; perms: 
         <div className="rounded-xl bg-surface-2 px-4 py-3"><b className={s.tone}>{s.t}</b><div className="text-xs text-muted">{s.sub}</div></div>
 
         <div>
-          <b className="text-sm">Tests</b>
+          <div className="flex items-center"><b className="text-sm">Tests</b>{canUpload && o.tests.filter((t) => !t.receivedAt && !t.reviewedAt).length > 1 && <button type="button" className="btn btn-sm ml-auto" onClick={onBulk}>Enter all results</button>}</div>
           {o.tests.map((t) => (
             <div key={t.id} className="border-t border-line/60 py-2.5 text-sm">
               <div className="flex flex-wrap items-center gap-2">
@@ -179,7 +206,7 @@ export function TestReports() {
   const isDoctor = can(perms, 'encounter.complete');
   const [sp, setSp] = useSearchParams();
   const [f, setF] = useState<Stage | 'all'>(isDoctor ? 'review' : 'all'); const [sel, setSel] = useState<string | null>(null);
-  const [adding, setAdding] = useState<string | null>(null); // the test a result is being added for
+  const [bulk, setBulk] = useState(false); const [adding, setAdding] = useState<string | null>(null); // the test a result is being added for
   const [q] = usePageSearch('Find a patient: name, phone or patient no.');
   const data = useQuery<{ counts: Record<string, number>; orders: Order[] }>({ queryKey: ['orders'], queryFn: () => get('/orders'), refetchInterval: 20000 });
   // from the doctor's Today (a consultation already closed): open that order straight away
@@ -220,7 +247,8 @@ export function TestReports() {
             </table>
           </div>
         </div>)}
-      {d && !addFor && <OrderDrawer key={d.key} o={d} perms={perms} isDoctor={isDoctor} onAdd={setAdding} onClose={() => setSel(null)} />}
+      {d && !addFor && !bulk && <OrderDrawer key={d.key} o={d} perms={perms} isDoctor={isDoctor} onAdd={setAdding} onBulk={() => setBulk(true)} onClose={() => setSel(null)} />}
+      {d && bulk && <BulkResults order={d} onClose={() => setBulk(false)} />}
       {addFor && <ReportDialog order={addFor} testId={adding!} onClose={() => setAdding(null)} />}
     </div>
   );
