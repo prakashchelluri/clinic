@@ -956,7 +956,7 @@ export function Encounter() {
           <span className="ml-auto flex shrink-0 items-center gap-2 text-xs text-muted">{me.role === 'assistant' && <Chip tone="sky">Intake · doctor reviews next</Chip>}{e.status === 'completed' && <Chip tone="sage">completed</Chip>}
             {/* Clear, Save and Finish sit with the patient, always in reach; ⋯ keeps Preview */}
           {saveFailed && !readOnly && notSaved /* only when a save did not reach the server */}
-          {!readOnly && !canFinish && <button type="button" className="btn btn-sm btn-primary" disabled={save.isPending} onClick={() => save.mutate({ complete: false, back: true })}>Save intake &amp; return to queue</button>}
+          {!readOnly && !canFinish && <button type="button" className="btn btn-sm btn-primary" title="Saves what you entered; the doctor sees it in the same form" disabled={save.isPending} onClick={() => save.mutate({ complete: false, back: true })}>Return to queue</button>}
           {!readOnly && canFinish && <>
             <MoreMenu items={[{ label: 'Preview', onClick: () => { void preview(); } }]} />
             {isDoctor && <button type="button" className="btn btn-ghost btn-sm text-muted hover:text-rose" title="Clear the whole pad" onClick={() => clearSection('the whole pad', () => { setSyms([]); setDxs([]); setData((d) => ({ ...d, exam: {}, plan: {}, notes: {}, referral: {} })); setRx([]); setRecs(recs.filter((r) => r.kind === 'investigation' && r.status === 'done')); })}><Eraser className="h-4 w-4" aria-hidden />Clear</button>}

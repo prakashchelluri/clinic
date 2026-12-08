@@ -58,6 +58,8 @@ export function CourseDialog({ rec, patientId, patientName, onClose, payNow }: {
   const sittings = rec.sittings ?? 1; const custom = rec.amountPaise && rec.amountPaise > 0 ? rec.amountPaise : 0; // the doctor's own price, for all sittings
   const list = custom || stdTotal(proc, sittings);
   const [days, setDays] = useState(15); const pk = rec.package;
+  const [typed, setTyped] = useState(''); const noPrice = !list && !pk; // no doctor price and none on the list: reception records the price quoted
+  const setPrice = useMutation({ mutationFn: () => post('/courses/price', { recommendationId: rec.id, amountPaise: Math.round(Number(typed) * 100) }), onSuccess: () => { toast('Price saved. A discount is given on the bill.'); onClose(); }, onError: (e) => toast(errText(e), 'err') });
   const qs = useQuery({ queryKey: ['quotes', rec.id], queryFn: () => get(`/quotes?recommendationId=${rec.id}`) }); const quotes: any[] = qs.data ?? [];
   // the patient agrees the price (reception records it): this fixes the course at that price, before the first sitting is booked
   const agree = useMutation({ mutationFn: () => post('/courses', { recommendationId: rec.id }), onSuccess: () => { refresh(); toast(pk ? `Recorded: the patient agreed the ${pk.name} package (${money(pk.pricePaise)}). Book the first session.` : `Recorded: the patient agreed ${money(list)}. Book the first session.`); }, onError: (e) => toast(errText(e), 'err') });
@@ -73,6 +75,11 @@ export function CourseDialog({ rec, patientId, patientName, onClose, payNow }: {
     <Drawer title={rec.procedure ?? 'Procedure'} subtitle={`${patientName} · ${c?.sittings ?? sittings} sessions planned`} onClose={onClose} width="max-w-lg">
       {!cs.data ? <div className="text-sm text-muted">Loading…</div> : !c ? (
         <div className="space-y-4">
+          {noPrice ? <div className="rounded-xl border border-line p-3 space-y-2">
+            <div className="text-sm"><b>No price yet.</b> The doctor did not set one and the price list has none. Enter the price for all {sittings} sessions.</div>
+            <div className="flex items-center gap-2"><span className="text-muted">₹</span><input className="input w-40" inputMode="numeric" placeholder="Price" value={typed} onChange={(e) => setTyped(e.target.value.replace(/[^d]/g, ''))} /><button className="btn btn-primary btn-sm" disabled={!Number(typed) || Number(typed) < 1 || setPrice.isPending} onClick={() => setPrice.mutate()}>Save price</button></div>
+            <div className="text-xs text-muted">A lower price for the patient is a discount on the bill; above the clinic's limit it needs approval.</div>
+          </div> : <>
           <div className="text-sm">Price: <b>{money(list)}</b> for {sittings} sessions{pk ? <>, its share of the <b>{pk.name}</b> package ({money(pk.pricePaise)} for all its procedures, full price {money(pk.listPaise)}). Agreeing records the whole package.</> : custom ? <>, <b>set by the doctor</b>.</> : ` (${money(proc?.pricePaise ?? 0)} each), the standard price.`} <span className="text-muted">A lower price is a discount on the bill; above the clinic's limit it needs approval.</span></div>
           <div className="rounded-xl border border-line p-3 space-y-2">
             <div className="flex flex-wrap items-center gap-2 text-sm"><b>Quote</b>{quotes[0] ? <Chip tone={quotes[0].state === 'open' ? 'sky' : quotes[0].state === 'expired' ? 'rose' : ''}>{quotes[0].number} · {money(quotes[0].totalPaise)} · {quotes[0].state === 'expired' ? 'expired' : `valid to ${quotes[0].validUntil}`}{quotes[0].sentVia ? ` · ${quotes[0].sentVia}` : ''}</Chip> : <span className="text-muted">None sent yet</span>}</div>
@@ -81,7 +88,8 @@ export function CourseDialog({ rec, patientId, patientName, onClose, payNow }: {
             <div className="flex flex-wrap gap-2"><button className="btn btn-sm" disabled={makeQuote.isPending} onClick={() => makeQuote.mutate('whatsapp')}>Send on WhatsApp</button><button className="btn btn-sm" disabled={makeQuote.isPending} onClick={() => makeQuote.mutate('print')}>Print</button></div>
             <div className="text-xs text-muted">The quote never shows consultation or pharmacy prices. A discount is given on the bill, not on the quote.</div>
           </div>
-          <div className="modal-foot"><button className="btn btn-ghost mr-auto" onClick={onClose}>Close</button><button className="btn btn-primary" disabled={agree.isPending} onClick={() => agree.mutate()}><Icon name="check" />{pk ? `Patient agrees to the package (${money(pk.pricePaise)})` : `Patient agrees to ${money(list)}`}</button></div>
+          </>}
+          <div className="modal-foot"><button className="btn btn-ghost mr-auto" onClick={onClose}>Close</button>{!noPrice && <button className="btn btn-primary" disabled={agree.isPending} onClick={() => agree.mutate()}><Icon name="check" />{pk ? `Patient agrees to the package (${money(pk.pricePaise)})` : `Patient agrees to ${money(list)}`}</button>}</div>
         </div>
       ) : (
         <div className="space-y-4">

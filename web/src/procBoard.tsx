@@ -120,7 +120,7 @@ function CourseSide({ p, canBook, onClose, onSchedule, onCourse, onPay, onRecord
       <div className="flex flex-wrap gap-2 border-t border-line/60 pt-4">
         {p.stage === 'advised' ? <button className="btn btn-sm btn-primary" onClick={onCourse}>Quote and payment</button>
           : open && canBook ? <button className="btn btn-sm btn-primary" onClick={onSchedule}>{p.next ? 'Move session' : `Schedule session ${p.doneSittings + 1}`}</button> : null}
-        {p.stage !== 'advised' && (p.totalPaise == null ? open && p.listPaise != null : p.stillToPayPaise > 0) && <button className="btn btn-sm" onClick={p.totalPaise == null ? onCourse : onPay}>{p.totalPaise == null ? 'Pay for sessions' : 'Take payment'}</button>}
+        {p.stage !== 'advised' && (p.totalPaise == null ? open : p.stillToPayPaise > 0) && <button className="btn btn-sm" onClick={p.totalPaise == null ? onCourse : onPay}>{p.totalPaise == null ? 'Pay for sessions' : 'Take payment'}</button>}
         <button className="btn btn-sm" onClick={onRecord}><Icon name="eye" />View profile</button>
       </div>
     </div>

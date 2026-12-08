@@ -98,17 +98,18 @@ export function Calls() {
       return <span className="whitespace-nowrap"><b className="font-semibold">{n === 0 ? 'Today' : n === 1 ? 'Tomorrow' : fmtDate(d)}</b>{n < 0 && <span className="text-[12.5px] font-medium text-rose"> · {-n} day{n === -1 ? '' : 's'} late</span>}</span>;
     } },
     { key: 'name', label: 'Patient', fixed: true, sort: (r) => r.patient.fullName.toLowerCase(), csv: (r) => r.patient.fullName, cell: (r) => <span className="font-semibold">{r.patient.fullName}</span> },
-    { key: 'phone', label: 'Phone', csv: (r) => r.patient.phone, cell: (r) => r.patient.phone ? <span className="whitespace-nowrap tabular-nums">{r.patient.phone}</span> : <span className="text-muted">No phone</span> },
+    { key: 'phone', label: 'Phone', csv: (r) => r.patient.phone, cell: (r) => r.patient.phone ? <b className="whitespace-nowrap font-semibold tabular-nums">{r.patient.phone}</b> : <span className="text-muted">No phone</span> },
     { key: 'type', label: 'Type', sort: (r) => Number(isProc(r)), csv: (r) => isProc(r) ? 'Procedure' : 'Consultation', cell: (r) => <Chip tone={isProc(r) ? 'sage' : 'clay'}>{isProc(r) ? 'Procedure' : 'Consultation'}</Chip> },
     { key: 'reason', label: 'Reason', sort: (r) => reason(r), csv: (r) => `${reason(r)}: ${r.what}`, cell: (r) => <span className="whitespace-nowrap">{reason(r)}</span> },
     { key: 'status', label: 'Call status', sort: (r) => -(r.lastCall?.attempts ?? 0), csv: (r) => status(r), cell: (r) => <span title={lastCallTip(r)} className={`whitespace-nowrap ${r.lastCall ? 'cursor-help' : 'text-muted'}`}>{status(r)}</span> },
     { key: 'act', label: '', fixed: true, align: 'right', className: 'dt-act', cell: (r) => (
-      // the two everyday outcomes are buttons (No answer, and Book or Confirmed); the rest are in the menu and the drawer
+      // one clear action: Log call opens the drawer with every outcome; the everyday ones are also in the menu
       <span className="inline-flex items-center justify-end gap-1.5 whitespace-nowrap">
-      {canWrite && <button type="button" className="btn btn-sm" disabled={many.isPending} onClick={() => many.mutate({ list: [r], send: false })}>No answer</button>}
-      {canWrite && isConfirm(r) ? <button type="button" className="btn btn-sm btn-primary" disabled={confirmed.isPending} onClick={() => confirmed.mutate(r)}>Confirmed</button>
-        : bookable(r) ? <button type="button" className="btn btn-sm btn-primary" onClick={() => r.items?.length > 1 ? setOpen(r.key) : book(r)}>Book</button> : null}
+      {canWrite && <button type="button" className="btn btn-sm btn-primary" onClick={() => setOpen(r.key)}>Log call</button>}
       <MoreMenu label={`Other outcomes of the call to ${r.patient.fullName}`} items={[
+        { label: 'No answer', hidden: !canWrite, onClick: () => many.mutate({ list: [r], send: false }) },
+        { label: 'Confirmed', hidden: !canWrite || !isConfirm(r), onClick: () => confirmed.mutate(r) },
+        { label: 'Book', hidden: !bookable(r), onClick: () => (r.items?.length > 1 ? setOpen(r.key) : book(r)) },
         { label: 'Wants another day…', hidden: !canWrite || !isConfirm(r), onClick: () => setMoving(r) },
         { label: 'Call later…', hidden: !canWrite, onClick: () => setOpen(r.key) },
         { label: isConfirm(r) ? 'Not coming…' : 'Close with a reason…', hidden: !canWrite, onClick: () => setOpen(r.key) },
@@ -177,8 +178,7 @@ function CallDrawer({ row, fees, canWrite, onBook, onBookItem, onMove, onProfile
   const facts: [string, string][] = [
     ...(items.length ? [] : [[isProc(row) ? 'Procedure' : 'For', row.what] as [string, string]]),
     ...(x.by || x.advisedOn ? [['Advised by', [x.by, x.advisedOn && fmtDate(String(x.advisedOn).slice(0, 10))].filter(Boolean).join(' · ')] as [string, string]] : []),
-    ...(!items.length && x.gapDays ? [['Gap', `Every ${x.gapDays} days`] as [string, string]] : []),
-    ...(!items.length && fees && x.amountPaise ? [['Price', money(x.amountPaise)] as [string, string]] : []),
+...(!items.length && (x.gapDays || (fees && x.amountPaise)) ? [['Plan', [x.gapDays && `Every ${x.gapDays} days`, fees && x.amountPaise && money(x.amountPaise)].filter(Boolean).join(' · ')] as [string, string]] : []),
   ];
   const history: any[] = row.history ?? [];
   return (

@@ -61,13 +61,13 @@ Then search the Pharmacy pages and `Help.tsx` for "issue", "part" and "parts" an
 
 ## C. Junior doctor and pre-screening
 
-### C1. Junior doctor UI should match the senior doctor's
+### C1. Junior doctor UI should match the senior doctor's - DONE 8 Dec
 **Fix:** use the same Rx pad shell for both; the junior sees the same sections but with fewer permissions (no sign-off). Add **"Refer to senior"** (puts the patient in the senior doctor's queue with the junior's notes attached).
 
-### C2. Pre-screening option for the receptionist
+### C2. Pre-screening option for the receptionist - DONE 8 Dec
 **Fix:** on check-in, a "Send for pre-screening" choice with a doctor picker (any junior doctor). The patient goes to that doctor's pre-screening queue, then returns to the main doctor. This lives beside the existing screening setting (`web/src/screening.tsx`).
 
-### C3. Pre-screening data visible in the main doctor's Rx form
+### C3. Pre-screening data visible in the main doctor's Rx form - DONE 8 Dec (same form, same encounter)
 **Fix:** a "Pre-screening" strip at the top of the pad, collapsed, showing what the junior captured (vitals, complaints, diagnosis, checklist answers). Each item has "Use" which copies it into the pad. No retyping, and the source is labelled "from Dr X" so it is not mistaken for the main doctor's own entry.
 
 ### C4. Checklist layout in the pre-screening Rx form - DONE 8 Dec
@@ -91,13 +91,13 @@ Then search the Pharmacy pages and `Help.tsx` for "issue", "part" and "parts" an
 
 ## D. Calls and tests
 
-### D1. Calls page is confusing to start a call
+### D1. Calls page is confusing to start a call - DONE 8 Dec
 **Reminder (memory):** desktops cannot dial, so no call button. **Fix:** each row shows the name, the number (copyable) and one primary action, "Log call" (outcome plus note). Put the primary action in the same place on every row and give the page one sentence at the top saying what to do.
 
-### D2. Procedure-related information on that page is cluttered
+### D2. Procedure-related information on that page is cluttered - DONE 8 Dec
 **Fix:** first confirm why it is there (the Notion note asks the same). My guess is that it helps the caller say "your next session is on…". If so, reduce it to one line ("PRP · session 2 of 6 · due 12 Dec"). If nobody needs it, remove it.
 
-### D3. Payments for diagnostic tests
+### D3. Payments for diagnostic tests - NOT BUILT (needs a test price list; see report)
 **Fix:** tests become billable lines: a price per test in Settings, and test orders appear in Generate invoice (like procedures). Payment is taken against the patient, as agreed.
 
 ### D4. Bulk test-result entry - DONE 8 Dec
@@ -108,14 +108,14 @@ Then search the Pharmacy pages and `Help.tsx` for "issue", "part" and "parts" an
 
 ## E. Procedures and payments (Staff feedback 1-4)
 
-### E1 (Feedback 1). Price not set by the doctor: receptionist adds price and discount
+### E1 (Feedback 1). Price not set by the doctor: receptionist adds price and discount - DONE 8 Dec (price entry when none exists; discount stays on the bill)
 **Fix:** in the procedure drawer, if the doctor left it blank, a "Set price" field is prefilled with the standard price. A discount field next to it (% or ₹) with a mandatory reason; above a threshold it needs the owner's approval (the approval flow already exists). The final price is stored on the plan and shown on the quote.
 
 ### E2 (Feedback 2). "Generate invoice" is confusing
 **Fix:** rename by what the user wants: **"Bill this treatment"** where it bills the whole course; keep **"Collect payment"** for taking money. The popup title is "Invoice" (capital I, see E4). Update `billing.tsx:355`, `courses.tsx:89`, `Patients.tsx:136`, `Help.tsx`.
 **Open question:** the wording. "Bill treatment" is my pick; use another if the staff prefer.
 
-### E3 (Feedback 2 part 2). Reschedule, cancellation and payment rules
+### E3 (Feedback 2 part 2). Reschedule, cancellation and payment rules - PARTLY DONE 8 Dec (On hold added; payment-missed chip not built)
 Staff described these cases:
 - Patient reschedules, which already works.
 - Patient says "I'll let you know": today there is no state for this. Add **"On hold – patient will inform"** with a reason, visible to the doctor and reception on the session and the course.

@@ -185,6 +185,21 @@ export function courseRoutes(app: FastifyInstance) {
     return standing(tx, req.ctx.tenantId, await ensureCourse(tx, req.ctx, b.recommendationId));
   });
 
+  /** The doctor left no price and the list has none: reception records the price the patient was told. Once the course is agreed it cannot change. */
+  route(app, 'post', '/courses/price', 'payment.record', async (req, tx) => {
+    const b = z.object({ recommendationId: z.string().uuid(), amountPaise: z.number().int().min(100).max(100_000_000) }).strict().parse(req.body);
+    const t = req.ctx.tenantId;
+    if (await tx.select({ id: course.id }).from(course).where(and(eq(course.tenantId, t), eq(course.recommendationId, b.recommendationId))).then((r) => r.length)) throw new HttpError(409, 'ALREADY_AGREED');
+    const rec = await tx.select().from(recommendation).where(and(eq(recommendation.id, b.recommendationId), eq(recommendation.tenantId, t), eq(recommendation.kind, 'procedure'))).then((r) => r[0]);
+    if (!rec || !rec.procedureId) throw new HttpError(404, 'PLAN_NOT_FOUND');
+    if (rec.amountPaise && rec.amountPaise > 0) throw new HttpError(409, 'PRICE_ALREADY_SET');
+    const proc = await tx.select().from(procedureCatalog).where(eq(procedureCatalog.id, rec.procedureId)).then((r) => r[0]);
+    if (stdTotal(proc, rec.sittings ?? 1) > 0) throw new HttpError(409, 'PRICE_ALREADY_SET');
+    await tx.update(recommendation).set({ amountPaise: b.amountPaise }).where(eq(recommendation.id, rec.id));
+    await emit(tx, req.ctx, 'recommendation.priced', 'recommendation', rec.id, { amountPaise: b.amountPaise });
+    return { ok: true };
+  });
+
   route(app, 'get', '/courses', 'worklist.read', async (req, tx) => {
     if (!can(req.perms, 'fees.see')) return [];
     const pid = String((req.query as any).patientId ?? ''); const t = req.ctx.tenantId;

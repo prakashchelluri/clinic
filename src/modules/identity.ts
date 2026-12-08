@@ -87,9 +87,10 @@ export function identityRoutes(app: FastifyInstance) {
     settings = { ...settings, packages: packagesOf(settings).map((k) => seeFees ? k : { ...k, pricePaise: null }) }; // always bundles; a package saved before bundles reads as a bundle of one
     const priced = seeFees ? { feeCategories: fees, medicines: meds, procedures: procs, services }
       : { feeCategories: fees.map((c) => ({ ...c, amountPaise: c.amountPaise === 0 ? 0 : null })), medicines: meds.map((m) => ({ ...m, mrpPaise: null })), procedures: procs.map((p) => ({ ...p, pricePaise: null })), services: services.map((x) => ({ ...x, pricePaise: null })) };
+    const juniors = (await tx.select({ id: appUser.id, name: appUser.name, roles: appUser.roles }).from(appUser).where(and(eq(appUser.tenantId, t), eq(appUser.active, true)))).filter((u) => u.roles.includes('assistant')).map((u) => ({ id: u.id, name: u.name })); // who the desk can send for pre-screening
     return { tenant: { id: ten.id, name: ten.name, slug: ten.slug, timezone: ten.timezone, settings },
       testData: owner ? await testDataAllowed(tx, t, req.ctx.tenantKind) : false,
-      branches, practitioners, ...priced, forms, specialties: specs, rooms, whatsappReady: whatsappReady(),
+      branches, practitioners, juniors, ...priced, forms, specialties: specs, rooms, whatsappReady: whatsappReady(),
       pad: padConfig(ten.settings), printRx: printSettings(ten.settings), labParams: LAB_PARAMS, labTests: labTestsOf(ten.settings), expenseCategories: expenseCategoriesOf(ten.settings), historyCategories: historyCategories(ten.settings) };
   });
 

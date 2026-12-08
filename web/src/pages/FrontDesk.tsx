@@ -193,7 +193,8 @@ export function FrontDesk() {
     sendNow(v);
   };
   const sendNow = (v: any) => upVisit.mutate({ id: v.id, status: 'in_consult' }, { onSuccess: () => toast(`${v.patient.fullName} (${v.opNumber}) sent in`, 'info', { label: 'Undo', run: () => upVisit.mutate({ id: v.id, status: v.status }) }), onError: (e) => toast(errText(e), 'err') });
-  const toJunior = (v: any) => upVisit.mutate({ id: v.id, status: 'intake' }, { onSuccess: () => toast(`${v.patient.fullName} (${v.opNumber}) sent to the junior doctor`, 'info', { label: 'Undo', run: () => upVisit.mutate({ id: v.id, status: v.status }) }), onError: (e) => toast(errText(e), 'err') });
+  const juniors: { id: string; name: string }[] = cfg?.juniors ?? [];
+  const toJunior = (v: any, j?: { id: string; name: string }) => upVisit.mutate({ id: v.id, status: 'intake', ...(j ? { details: { screenWith: j.id, screenWithName: j.name } } : {}) }, { onSuccess: () => toast(`${v.patient.fullName} (${v.opNumber}) sent to ${j ? j.name : 'the junior doctor'} for pre-screening`, 'info', { label: 'Undo', run: () => upVisit.mutate({ id: v.id, status: v.status }) }), onError: (e) => toast(errText(e), 'err') });
   const onSchedule = canDesk && tab !== 'history'; // the desk always has the calendar and the rail; List only swaps the grid for rows
   // One Action panel (v62): what the desk does next, in one card. Send in (one filled button: the first who can go in),
   // this hour's procedures, patients back with reports, tests and procedures advised, money to collect.
@@ -218,10 +219,10 @@ export function FrontDesk() {
           <div key={v.id} className={`flex items-center gap-2 border-t border-line px-3 py-2.5 ${selV?.id === v.id ? 'bg-surface-2' : ''}`}>
             <button type="button" className="flex min-w-0 flex-1 items-center gap-2.5 text-left" title="Show the journey" onClick={() => setPickV(v.id)}>
               <span className="grid h-7 min-w-7 shrink-0 place-items-center rounded-[6px] bg-paper-2 px-1.5 text-[12.5px] font-semibold">{v.opNumber}</span>
-              <span className="min-w-0"><span className="block truncate text-[14px] font-medium">{v.patient.fullName}</span><span className="block truncate text-[12px] text-muted">{meta([many ? v.doctor ?? 'no doctor' : null, jr ? 'with the junior doctor' : screened ? 'screened' : waitText(minsSince(v.arrivedAt)), due ? `${money(due)} due` : null])}</span>{(() => { const o = orderOf(v); return o && <span className="mt-1 flex flex-wrap gap-1"><Chip tone="sky">Back with reports</Chip><Chip tone={o.got === o.tests.length ? 'sage' : 'amber'}>{o.got} of {o.tests.length} in</Chip></span>; })()}</span>
+              <span className="min-w-0"><span className="block truncate text-[14px] font-medium">{v.patient.fullName}</span><span className="block truncate text-[12px] text-muted">{meta([many ? v.doctor ?? 'no doctor' : null, jr ? `with ${v.details?.screenWithName ?? 'the junior doctor'}` : screened ? 'screened' : waitText(minsSince(v.arrivedAt)), due ? `${money(due)} due` : null])}</span>{(() => { const o = orderOf(v); return o && <span className="mt-1 flex flex-wrap gap-1"><Chip tone="sky">Back with reports</Chip><Chip tone={o.got === o.tests.length ? 'sage' : 'amber'}>{o.got} of {o.tests.length} in</Chip></span>; })()}</span>
             </button>
             {!jr && <button className={`btn btn-sm shrink-0 ${v.id === firstNext ? 'btn-primary' : ''}`} disabled={!s.ok} title={s.why} onClick={() => sendIn(v)}>Send in</button>}
-            {!jr && !screened && <MoreMenu items={[{ label: 'Send to the junior doctor', onClick: () => toJunior(v) }]} />}
+            {!jr && !screened && (juniors.length > 1 ? <MoreMenu text="Pre-screening" label="Send for pre-screening" items={juniors.map((j) => ({ label: j.name, onClick: () => toJunior(v, j) }))} /> : <button type="button" className="btn btn-sm shrink-0" title="The junior doctor sees them before the doctor" onClick={() => toJunior(v, juniors[0])}>Pre-screening</button>)}
           </div>); })}
         {procsNow.length > 0 && <>{head('Procedures this hour', procsNow.length)}
           {procsNow.map((p) => (

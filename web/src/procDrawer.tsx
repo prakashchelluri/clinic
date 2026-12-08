@@ -42,7 +42,7 @@ export async function confirmDone(s: { procedure?: string | null; sittingNo: num
 
 const STATE: Record<string, { label: string; tone: '' | 'sage' | 'amber' | 'rose' | 'sky' }> = {
   confirmed: { label: 'Booked', tone: 'sky' }, in_progress: { label: 'In progress', tone: 'amber' }, completed: { label: 'Completed', tone: 'sage' },
-  missed: { label: 'No show', tone: 'rose' }, cancelled: { label: 'Cancelled', tone: 'rose' }, postponed: { label: 'Postponed', tone: 'amber' },
+  missed: { label: 'No show', tone: 'rose' }, cancelled: { label: 'Cancelled', tone: 'rose' }, postponed: { label: 'On hold', tone: 'amber' },
 };
 const dayLabel = (d: string) => new Date(d + 'T00:00:00').toLocaleDateString('en-IN', { weekday: 'short', day: 'numeric', month: 'short' });
 const Head = ({ children }: { children: string }) => <div className="mb-1.5 text-[11px] font-bold uppercase tracking-wider text-muted">{children}</div>;
@@ -80,6 +80,8 @@ export function ProcedureDrawer({ id, canAct, onClose, extra }: { id: string; ca
   const nowT = new Date().toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit', hour12: false, timeZone: 'Asia/Kolkata' });
   const overdue = !!s && s.state === 'confirmed' && (s.day < today() || (s.day === today() && s.endTime <= nowT));
   const refresh = () => ['procedure-session', 'psessions', 'worklist', 'calendar', 'pcounts'].forEach((k) => qc.invalidateQueries({ queryKey: [k] }));
+  const [hold, setHold] = useState<string | null>(null); // the patient will let us know: the reason, while it is being typed
+  const putOnHold = useMutation({ mutationFn: () => patch(`/procedure-sessions/${id}`, { state: 'postponed', reason: `Patient will inform: ${(hold ?? '').trim()}`.replace(/: $/, '') }), onSuccess: () => { setHold(null); refresh(); toast('On hold. It shows to the doctor and reception.'); }, onError: (e) => toast(errText(e), 'err') });
   const markMissed = useMutation({ mutationFn: () => patch(`/procedure-sessions/${id}`, { state: 'missed' }), onSuccess: () => { refresh(); toast('Marked as missed'); }, onError: (e) => toast(errText(e), 'err') });
   const more = !!s && s.state === 'completed' && !nextBooked && (!s.plan?.sittings || s.sittingNo < s.plan.sittings);
 
@@ -109,13 +111,16 @@ export function ProcedureDrawer({ id, canAct, onClose, extra }: { id: string; ca
           </div>
           {canAct && s.state === 'confirmed' && s.day === today() && <button className="btn btn-primary justify-center" disabled={setState.isPending} onClick={() => s.consentNeeded ? setSigning(true) : setState.mutate({ state: 'in_progress' })}><Icon name="check" />Start session</button>}
           {canAct && (overdue || ['missed', 'postponed'].includes(s.state)) && <div className="rounded-[10px] border border-rose/25 bg-rose-soft/50 p-4">
-            <div className="font-semibold">{overdue ? 'The patient did not come for this session' : s.state === 'missed' ? 'No show for this session' : 'This session was postponed'}</div>
-            <div className="mt-0.5 text-sm text-muted">Pick a new date and time with the patient. The course and its session number stay the same.</div>
+            <div className="font-semibold">{overdue ? 'The patient did not come for this session' : s.state === 'missed' ? 'No show for this session' : 'This session is on hold'}</div>
+            <div className="mt-0.5 text-sm text-muted">Pick a new date and time when the patient lets us know. The course and its session number stay the same.</div>
             <div className="mt-3 flex flex-wrap gap-2"><button className="btn btn-primary" onClick={() => setMoving(true)}><Icon name="calendar" />Reschedule</button>
               {overdue && <button className="btn" disabled={markMissed.isPending} onClick={() => markMissed.mutate()}>Mark as missed</button>}</div>
           </div>}
           {/* any booked sitting can move, the same as a consultation; a missed one gets the red box above */}
           {canAct && s.state === 'confirmed' && !overdue && <button className="btn justify-center" onClick={() => setMoving(true)}><Icon name="calendar" />Reschedule</button>}
+          {canAct && (s.state === 'confirmed' || overdue) && (hold === null ? <button className="btn btn-ghost justify-center" onClick={() => setHold('')}>Patient will inform (put on hold)</button>
+            : <div className="rounded-[10px] border border-line p-3 space-y-2"><input className="input w-full" autoFocus placeholder="Why (e.g. travelling, will call back)" value={hold} onChange={(e) => setHold(e.target.value)} />
+              <div className="flex gap-2"><button className="btn btn-primary btn-sm" disabled={putOnHold.isPending} onClick={() => putOnHold.mutate()}>Put on hold</button><button className="btn btn-ghost btn-sm" onClick={() => setHold(null)}>Cancel</button></div></div>)}
           {signing && <ConsentDialog s={s} onClose={() => setSigning(false)} onStart={(b) => setState.mutate(b)} />}
           {canAct && s.state === 'in_progress' && <button className="btn btn-primary justify-center" disabled={setState.isPending} onClick={async () => { if (s.form && s.missing?.length) { toast(`Fill these first: ${s.missing.join(', ')}.`, 'err'); nav(`/procedure-sessions/${id}`); return; } if (await confirmDone({ ...s, of: s.plan?.sittings })) setState.mutate({ state: 'completed' }); }}><Icon name="check" />Mark done</button>}
           {['confirmed', 'in_progress', 'completed'].includes(s.state) && <button type="button" className="btn justify-center" onClick={() => { onClose(); nav(`/procedure-sessions/${id}`); }}><Icon name="list" />{s.form ? (s.state === 'completed' ? 'Open procedure form' : `Open procedure form${s.missing?.length ? ` · ${s.missing.length} required left` : ''}`) : 'Open procedure page'}</button>}
