@@ -8,7 +8,7 @@ import { Chip, Drawer, Icon, Modal, Tabs, Skeleton, money, toast, MoneyInput, to
 import { Inventory, type InvTab } from './pharmacyStock';
 import { RegisterTab } from './pharmacyRegister';
 import { DataTable, filterValue, type Col, type FilterDef } from '../table';
-import { IssueSupplies, ProcAskCard } from '../procIssue';
+import { IssueSupplies, ProcAskCard, QCard } from '../procIssue';
 
 type Tab = 'counter' | 'bills' | 'register';
 const INV: string[] = ['stock', 'batches', 'orders', 'vendors'];
@@ -215,11 +215,8 @@ function Counter({ sel, pick }: { sel: string | null; pick: (rx: string | null) 
   // a plain function, not a component: a component declared here would be a new type on every render and lose the keyboard focus
   const row = (r: any, sub?: string) => {
     const on = rx?.encounterId === r.encounterId;
-    return (
-      <button key={r.encounterId} type="button" data-q aria-pressed={on} disabled={!canBill} onClick={() => choose(r)} className={`flex w-full items-center gap-2 rounded-[8px] px-2.5 py-2 text-left hover:bg-paper-2 ${on ? 'bg-clay-soft' : ''}`}>
-        <span className="min-w-0 flex-1"><b className="block truncate text-[13.5px] font-semibold">{r.patient.fullName}</b><small className="block truncate text-[12px] text-muted">{sub ?? [r.opNumber, r.doctor].filter(Boolean).join(' · ')}</small></span>
-        <Chip tone={on ? 'clay' : r.status === 'issued' ? 'sage' : r.status === 'part' ? 'amber' : ''}>{on ? 'On the bill' : r.status === 'issued' ? 'Dispensed' : r.status === 'nothing' ? 'Bought outside' : r.status === 'part' ? 'Partly dispensed' : `${r.items} to fill`}</Chip>
-      </button>);
+    return <QCard key={r.encounterId} name={r.patient.fullName} sub={sub ?? [r.opNumber, r.doctor].filter(Boolean).join(' · ')} on={on} disabled={!canBill} onClick={() => choose(r)}
+      tone={on ? 'clay' : r.status === 'issued' ? 'sage' : r.status === 'part' ? 'amber' : ''} chip={on ? 'On the bill' : r.status === 'issued' ? 'Dispensed' : r.status === 'nothing' ? 'Bought outside' : r.status === 'part' ? 'Partly dispensed' : `${r.items} to fill`} />;
   };
   const head = (label: string, n?: number) => <div className="px-2.5 pb-1 pt-3 text-[11.5px] font-semibold uppercase tracking-wide text-muted">{label}{n !== undefined && <span className="ml-1.5 font-medium normal-case tracking-normal">{n}</span>}</div>;
 
@@ -228,7 +225,7 @@ function Counter({ sel, pick }: { sel: string | null; pick: (rx: string | null) 
       {procAsk && <IssueSupplies sessionId={procAsk} canIssue={canBill} onClose={() => setProcAsk(null)} />}
       <div className="flex min-h-0 flex-1 flex-col gap-4 xl:flex-row">
         {/* the queue: who is waiting, what is done, and the way into a walk-in sale */}
-        <aside aria-label="Queue" className="card flex shrink-0 flex-col !p-2 xl:w-[280px] xl:overflow-y-auto" onKeyDown={queueKey}>
+        <aside aria-label="Queue" className="card flex shrink-0 flex-col !p-2 xl:w-[280px] xl:overflow-y-auto xl:overflow-x-hidden" onKeyDown={queueKey}>
           <button type="button" data-q aria-pressed={!rx} disabled={!canBill} onClick={walkIn} className={`flex w-full items-center gap-2.5 rounded-[8px] px-2.5 py-2.5 text-left hover:bg-paper-2 ${!rx ? 'bg-clay-soft' : ''}`}>
             <span className="grid h-7 w-7 shrink-0 place-items-center rounded-[6px] bg-paper-2 text-ink-2"><Icon name="plus" className="h-3.5 w-3.5" /></span>
             <span className="flex-1"><b className="block text-[13.5px] font-semibold">Walk-in sale</b><small className="block text-[12px] text-muted">No prescription from us</small></span><kbd className="kbd">F4</kbd>
@@ -240,7 +237,7 @@ function Counter({ sel, pick }: { sel: string | null; pick: (rx: string | null) 
             {head('To fill', toFill.length + procs.filter((r) => r.status === 'asked').length)}
             {toFill.length === 0 && !procs.length && <div className="px-2.5 py-2 text-[12.5px] text-muted">No prescriptions waiting.</div>}
             {toFill.map((r) => row(r))}
-            {procs.length > 0 && <div>{procs.map((r) => <ProcAskCard key={r.sessionId} r={r} onOpen={() => setProcAsk(r.sessionId)} />)}</div>}
+            {procs.length > 0 && <div className="min-w-0">{procs.map((r) => <ProcAskCard key={r.sessionId} r={r} onOpen={() => setProcAsk(r.sessionId)} />)}</div>}
             {doneRx.length > 0 && <>{head('Done today', doneRx.length)}{doneRx.map((r) => row(r))}</>}
             {(d?.balances ?? []).length > 0 && <>
               <button type="button" className="flex w-full items-center gap-2 px-2.5 pb-1 pt-3 text-left text-[11.5px] font-semibold uppercase tracking-wide text-muted" aria-expanded={earlier} onClick={() => setEarlier(!earlier)}>Earlier prescriptions<span className="font-medium normal-case tracking-normal">{d.balances.length}</span><Icon name={earlier ? 'up' : 'chevR'} className="ml-auto h-3.5 w-3.5" /></button>

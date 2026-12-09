@@ -7,12 +7,17 @@ import { Chip, Icon, Modal, Skeleton, ask, toast } from './ui';
 
 
 /** One procedure ask on the Counter: the same flat row as a prescription in the queue. */
-export function ProcAskCard({ r, onOpen }: { r: any; onOpen: () => void }) {
+const initialsOf = (n: string) => { const w = n.split(/s+/).filter(Boolean); return (w.length > 1 ? w[0][0] + w[1][0] : (w[0] ?? '?').slice(0, 2)).toUpperCase(); };
+/** One queue card for the Counter: who, what they are waiting for (it wraps, never cut off), and the state. The open one is filled. */
+export function QCard({ name, sub, chip, tone, on, disabled, onClick }: { name: string; sub: string; chip: string; tone: any; on?: boolean; disabled?: boolean; onClick: () => void }) {
   return (
-    <button type="button" data-q onClick={onOpen} className="flex w-full items-center gap-2 rounded-[8px] px-2.5 py-2 text-left hover:bg-paper-2">
-      <span className="min-w-0 flex-1"><b className="block truncate text-[13.5px] font-semibold">{r.patient.fullName}</b><small className="block truncate text-[12px] text-muted">{r.procedure ?? 'Procedure'} · session {r.sittingNo}{r.room ? ` · ${r.room}` : ''}</small></span>
-      <Chip tone={r.status === 'asked' ? 'clay' : r.status === 'none' ? 'rose' : 'sage'}>{r.status === 'asked' ? `${r.items} ${r.items === 1 ? 'item' : 'items'} · No bill` : r.status === 'none' ? 'Not given' : 'Dispensed'}</Chip>
+    <button type="button" data-q aria-pressed={on} disabled={disabled} onClick={onClick} className={`mt-1.5 flex w-full min-w-0 items-start gap-2.5 rounded-[8px] border px-2.5 py-2 text-left ${on ? 'border-clay bg-clay-soft' : 'border-line hover:bg-paper-2'}`}>
+      <span className="grid h-8 w-8 shrink-0 place-items-center rounded-full bg-paper-2 text-[11px] font-bold text-ink-2">{initialsOf(name)}</span>
+      <span className="min-w-0 flex-1"><b className="block break-words text-[13.5px] font-semibold leading-snug">{name}</b><small className="mt-0.5 block break-words text-[12px] leading-snug text-muted">{sub}</small><span className="mt-1 inline-block"><Chip tone={tone}>{chip}</Chip></span></span>
     </button>);
+}
+export function ProcAskCard({ r, onOpen }: { r: any; onOpen: () => void }) {
+  return <QCard name={r.patient.fullName} sub={`${r.procedure ?? 'Procedure'}, session ${r.sittingNo}${r.room ? ` · ${r.room}` : ''}`} tone={r.status === 'asked' ? 'clay' : r.status === 'none' ? 'rose' : 'sage'} chip={r.status === 'asked' ? `${r.items} ${r.items === 1 ? 'item' : 'items'} · No bill` : r.status === 'none' ? 'Not given' : 'Dispensed'} onClick={onOpen} />;
 }
 
 /** Issue what a procedure session asked for: per item a batch and a quantity. Popup, since it moves stock. */
