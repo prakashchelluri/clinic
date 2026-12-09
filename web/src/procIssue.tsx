@@ -7,7 +7,7 @@ import { Chip, Icon, Modal, Skeleton, ask, toast } from './ui';
 
 
 /** One procedure ask on the Counter: the same flat row as a prescription in the queue. */
-const initialsOf = (n: string) => { const w = n.split(/s+/).filter(Boolean); return (w.length > 1 ? w[0][0] + w[1][0] : (w[0] ?? '?').slice(0, 2)).toUpperCase(); };
+const initialsOf = (n: string) => { const w = n.split(/\s+/).filter(Boolean); return (w.length > 1 ? w[0][0] + w[1][0] : (w[0] ?? '?').slice(0, 2)).toUpperCase(); };
 /** One queue card for the Counter: who, what they are waiting for (it wraps, never cut off), and the state. The open one is filled. */
 export function QCard({ name, sub, chip, tone, on, disabled, onClick }: { name: string; sub: string; chip: string; tone: any; on?: boolean; disabled?: boolean; onClick: () => void }) {
   return (

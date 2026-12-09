@@ -165,7 +165,7 @@ function NameListEditor({ title, noun, items, max, maxLen, placeholder, hint, so
         {list.length === 0 ? <div className="p-4 text-sm text-muted">The list is empty. Add at least one.</div> : list.map((a, i) => (
           <div key={a} className="row">
             <span className="flex-1 text-sm">{a}</span>
-            {prices && <label className="flex items-center gap-1 text-sm text-muted">₹<input className="input !w-24" inputMode="numeric" aria-label={`Price of ${a}`} placeholder="Price" value={pr[a.toLowerCase()] ?? ''} onChange={(e) => setPr((p) => ({ ...p, [a.toLowerCase()]: e.target.value.replace(/[^d]/g, '') }))} /></label>}
+            {prices && <label className="flex items-center gap-1 text-sm text-muted">₹<input className="input !w-24" inputMode="numeric" aria-label={`Price of ${a}`} placeholder="Price" value={pr[a.toLowerCase()] ?? ''} onChange={(e) => setPr((p) => ({ ...p, [a.toLowerCase()]: e.target.value.replace(/\D/g, '') }))} /></label>}
             <button type="button" className="btn btn-ghost btn-icon" aria-label={`Move ${a} up`} disabled={i === 0} onClick={() => move(i, -1)}><Icon name="up" className="h-3.5 w-3.5" /></button>
             <button type="button" className="btn btn-ghost btn-icon" aria-label={`Move ${a} down`} disabled={i === list.length - 1} onClick={() => move(i, 1)}><Icon name="up" className="h-3.5 w-3.5 rotate-180" /></button>
             <button type="button" className="btn btn-ghost btn-icon" aria-label={`Remove ${a}`} onClick={() => setList((l) => l.filter((x) => x !== a))}><Icon name="x" className="h-3.5 w-3.5" /></button>
