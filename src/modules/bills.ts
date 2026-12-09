@@ -16,11 +16,12 @@ const Line = z.object({
   chargeId: z.string().uuid().optional(),         // an invoice already due
   procedureId: z.string().uuid().optional(),      // a procedure from the price list, billed now
   serviceId: z.string().uuid().optional(),        // a clinic service from the price list, billed now
+  testName: z.string().trim().min(1).max(60).optional(), // a test, at its price in Settings › Lab tests
   qty: z.number().int().min(1).max(20).default(1),
   recommendationId: z.string().uuid().optional(), // a doctor's procedure or package: the whole treatment (what is not invoiced yet)
   sittings: z.number().int().min(1).max(60).default(1),
   discountPaise: z.number().int().min(0).max(100_000_000).default(0),
-}).refine((l) => [l.chargeId, l.procedureId, l.serviceId, l.recommendationId].filter(Boolean).length === 1, 'One of chargeId, procedureId, serviceId or recommendationId');
+}).refine((l) => [l.chargeId, l.procedureId, l.serviceId, l.testName, l.recommendationId].filter(Boolean).length === 1, 'One of chargeId, procedureId, serviceId, testName or recommendationId');
 
 const Bill = z.object({
   patientId: z.string().uuid(),
@@ -104,6 +105,14 @@ async function takeBill(req: any, tx: Tx, b: BillBody) {
         if (!p) throw new HttpError(404, 'PROCEDURE_NOT_FOUND');
         if (!p.pricePaise) throw new HttpError(400, 'NO_PRICE_ON_THE_PRICE_LIST');
         items.push({ what: l.qty > 1 ? `${p.name} × ${l.qty}` : p.name, gross: p.pricePaise * l.qty, prior: 0, disc: l.discountPaise, canDiscount: true, isNew: true, tax: p.taxRateBp, procedureId: p.id, at: new Date().toISOString() });
+      } else if (l.testName) {
+        const prices = ((await tx.select({ s: tenant.settings }).from(tenant).where(eq(tenant.id, t)).then((r) => r[0]?.s)) as any)?.labTestPrices ?? {};
+        const key = Object.keys(prices).find((k) => k.toLowerCase() === l.testName!.toLowerCase());
+        if (!key || !prices[key]) throw new HttpError(400, 'NO_PRICE_ON_THE_PRICE_LIST');
+        const what = `Test: ${key}`;
+        // one test is billed once for the patient unless the earlier invoice was cancelled
+        if (await tx.select({ id: charge.id }).from(charge).where(and(eq(charge.tenantId, t), eq(charge.patientId, b.patientId), eq(charge.description, what), sql`${charge.status} <> 'cancelled'`, sql`${charge.createdAt} > now() - interval '30 days'`)).then((r) => r.length)) throw new HttpError(409, 'TEST_ALREADY_BILLED', { what });
+        items.push({ what, gross: prices[key], prior: 0, disc: l.discountPaise, canDiscount: true, isNew: true, tax: 0, at: new Date().toISOString() });
       } else if (l.serviceId) {
         const s = await tx.select().from(service).where(and(eq(service.id, l.serviceId), eq(service.tenantId, t))).then((r) => r[0]);
         if (!s) throw new HttpError(404, 'SERVICE_NOT_FOUND');

@@ -97,7 +97,7 @@ Then search the Pharmacy pages and `Help.tsx` for "issue", "part" and "parts" an
 ### D2. Procedure-related information on that page is cluttered - DONE 8 Dec
 **Fix:** first confirm why it is there (the Notion note asks the same). My guess is that it helps the caller say "your next session is on…". If so, reduce it to one line ("PRP · session 2 of 6 · due 12 Dec"). If nobody needs it, remove it.
 
-### D3. Payments for diagnostic tests - NOT BUILT (needs a test price list; see report)
+### D3. Payments for diagnostic tests - DONE 9 Dec (test price list in Settings › Lab tests; tests on Generate Invoice)
 **Fix:** tests become billable lines: a price per test in Settings, and test orders appear in Generate invoice (like procedures). Payment is taken against the patient, as agreed.
 
 ### D4. Bulk test-result entry - DONE 8 Dec
@@ -115,7 +115,7 @@ Then search the Pharmacy pages and `Help.tsx` for "issue", "part" and "parts" an
 **Fix:** rename by what the user wants: **"Bill this treatment"** where it bills the whole course; keep **"Collect payment"** for taking money. The popup title is "Invoice" (capital I, see E4). Update `billing.tsx:355`, `courses.tsx:89`, `Patients.tsx:136`, `Help.tsx`.
 **Open question:** the wording. "Bill treatment" is my pick; use another if the staff prefer.
 
-### E3 (Feedback 2 part 2). Reschedule, cancellation and payment rules - PARTLY DONE 8 Dec (On hold added; payment-missed chip not built)
+### E3 (Feedback 2 part 2). Reschedule, cancellation and payment rules - DONE 9 Dec (On hold with reason; Payment missed chip)
 Staff described these cases:
 - Patient reschedules, which already works.
 - Patient says "I'll let you know": today there is no state for this. Add **"On hold – patient will inform"** with a reason, visible to the doctor and reception on the session and the course.

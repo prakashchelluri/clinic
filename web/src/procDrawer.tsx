@@ -11,8 +11,9 @@ import { ConsentForm, ConsentNote, procedureConsentText } from './consent';
 // invoiced: the whole treatment is on an invoice; amountPaise is what is still owed on it. on_done: not invoiced yet; marking a session done invoices the whole treatment (amountPaise)
 type Money = { kind: 'invoiced' | 'on_done' | 'due' | 'paid' | 'none'; amountPaise: number } | null | undefined;
 /** "On invoice", "₹2,500 due", "Paid" or "No price on the list", for a sitting row or the drawer. Nothing when the user cannot see fees. */
-export function MoneyChip({ m }: { m: Money }) {
+export function MoneyChip({ m, state }: { m: Money; state?: string }) {
   if (!m) return null;
+  if (m.kind === 'invoiced' && (state === 'in_progress' || state === 'completed')) return <Chip tone="rose">Payment missed · {money(m.amountPaise)} still to pay</Chip>; // the session was given with the invoice not paid
   return m.kind === 'invoiced' ? <Chip tone="sky">On invoice · {money(m.amountPaise)} to pay</Chip> : m.kind === 'paid' ? <Chip tone="sage">Paid</Chip> : m.kind === 'on_done' ? <Chip>{money(m.amountPaise)} to invoice when done</Chip> : m.kind === 'due' ? <Chip tone="amber">{money(m.amountPaise)} due</Chip> : <Chip tone="rose">No price on the list</Chip>;
 }
 /** Consent kept on the patient per procedure: "Consent on file" or "Consent needed". */
@@ -98,7 +99,7 @@ export function ProcedureDrawer({ id, canAct, onClose, extra }: { id: string; ca
                 : s.approval === 'sent' ? <Chip tone="amber">{toApprove ? 'To approve' : s.changed ? 'Changed · approval pending' : 'Approval pending'}</Chip>
                 : s.approval === 'change' ? <Chip tone="rose">Change asked</Chip> : <Chip>Not sent for approval</Chip>)}
               {s.patientConfirmedAt ? <Chip tone="sage">Patient confirmed</Chip> : s.state === 'confirmed' && !overdue && <Chip tone="amber">Patient not confirmed</Chip>}
-              <MoneyChip m={s.money} />
+              <MoneyChip m={s.money} state={s.state} />
             </div>
           </div>
 

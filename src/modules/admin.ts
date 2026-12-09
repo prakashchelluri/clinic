@@ -42,6 +42,8 @@ export function adminRoutes(app: FastifyInstance) {
     // the tests a doctor picks from, and what an expense can be for: short lists of names, no repeats
     const NameList = (max: number, len: number) => z.array(z.string().trim().min(1).max(len)).min(1).max(max).refine((xs) => new Set(xs.map((x) => x.toLowerCase())).size === xs.length, 'DUPLICATE_NAME');
     if (body.settings?.labTests !== undefined) body.settings.labTests = NameList(200, 60).parse(body.settings.labTests);
+    // what the desk charges for each test, in paise, by test name (a test with no price is not billed from the desk)
+    if (body.settings?.labTestPrices !== undefined) body.settings.labTestPrices = z.record(z.string().trim().min(1).max(60), z.number().int().min(100).max(10_000_000)).parse(body.settings.labTestPrices);
     if (body.settings?.expenseCategories !== undefined) body.settings.expenseCategories = NameList(40, 40).parse(body.settings.expenseCategories);
     if (body.settings?.discountCapPct !== undefined) body.settings.discountCapPct = z.number().int().min(0).max(100).parse(body.settings.discountCapPct);
     if (body.settings && 'security' in body.settings) throw new HttpError(403, 'FORBIDDEN:owner');
