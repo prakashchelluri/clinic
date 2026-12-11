@@ -16,7 +16,7 @@ export const mondayOf = (d: string) => addDay(d, -((new Date(d + 'T00:00:00Z').g
 const fmt = (d: string, o: Intl.DateTimeFormatOptions) => new Date(d + 'T00:00:00Z').toLocaleDateString('en-IN', { ...o, timeZone: 'UTC' });
 /** "16 – 21 Nov 2026": Monday to Saturday, or to Sunday when the clinic works it that week. */
 const rangeText = (mon: string, n = 6) => { const last = addDay(mon, n - 1);
-  return mon.slice(5, 7) === last.slice(5, 7) ? `${Number(mon.slice(8))} – ${fmt(last, { day: 'numeric', month: 'short', year: 'numeric' })}` : `${fmt(mon, { day: 'numeric', month: 'short' })} – ${fmt(last, { day: 'numeric', month: 'short', year: 'numeric' })}`; };
+  return mon.slice(5, 7) === last.slice(5, 7) ? `${Number(mon.slice(8))}–${fmt(last, { day: 'numeric', month: 'short', year: 'numeric' })}` : `${fmt(mon, { day: 'numeric', month: 'short' })} – ${fmt(last, { day: 'numeric', month: 'short', year: 'numeric' })}`; };
 
 /** The month in the week picker: one row per week, Monday first; a row picks that week. */
 function MiniCal({ mon, onPick }: { mon: string; onPick: (m: string) => void }) {
@@ -59,7 +59,7 @@ export function ProcWeek() {
 
   const q = useQuery({ queryKey: ['psessions', 'week', mon], queryFn: () => get(`/procedure-sessions?from=${mon}&to=${addDay(mon, 6)}&active=1`), refetchInterval: 20000 });
   const wk = useQuery({ queryKey: ['pweek', mon], queryFn: () => get(`/procedure-weeks/${mon}`) });
-  const send = useMutation({ mutationFn: () => post(`/procedure-weeks/${mon}/send`), onSuccess: (r: any) => { setReview(false); refreshProcedures(); toast(`Sent ${r.sent} session${r.sent === 1 ? '' : 's'} for approval. A new booking in this week waits as Not sent until you send it; a move reaches the doctor straight away.`); }, onError: (e) => toast(errText(e), 'err') });
+  const send = useMutation({ mutationFn: () => post(`/procedure-weeks/${mon}/send`), onSuccess: (r: any) => { setReview(false); refreshProcedures(); toast(`Sent ${r.sent} session${r.sent === 1 ? '' : 's'} for approval. A new booking in this week stays as ‘Not sent’ until you send it. Rescheduled sessions go to the doctor immediately.`); }, onError: (e) => toast(errText(e), 'err') });
   const confirm = useMutation({ mutationFn: ({ id, confirmed }: any) => post(`/procedure-sessions/${id}/confirm`, { confirmed }), onSuccess: () => { refreshProcedures(); toast('Noted: the patient said yes', 'info'); }, onError: (e) => toast(errText(e), 'err') });
 
   const all: any[] = q.data ?? [];
@@ -73,7 +73,12 @@ export function ProcWeek() {
   const awayDays = new Set((wk.data?.away ?? []).map((a: any) => `${a.day}`));
   const now = nowHHMM(); const nowMin = toMin(now);
   const pastCell = (d: string, h: number) => d < t || (d === t && (h + 1) * 60 <= nowMin);
-  const hours = procHours(all);
+  const hours = procHours(all, docs);
+  // a session longer than an hour is one block over all its hours, unless something else is booked in those hours that day (then a "till" strip marks them)
+  const spanOf = (s: any) => {
+    const sh = Number(s.startTime.slice(0, 2)), eh = Math.min(Math.ceil(toMin(s.endTime) / 60) - 1, hours[hours.length - 1]);
+    return eh > sh && !all.some((x) => x.id !== s.id && x.day === s.day && toMin(x.startTime) < (eh + 1) * 60 && toMin(x.endTime) > sh * 60) ? eh - sh + 1 : 1;
+  };
 
   const findSit = (id: string) => all.find((s) => s.id === id);
   const check = (item: DragItem, key: string) => {
@@ -97,6 +102,8 @@ export function ProcWeek() {
   };
   const drag = useBoxDrag(check, dropOn);
   const lifted = drag.liftedId;
+  const blk = (s: any, extra = '') => <Block key={s.id} s={s} week cls={`${extra} ${openId === s.id ? 'sel' : ''} ${lifted === s.id || tap?.id === s.id ? 'lifted' : ''} ${landed === s.id ? 'landed' : ''}`}
+    onDown={canWrite && movable(s, t) ? (e) => drag.start(e, dragItem(s)) : undefined} onClick={() => { if (!drag.wasDrag()) setOpenId(s.id); }} />;
 
   // what the week holds, and the Send review
   const booked = all.filter((s) => s.state === 'confirmed');
@@ -137,35 +144,36 @@ export function ProcWeek() {
               {n('draft') > 0 && <Chip tone="clay">{`Not sent ${n('draft')}`}</Chip>}
               {n('sent') > 0 && <Chip tone="amber">{`Approval pending ${n('sent')}`}</Chip>}
               {n('change') > 0 && <Chip tone="rose">{`Sent back ${n('change')}`}</Chip>}
-              {n('approved') > 0 && <Chip tone="sage">{`Approved ${n('approved')}`}</Chip>}
+              {n('approved') > 0 && <Chip tone="sage">{`${n('approved')} approved`}</Chip>}
               {byPlan > 0 && <Chip>{`Booked by the plan ${byPlan}`}</Chip>}
             </span>
             {canWrite && <button type="button" className="btn btn-primary" disabled={!sendable.length} title={sendWhy || undefined} onClick={() => setReview(true)}><Icon name="check" />{sendable.length ? `Send ${sendable.length} for doctor approval` : 'Send for doctor approval'}</button>}
-            {canWrite && sendWhy && <span className="w-full text-right text-[12.5px] text-muted">{sendWhy}{wk.data?.sent ? '. New bookings wait as Not sent; a move reaches the doctor straight away.' : ''}</span>}
+            {canWrite && sendWhy && <span className="w-full text-right text-[12.5px] text-muted">{sendWhy}{wk.data?.sent ? '. New bookings stay as ‘Not sent’ until you send them. Rescheduled sessions go to the doctor immediately.' : ''}</span>}
           </div>
           {q.isLoading ? <div className="p-4"><Skeleton rows={6} /></div> : q.isError && !q.data ? <div className="p-4"><LoadError onRetry={() => q.refetch()} /></div> : (
             <div className="overflow-x-auto">
               <div className="pw-week" style={{ gridTemplateColumns: `84px repeat(${days.length}, minmax(0, 1fr))` }}>
-                <span className="hd" style={{ borderLeft: 0 }} />
-                {days.map((d) => <span key={d} className={`hd ${d === t ? 'today' : ''}`}>{fmt(d, { weekday: 'short', day: 'numeric', month: 'short' })}
+                <span className="hd" style={{ borderLeft: 0, gridRow: 1, gridColumn: 1 }} />
+                {days.map((d, di) => <span key={d} style={{ gridRow: 1, gridColumn: di + 2 }} className={`hd ${d === t ? 'today' : ''}`}>{fmt(d, { weekday: 'short', day: 'numeric', month: 'short' })}
                   <small className={awayDays.has(d) ? 'red' : ''}>{d === t ? 'today' : awayDays.has(d) ? `${docs.filter((p: any) => (wk.data?.away ?? []).some((a: any) => a.day === d && a.practitionerId === p.id)).map((p: any) => p.name).join(', ')} away` : ' '}</small></span>)}
-                {hours.map((h) => [
-                  <span key={`t${h}`} className="t">{hourLabel(h)}</span>,
-                  ...days.map((d) => {
+                {hours.map((h, hi) => [
+                  <span key={`t${h}`} className="t" style={{ gridRow: hi + 2, gridColumn: 1 }}>{hourLabel(h)}</span>,
+                  ...days.map((d, di) => {
                     const key = `W|${d}|${h}`; const list = all.filter((s) => s.day === d);
-                    const here = inHour(list, h); const fill = fillsHour(list, h); const why = drag.hoverWhy(key);
+                    const here = inHour(list, h); const fill = fillsHour(list, h).filter((s) => spanOf(s) === 1); const why = drag.hoverWhy(key);
+                    const covered = fillsHour(list, h).length > fill.length;
                     return (
-                      <div key={key} className={`c ${drag.cellCls(key) || (tap ? (tapOk(key) ? 'pw-can' : 'pw-cant') : pastCell(d, h) ? 'past' : awayDays.has(d) ? 'away' : '')}`} data-cell={key}>
+                      <div key={key} style={{ gridRow: hi + 2, gridColumn: di + 2 }} className={`c ${drag.cellCls(key) || (tap ? (tapOk(key) ? 'pw-can' : 'pw-cant') : pastCell(d, h) ? 'past' : awayDays.has(d) ? 'away' : '')}`} data-cell={key}>
                         {fill.map((s) => <Stub key={s.id} s={s} />)}
-                        {here.map((s) => <Block key={s.id} s={s} week cls={`${openId === s.id ? 'sel' : ''} ${lifted === s.id || tap?.id === s.id ? 'lifted' : ''} ${landed === s.id ? 'landed' : ''}`}
-                          onDown={canWrite && movable(s, t) ? (e) => drag.start(e, dragItem(s)) : undefined} onClick={() => { if (!drag.wasDrag()) setOpenId(s.id); }} />)}
+                        {here.filter((s) => spanOf(s) === 1).map((s) => blk(s))}
                         {why && why !== 'same' && <span className="pw-why">{why}</span>}
                         {lifted && drag.cellCls(key) === 'pw-hov-ok' && <span className="pw-drop">Drop here</span>}
                         {tap && tapOk(key) && <button type="button" className="pw-put" onClick={() => dropOn(tap, key)}>Free</button>}
-                        {!tap && !lifted && !here.length && !fill.length && !pastCell(d, h) && !awayDays.has(d) && <span className="pw-free">Free</span>}
+                        {!tap && !lifted && !here.length && !fill.length && !covered && !pastCell(d, h) && !awayDays.has(d) && <span className="pw-free">Free</span>}
                       </div>);
                   }),
                 ])}
+                {all.filter((s) => spanOf(s) > 1 && days.includes(s.day) && hours.includes(Number(s.startTime.slice(0, 2)))).map((s) => <div key={s.id} className="pw-long" style={{ gridRow: `${hours.indexOf(Number(s.startTime.slice(0, 2))) + 2} / span ${spanOf(s)}`, gridColumn: days.indexOf(s.day) + 2 }}>{blk(s, '!h-full')}</div>)}
               </div>
             </div>)}
         </section>
@@ -179,7 +187,7 @@ export function ProcWeek() {
               <span className="min-w-[34px] text-right text-[26px] font-extrabold leading-none">{d.list.length}</span>
               <span className="min-w-0 flex-1"><b className="text-[15px]">{d.name}</b><span className="block text-[13px] text-muted">{d.list.map((s) => `${s.patient.fullName} (${fmt(s.day, { weekday: 'short' })} ${t12(s.startTime)})`).join(', ')}</span></span>
             </div>))}
-          <div className="text-[13px] text-muted">Each doctor sees only their own sessions, on Today under “Needs your attention”. After this, a new booking in this week waits as Not sent until you send it again; moving or changing the doctor of a session reaches the doctor straight away.</div>
+          <div className="text-[13px] text-muted">Each doctor sees only their own sessions, on Today under “Needs your attention”. After this, a new booking in this week stays as ‘Not sent’ until you send it again. Rescheduled sessions, or a session given to another doctor, go to the doctor immediately.</div>
           <div className="modal-foot"><button className="btn btn-ghost" onClick={() => setReview(false)}>Back</button>
             <button className="btn btn-primary" disabled={send.isPending || !byDoc.length} onClick={() => send.mutate()}><Icon name="check" />{byDoc.length > 1 ? `Send to ${byDoc.length} doctors` : `Send to ${byDoc[0]?.name ?? 'the doctor'}`}</button></div>
         </div>

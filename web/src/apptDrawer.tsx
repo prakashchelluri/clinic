@@ -7,7 +7,7 @@ import { fmtTime, Chip, Drawer, Icon, Skeleton, toast } from './ui';
 
 export const STATUS: Record<string, { label: string; tone: '' | 'clay' | 'sage' | 'amber' | 'rose' | 'sky' }> = {
   booked: { label: 'Booked', tone: '' }, confirmed: { label: 'Confirmed', tone: 'sage' },
-  arrived: { label: 'Arrived', tone: 'sky' }, cancelled: { label: 'Cancelled', tone: 'rose' }, no_show: { label: 'No show', tone: 'rose' },
+  arrived: { label: 'Arrived', tone: 'sky' }, cancelled: { label: 'Cancelled', tone: 'rose' }, no_show: { label: 'No-show', tone: 'rose' },
 };
 export const StatusChip = ({ s }: { s: string }) => <Chip tone={STATUS[s]?.tone ?? ''}>{STATUS[s]?.label ?? s}</Chip>;
 const MSG: Record<string, string> = { confirmation: 'Confirmation', reminder: 'Reminder', moved: 'Moved', cancelled: 'Cancelled', late: 'Doctor running late', reschedule: 'Asked to pick a new time' };
@@ -53,7 +53,7 @@ export function AppointmentDrawer({ id, cfg, canWrite, onClose, onArrive }: { id
           <div>
             <div className="flex flex-wrap gap-1.5 text-xs">
               <Chip>{a.history.total} booking{a.history.total === 1 ? '' : 's'}</Chip>
-              {a.history.noShows > 0 && <Chip tone={a.history.noShows >= warnAt ? 'rose' : 'amber'}>No show {a.history.noShows} time{a.history.noShows === 1 ? '' : 's'}</Chip>}
+              {a.history.noShows > 0 && <Chip tone={a.history.noShows >= warnAt ? 'rose' : 'amber'}>No-show {a.history.noShows} time{a.history.noShows === 1 ? '' : 's'}</Chip>}
             </div>
           </div>
           <div className="glass !rounded-[10px] p-4">

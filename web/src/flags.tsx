@@ -5,7 +5,7 @@ import { Chip, Icon, Modal, toast, fmtDate } from './ui';
 
 export type Flags = { vip?: boolean; family?: boolean; careful?: { note: string; by: string; at: string } };
 
-/** VIP, Family and friends, Handle carefully: a chip beside the name wherever the patient appears.
+/** VIP, Family and friends, Needs extra care: a chip beside the name wherever the patient appears.
  *  The reason is written on the chip (first 40 letters; the whole of it on hover and on the record), so touch screens see it too. */
 export function FlagChips({ flags }: { flags?: Flags | null }) {
   if (!flags) return null;
@@ -13,14 +13,14 @@ export function FlagChips({ flags }: { flags?: Flags | null }) {
   return <>
     {flags.vip && <Chip tone="sage">VIP</Chip>}
     {flags.family && <Chip tone="sky">Family and friends</Chip>}
-    {flags.careful && <span title={`Why: ${why}`}><Chip tone="amber" className="!max-w-[22rem] overflow-hidden"><span className="truncate">Handle carefully{why && <span className="font-semibold">: {why.length > 40 ? why.slice(0, 39) + '…' : why}</span>}</span></Chip></span>}
+    {flags.careful && <span title={`Why: ${why}`}><Chip tone="amber" className="!max-w-[22rem] overflow-hidden"><span className="truncate">Needs extra care{why && <span className="font-semibold">: {why.length > 40 ? why.slice(0, 39) + '…' : why}</span>}</span></Chip></span>}
   </>;
 }
 
-/** The reason for Handle carefully, who set it and when; shown to everyone who opens the record, the desk included. */
+/** The reason for Needs extra care, who set it and when; shown to everyone who opens the record, the desk included. */
 export function CarefulBanner({ flags }: { flags?: Flags | null }) {
   const c = flags?.careful; if (!c) return null;
-  return <div className="mt-2 rounded-xl bg-amber-soft px-3 py-2 text-sm text-amber" role="note"><b>Handle carefully.</b> {c.note} <span className="opacity-80">· set by {c.by}, {fmtDate(c.at)}</span></div>;
+  return <div className="mt-2 rounded-xl bg-amber-soft px-3 py-2 text-sm text-amber" role="note"><b>Needs extra care.</b> {c.note} <span className="opacity-80">· set by {c.by}, {fmtDate(c.at)}</span></div>;
 }
 
 export function FlagEditor({ patientId, flags, onClose }: { patientId: string; flags: Flags; onClose: () => void }) {
@@ -37,7 +37,7 @@ export function FlagEditor({ patientId, flags, onClose }: { patientId: string; f
       <div className="space-y-3">
         <label className="flex items-center gap-2 text-sm"><input type="checkbox" className="accent-clay" checked={vip} onChange={(e) => setVip(e.target.checked)} /> VIP</label>
         <label className="flex items-center gap-2 text-sm"><input type="checkbox" className="accent-clay" checked={family} onChange={(e) => setFamily(e.target.checked)} /> Family and friends</label>
-        <label className="flex items-center gap-2 text-sm"><input type="checkbox" className="accent-clay" checked={careful} onChange={(e) => setCareful(e.target.checked)} /> Handle carefully</label>
+        <label className="flex items-center gap-2 text-sm"><input type="checkbox" className="accent-clay" checked={careful} onChange={(e) => setCareful(e.target.checked)} /> Needs extra care</label>
         {careful && <div className="anim-fade-up"><label className="label" htmlFor="why">Why (the whole front desk will see this)</label>
           <input id="why" autoFocus maxLength={300} className="input" placeholder="for example: sensitive diagnosis; discuss only with the mother" value={note} onChange={(e) => setNote(e.target.value)} />
           <div className="mt-1 text-xs text-muted">Messages and reminders for this patient will not carry the diagnosis or procedure name.</div></div>}
@@ -47,7 +47,7 @@ export function FlagEditor({ patientId, flags, onClose }: { patientId: string; f
   );
 }
 
-/** Flags asked at registration: VIP, Family and friends, Handle carefully (with a reason). */
+/** Flags asked at registration: VIP, Family and friends, Needs extra care (with a reason). */
 export type FlagDraft = { vip: boolean; family: boolean; careful: boolean; note: string };
 export const NO_FLAGS: FlagDraft = { vip: false, family: false, careful: false, note: '' };
 export const flagBody = (f: FlagDraft) => (f.vip || f.family || f.careful ? { flags: { vip: f.vip, family: f.family, ...(f.careful ? { careful: { note: f.note.trim() } } : {}) } } : {});
@@ -55,8 +55,8 @@ export const flagDraftBad = (f: FlagDraft) => f.careful && f.note.trim().length 
 export function FlagPick({ value, onChange }: { value: FlagDraft; onChange: (f: FlagDraft) => void }) {
   const opt = (k: 'vip' | 'family' | 'careful', l: string) => <button type="button" aria-pressed={value[k]} className={`toggle-opt ${value[k] ? 'on' : ''}`} onClick={() => onChange({ ...value, [k]: !value[k] })}>{l}</button>;
   return <div>
-    <span className="label">Flag <span className="font-normal text-muted">(optional, shown beside the name)</span></span>
-    <div className="flex flex-wrap gap-1" role="group" aria-label="Flag">{opt('vip', 'VIP')}{opt('family', 'Family and friends')}{opt('careful', 'Handle carefully')}</div>
+    <span className="label">Flag <span className="font-normal text-muted">(optional) · shown next to the patient's name</span></span>
+    <div className="flex flex-wrap gap-1" role="group" aria-label="Flag">{opt('vip', 'VIP')}{opt('family', 'Family and friends')}{opt('careful', 'Needs extra care')}</div>
     {value.careful && <div className="mt-2 anim-fade-up"><label className="label" htmlFor="flag-why">Why (the whole front desk will see this)</label>
       <input id="flag-why" maxLength={300} className="input" placeholder="for example: sensitive diagnosis; discuss only with the mother" value={value.note} onChange={(e) => onChange({ ...value, note: e.target.value })} />
       {flagDraftBad(value) && <div className="mt-1 text-xs text-rose">Say why, in a few words.</div>}</div>}

@@ -3,6 +3,7 @@ import { useMutation } from '@tanstack/react-query';
 import { post, ApiError, errText } from './api';
 import { Icon, Modal, toast } from './ui';
 import { clashLabel } from './procBoard';
+import { spanLabel } from './calFree';
 import type { DragItem } from './procDrag';
 import './procweek.css';
 
@@ -11,13 +12,16 @@ export const toMin = (t: string) => Number(t.slice(0, 2)) * 60 + Number(t.slice(
 export const t12 = (t: string) => `${Number(t.slice(0, 2)) % 12 || 12}:${t.slice(3, 5)}`;
 export const lenText = (m: number) => (m < 60 ? `${m} min` : m % 60 ? `${Math.floor(m / 60)} h ${m % 60} min` : `${m / 60} h`);
 /** "10–11 am", "12–1 pm" for an hour row. */
-export const hourLabel = (h: number) => `${h % 12 || 12}–${(h + 1) % 12 || 12} ${h + 1 >= 12 && h + 1 < 24 ? 'pm' : 'am'}`;
+export const hourLabel = (h: number) => spanLabel(h * 60, h * 60 + 60);
 export const addDay = (d: string, n: number) => { const x = new Date(d + 'T00:00:00Z'); x.setUTCDate(x.getUTCDate() + n); return x.toISOString().slice(0, 10); };
 export const longDay = (d: string) => new Date(d + 'T00:00:00Z').toLocaleDateString('en-IN', { weekday: 'short', day: 'numeric', month: 'short', timeZone: 'UTC' });
 export const nowHHMM = () => new Intl.DateTimeFormat('en-GB', { timeZone: 'Asia/Kolkata', hour: '2-digit', minute: '2-digit', hour12: false }).format(new Date());
 /** The clinic's procedure hours, widened to fit anything booked outside them. */
-export const procHours = (sittings: { startTime: string }[]) => {
-  const a = Math.min(9, ...sittings.map((s) => Number(s.startTime.slice(0, 2)))), b = Math.max(19, ...sittings.map((s) => Number(s.startTime.slice(0, 2))));
+export const procHours = (sittings: { startTime: string }[], docs: any[] = []) => {
+  // the doctors' routine hours (as the Calendar shows them), 10 am to 8 pm when none is set
+  const spans: [string, string][] = docs.flatMap((p) => Object.values(p.routine?.days ?? {}).flat() as [string, string][]);
+  const from = spans.length ? Math.min(...spans.map((x) => Number(x[0].slice(0, 2)))) : 10, to = spans.length ? Math.max(...spans.map((x) => Math.ceil(toMin(x[1]) / 60) - 1)) : 19;
+  const a = Math.min(from, ...sittings.map((s) => Number(s.startTime.slice(0, 2)))), b = Math.max(to, ...sittings.map((s) => Number(s.startTime.slice(0, 2))));
   return Array.from({ length: b - a + 1 }, (_, i) => a + i);
 };
 
@@ -25,7 +29,7 @@ export const procHours = (sittings: { startTime: string }[]) => {
 export function sitStatus(s: any, week = false, doctor = false): { word: string; cls: string } {
   if (s.state === 'completed') return { word: 'Done', cls: 'done' };
   if (s.state === 'in_progress') return { word: 'In the room', cls: 'room' };
-  if (s.state === 'missed') return { word: 'No show', cls: 'done warn' };
+  if (s.state === 'missed') return { word: 'No-show', cls: 'done warn' };
   if (s.approval === 'draft') return { word: 'Not sent', cls: 'draft' };
   if (s.approval === 'sent') return { word: doctor ? (s.changed ? 'Changed · to approve' : 'To approve') : s.changed ? 'Changed · approval pending' : 'Approval pending', cls: 'sent amber' };
   if (s.approval === 'change') return { word: 'Change asked', cls: 'change' };
@@ -41,7 +45,7 @@ export const dragItem = (s: any): DragItem => ({ id: s.id, title: s.patient.full
 export function Block({ s, week = false, doctor = false, cls = '', onDown, onClick }: { s: any; week?: boolean; doctor?: boolean; cls?: string; onDown?: (e: React.PointerEvent) => void; onClick: () => void }) {
   const st = sitStatus(s, week, doctor); const len = toMin(s.endTime) - toMin(s.startTime);
   return (
-    <button type="button" className={`pw-blk ${st.cls} ${onDown ? '' : 'pw-still'} ${cls}`} onPointerDown={onDown} onClick={onClick} title={s.approvalNote ? `Doctor's note: ${s.approvalNote}` : undefined}>
+    <button type="button" className={`pw-blk ${st.cls} ${onDown ? '' : 'pw-still'} ${cls}`} onPointerDown={onDown} onClick={onClick} title={`${s.patient.fullName} · ${s.procedure ?? 'Procedure'} · ${s.of ? `${s.sittingNo} of ${s.of}` : `session ${s.sittingNo}`}\n${t12(s.startTime)}–${t12(s.endTime)} · ${lenText(len)} · ${st.word}\n${s.doctor ?? 'No doctor'} · ${s.room ?? 'no room'}${s.approvalNote ? `\nDoctor's note: ${s.approvalNote}` : ''}`}>
       <span className="top"><span>{t12(s.startTime)}–{t12(s.endTime)} · {lenText(len)}</span><span className="st">{st.word}</span></span>
       <b>{s.state === 'completed' ? '✓ ' : ''}{s.patient.fullName}</b>
       <span>{s.procedure ?? 'Procedure'} · {s.of ? `${s.sittingNo} of ${s.of}` : `session ${s.sittingNo}`}</span>

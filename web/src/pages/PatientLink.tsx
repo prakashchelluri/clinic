@@ -92,7 +92,7 @@ export function PublicShell({ name, children }: { name?: string; children: React
       <div className="mx-auto max-w-[480px] space-y-4">
         <div className="flex items-center gap-3"><span className="grid h-11 w-11 place-items-center rounded-xl bg-ink text-lg font-bold text-white">{(name ?? '·').slice(0, 1)}</span><div className="text-lg font-semibold leading-tight">{name ?? ' '}</div></div>
         {children}
-        <div className="pt-4 text-center text-[11px] text-muted">Powered by CUBOTT Clinical</div>
+        <div className="pt-4 text-center text-[11px] text-muted">Powered by Cubott OPD</div>
       </div>
     </div>
   );

@@ -5,6 +5,7 @@ import { fmtTime, Drawer, Avatar, Chip, Empty, Icon, Skeleton, toast, NumInput, 
 import { FlagChips } from '../flags';
 import { normPhone, searchText, looksLikePhone } from '../phone';
 import { told } from '../apptDrawer';
+import { procHours } from '../procBlocks';
 
 const shift = (d: string, n: number) => { const x = new Date(d + 'T00:00:00Z'); x.setUTCDate(x.getUTCDate() + n); return x.toISOString().slice(0, 10); };
 const dayLabel = (d: string) => new Date(d + 'T00:00:00').toLocaleDateString('en-IN', { weekday: 'short', day: 'numeric', month: 'short' });
@@ -65,9 +66,37 @@ export function NewBooking({ cfg, me, initialPatient, initialDay, initialDoc, on
             })}
           </div>
         )}
-        {win && <BookForm key={win.id + (initialPatient?.id ?? '')} session={win} initialPatient={initialPatient} arriveEarly={cfg?.tenant.settings.scheduling?.arriveEarlyMinutes ?? 35} onDone={onDone} />}
+        <ProcedureCheck day={day} procedures={cfg?.procedures ?? []} docs={docs} />
+        {win && <BookForm key={win.id + (initialPatient?.id ?? '')} session={win} initialPatient={initialPatient} noCheck arriveEarly={cfg?.tenant.settings.scheduling?.arriveEarlyMinutes ?? 35} onDone={onDone} />}
       </div>
     </Drawer>
+  );
+}
+
+/** Optional, read-only: is a procedure room free on the booking day (else the next free days). Holds and saves nothing. */
+export function ProcedureCheck({ day, procedures, docs }: { day: string; procedures: any[]; docs: any[] }) {
+  const [open, setOpen] = useState(false); const [pid, setPid] = useState('');
+  const hrs = procHours([], docs); const from = hrs[0], to = hrs[hrs.length - 1] + 1; // the same hours the procedure grid shows
+  const av = useQuery({ queryKey: ['proc-avail', day, pid, from, to], queryFn: () => get(`/procedure-availability?day=${day}&procedureId=${pid}&from=${from}&to=${to}`), enabled: open && !!pid });
+  const a = av.data;
+  return (
+    <details className="rounded-xl border border-line px-3.5 py-2.5" onToggle={(e) => setOpen((e.target as HTMLDetailsElement).open)}>
+      <summary className="cursor-pointer text-sm font-medium">Patient also wants a procedure</summary>
+      <div className="mt-3 space-y-2.5">
+        <select aria-label="Procedure" className="input" value={pid} onChange={(e) => setPid(e.target.value)}>
+          <option value="">Choose a procedure</option>{procedures.map((p) => <option key={p.id} value={p.id}>{p.name}</option>)}
+        </select>
+        {pid && av.isLoading && <Skeleton rows={1} />}
+        {pid && av.isError && <div className="text-sm text-rose">Couldn’t check availability. Try again.</div>}
+        {a && (a.note ? <div className="text-sm text-muted">{a.note}</div> : a.free.length ? (
+          <div className="text-sm"><b>{dayLabel(day)}:</b> free hours for {a.procedure} ({a.minutes} min)
+            <div className="mt-1.5 flex flex-wrap gap-1.5">{a.free.map((h: any) => <Chip key={h.startTime} tone="sage">{fmtTime(h.startTime)}</Chip>)}</div></div>
+        ) : (
+          <div className="text-sm"><b>Fully booked on {dayLabel(day)}.</b> {a.next.length ? <>Next free: {a.next.map((n: any) => `${dayLabel(n.day)} ${fmtTime(n.startTime)}`).join(', ')}.</> : 'Nothing free in the next 14 days.'}</div>
+        ))}
+        <div className="text-xs text-muted">Availability only. The doctor decides the procedure after the consultation.</div>
+      </div>
+    </details>
   );
 }
 
@@ -92,7 +121,7 @@ export function OnNumber({ list, newOk, onPick, onNew }: { list: any[]; newOk: b
   );
 }
 
-export function BookForm({ session, arriveEarly, onDone, initialPatient }: { session: any; arriveEarly: number; onDone: () => void; initialPatient?: { id: string; name: string } }) {
+export function BookForm({ session, arriveEarly, onDone, initialPatient, noCheck }: { session: any; arriveEarly: number; onDone: () => void; initialPatient?: { id: string; name: string }; noCheck?: boolean }) {
   const cfg = useConfig().data;
   const services: any[] = (cfg?.services ?? []).filter((s: any) => !s.practitionerIds?.length || !session.practitionerId || s.practitionerIds.includes(session.practitionerId));
   const [q, setQ] = useState(''); const [patientId, setPatientId] = useState<string | undefined>(initialPatient?.id); const [name, setName] = useState(initialPatient?.name ?? ''); const [phone, setPhone] = useState(''); const [note, setNote] = useState('');
@@ -123,7 +152,7 @@ export function BookForm({ session, arriveEarly, onDone, initialPatient }: { ses
       repeat: repeat ? { everyWeeks, count: countN } : undefined, notify, overbook: !!opt.overbook, another: !!(opt.another ?? another), idempotencyKey: uuid() }),
     onSuccess: (r: any) => {
       const extra = r.series ? ` · ${r.series.created.length} repeat${r.series.created.length === 1 ? '' : 's'} booked${r.series.skipped.length ? `, ${r.series.skipped.length} not booked (${r.series.skipped.map((s: any) => dayLabel(s.day)).join(', ')})` : ''}` : '';
-      toast(`Booked ${r.window.startTime}–${r.window.endTime} · arrive by ${minus(r.window.startTime, r.arriveEarlyMinutes)}${extra}${r.reusedPatient ? ' · on the existing profile' : ''}. ${told(r.whatsapp)}`);
+      toast(`Booked ${fmtTime(r.window.startTime)}–${fmtTime(r.window.endTime)} · arrive by ${fmtTime(minus(r.window.startTime, r.arriveEarlyMinutes))}${extra}${r.reusedPatient ? ' · on the existing profile' : ''}. ${told(r.whatsapp)}`);
       setErr(null); setQ(''); setName(''); setPhone(''); setNote(''); setPatientId(undefined); setRepeat(false); setNewOk(false); setAnother(false); onDone();
     },
     onError: (e: any) => setErr(e instanceof ApiError ? e.body : { code: e.message }),
@@ -140,7 +169,8 @@ export function BookForm({ session, arriveEarly, onDone, initialPatient }: { ses
   return (
     <div className="space-y-3">
       <div className="flex items-baseline gap-2"><div className="serif text-xl">Book {fmtTime(session.startTime)}–{fmtTime(session.endTime)}</div><Chip tone="clay">{session.free} free</Chip></div>
-      <div className="text-xs text-muted bg-paper rounded-xl p-3 flex gap-2"><Icon name="phone" className="h-4 w-4 shrink-0 text-clay" /><span>Tell the caller: <b className="text-ink">arrive by {arriveBy}</b>, the wait can be 30–45 minutes. No exact time is promised.</span></div>
+      {!noCheck && <ProcedureCheck day={session.day} procedures={cfg?.procedures ?? []} docs={cfg?.practitioners ?? []} />}
+      <div className="text-xs text-muted bg-paper rounded-xl p-3 flex gap-2"><Icon name="phone" className="h-4 w-4 shrink-0 text-clay" /><span>Tell the caller: <b className="text-ink">arrive by {fmtTime(arriveBy)}</b>, the wait can be 30–45 minutes. No exact time is promised.</span></div>
       {services.length > 0 && (
         <div role="radiogroup" aria-label="Visit type" className="flex flex-wrap gap-1.5">
           {services.map((s) => <button key={s.id} type="button" role="radio" aria-checked={svcId === s.id} onClick={() => setServiceId(s.id)} className={`toggle-opt inline-flex items-center gap-1.5 ${svcId === s.id ? 'on' : ''}`}><i className="h-2.5 w-2.5 rounded-[3px]" style={{ background: s.color }} />{s.name}</button>)}

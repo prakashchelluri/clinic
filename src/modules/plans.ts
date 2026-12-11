@@ -103,7 +103,7 @@ export function planRoutes(app: FastifyInstance) {
       const m = standings.get(x.r.id);
       return { id: x.r.id, patient: x.p, procedure: x.proc ?? 'Procedure', procedureId: x.r.procedureId, sittings: sit, gapDays: x.r.gapDays, doneSittings: done.length, state, stage, dueOn: x.r.dueOn, lastDone, finishedOn: stage === 'finished' ? lastDone : null,
         doctor: next?.doctor ?? done.at(-1)?.doctor ?? x.prescriber ?? null, advisedOn: x.r.createdAt,
-        next: next ? { id: next.ps.id, day: next.ps.day, startTime: next.ps.startTime, endTime: next.ps.endTime, sittingNo: next.ps.sittingNo, practitionerId: next.ps.practitionerId, approval: next.ps.approval, confirmed: !!(next.ps.weekConfirmedAt || next.ps.patientConfirmedAt) } : null,
+        next: next ? { id: next.ps.id, day: next.ps.day, startTime: next.ps.startTime, endTime: next.ps.endTime, sittingNo: next.ps.sittingNo, practitionerId: next.ps.practitionerId, approval: next.ps.approval, confirmed: !!next.ps.patientConfirmedAt } : null,
         missed: missed && !next ? { day: missed.ps.day, sittingNo: missed.ps.sittingNo } : null,
         // the price before the patient agrees: the doctor's own (or the plan's share of a package), else the price list
         listPaise: fees ? (x.r.amountPaise && x.r.amountPaise > 0 ? x.r.amountPaise : (x.price ?? 0) * sit) : null, amountPaise: fees ? x.r.amountPaise ?? null : null, package: fees ? x.r.package ?? null : null,

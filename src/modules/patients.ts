@@ -19,6 +19,7 @@ const PatientIn = z.object({
   locality: z.string().trim().max(200).optional().nullable(), // the address
   history: z.record(z.string(), z.any()).optional(), // first-visit conditions and allergies; cleaned like the pad's history chips
   referralCard: z.boolean().optional(),
+  referredBy: z.string().trim().max(100).optional().nullable(),
   allergies: z.string().max(500).optional().nullable(),
   notes: z.string().max(2000).optional().nullable(),
   guardianId: z.string().uuid().optional().nullable(),

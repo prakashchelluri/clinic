@@ -151,7 +151,8 @@ export const patient = pgTable('patient', {
   legacyId: text('legacy_id'),
   consents: jsonb('consents').$type<Record<string, { grantedAt: string; by: string; how?: string; documentId?: string }>>().notNull().default({}), // photos, and 'procedure:<id>' per procedure type
   noWhatsapp: boolean('no_whatsapp').notNull().default(false), // asked for no WhatsApp: reminders and messages to many skip them
-  language: text('language'),                // preferred language for messages: en | te | hi
+  referredBy: text('referred_by'),           // the RMP/PMP who referred the patient
+  language: text('language'),               // preferred language for messages: en | te | hi
   mergedInto: uuid('merged_into'),           // set on a duplicate merged into another record; hidden from lists
 }, (t) => [uniqueIndex('patient_no').on(t.tenantId, t.patientNo), index('patient_phone').on(t.tenantId, t.phone)]);
 

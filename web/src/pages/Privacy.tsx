@@ -132,7 +132,7 @@ export function AuditLog() {
   const { me } = useOutletContext<any>();
   const nav = useNavigate();
   const [days, setDays] = useState('1'); const [kind, setKind] = useState(''); const [userId, setUserId] = useState(''); const [unusual, setUnusual] = useState(false);
-  const [pq, setPq] = usePageSearch('Find a patient’s actions: name, phone or OP no.'); const [patient, setPatient] = useState<any>(null); const [open, setOpen] = useState<any>(null);
+  const [pq, setPq] = usePageSearch('Search by name, phone or patient ID'); const [patient, setPatient] = useState<any>(null); const [open, setOpen] = useState<any>(null);
   const users = useQuery({ queryKey: ['users'], queryFn: () => get('/users') });
   const found = useQuery({ queryKey: ['patients', pq], queryFn: () => get(`/patients?q=${encodeURIComponent(pq)}`), enabled: pq.trim().length >= 2 && !patient });
   const qs = new URLSearchParams({ days, ...(kind ? { kind } : {}), ...(userId ? { userId } : {}), ...(unusual ? { unusual: 'true' } : {}), ...(patient ? { patientId: patient.id } : {}) }).toString();
@@ -148,7 +148,7 @@ export function AuditLog() {
   return (
     <div className="space-y-3">
       <div className="flex flex-wrap items-end gap-3 anim-fade-up">
-        <PageSearchBox placeholder="Find a patient’s actions: name, phone or OP no." className="order-last !h-9 w-full sm:w-[300px]" /><div className="mr-auto"><h1 className="sr-only">Audit log</h1><div className="text-[14px] text-muted">Every action by every user, kept a year. Nobody can edit or delete it.</div></div>
+        <PageSearchBox placeholder="Search by name, phone or patient ID" className="order-last !h-9 w-full sm:w-[300px]" /><div className="mr-auto"><h1 className="sr-only">Audit log</h1><div className="text-[14px] text-muted">Every action by every user, kept a year. Nobody can edit or delete it.</div></div>
         {canDownload && <button className="btn" disabled={!rows.length} onClick={download}><Icon name="download" className="h-4 w-4" />Download</button>}</div>
       <div className="flex flex-wrap items-center gap-2">
         <Filter icon="calendar" value={days} onChange={setDays} options={[{ value: '1', label: 'Today' }, { value: '7', label: 'Last 7 days' }, { value: '30', label: 'Last 30 days' }, { value: '365', label: 'Last year' }]} />

@@ -10,7 +10,7 @@ import { ConsentDialog, ConsentChip, ConsentNote, confirmDone } from '../procDra
 import { PhotoCapture, usePhotos } from '../photos';
 import { FieldInput, missingRequired, showValue, spanOf, type FormField, type FormSchema } from '../procForm';
 
-const STATE: Record<string, [string, '' | 'sage' | 'amber' | 'rose' | 'sky']> = { confirmed: ['Booked', 'sky'], in_progress: ['In progress', 'amber'], completed: ['Completed', 'sage'], missed: ['No show', 'rose'], cancelled: ['Cancelled', 'rose'], postponed: ['Postponed', 'amber'] };
+const STATE: Record<string, [string, '' | 'sage' | 'amber' | 'rose' | 'sky']> = { confirmed: ['Booked', 'sky'], in_progress: ['In progress', 'amber'], completed: ['Completed', 'sage'], missed: ['No-show', 'rose'], cancelled: ['Cancelled', 'rose'], postponed: ['Postponed', 'amber'] };
 const filled = (f: FormField, v: unknown) => (f.type === 'checkbox' ? v === true : v !== undefined && v !== null && v !== '' && !(Array.isArray(v) && !v.length));
 
 export function ProcSessionPage() {

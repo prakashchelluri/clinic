@@ -81,7 +81,7 @@ const rxToLines = (rx: any): Line[] => (rx?.items ?? []).map((it: any) => {
 
 function Counter({ sel, pick }: { sel: string | null; pick: (rx: string | null) => void }) {
   const { perms, cfg } = useOutletContext<any>(); const canBill = can(perms, 'pharmacy.bill');
-  const [q] = usePageSearch('Find a prescription: name, phone or OP no.'); const [earlier, setEarlier] = useState(false);
+  const [q] = usePageSearch('Search by name, phone or patient ID'); const [earlier, setEarlier] = useState(false);
   const term = q.trim().length >= 2 ? q.trim() : '';
   const list = useQuery({ queryKey: ['pharmacy', 'counter', term], queryFn: () => get(`/pharmacy/counter${term ? `?q=${encodeURIComponent(term)}` : ''}`), refetchInterval: 15000 });
   const meds = useQuery({ queryKey: ['pharmacy', 'medicines'], queryFn: () => get('/pharmacy/medicines'), staleTime: 30_000 });

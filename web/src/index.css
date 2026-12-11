@@ -15,7 +15,7 @@
   --color-field: #FFFFFF;      /* every place you type */
   --color-ink: #09090B;
   --color-ink-2: #3F3F46;
-  --color-muted: #71717A;      /* 4.8:1 on white */
+  --color-muted: #656570;      /* 5.8:1 on white, 5.2:1 on the pale tints (AA) */
   --color-line: #E4E4E7;
   --color-line-2: #D4D4D8;     /* the border on inputs and buttons */
 
@@ -47,7 +47,7 @@
   --spring: cubic-bezier(0.34, 1.56, 0.64, 1);
 }
 
-html { font-family: var(--font-sans); background: var(--color-paper); color: var(--color-ink); -webkit-font-smoothing: antialiased; font-size: 14px; font-weight: 400; font-feature-settings: "tnum" 1, "cv11" 1, "ss01" 1; color-scheme: light; }
+html { font-family: var(--font-sans); background: var(--color-paper); color: var(--color-ink); -webkit-font-smoothing: antialiased; font-size: 14px; font-weight: 400; font-feature-settings: "cv11" 1, "ss01" 1; /* no global tnum: Inter's tabular forms widen the hyphen in "Follow-up"; tables and badges set tabular-nums themselves */ color-scheme: light; }
 /* Dark: the same tokens with other values. Each user picks it in the top bar; the print sheet stays white. */
 html[data-theme="dark"] { color-scheme: dark;
   --color-paper: #09090B; --color-paper-2: #1C1C20; --color-surface: #111113; --color-surface-2: #18181B; --color-field: #141417;
@@ -61,7 +61,7 @@ html[data-theme="dark"] { color-scheme: dark;
 html[data-theme="dark"] .bg-ink.text-white, html[data-theme="dark"] .bg-ink.text-paper { color: #09090B; }
 
 body { min-height: 100dvh; margin: 0; background: var(--color-paper); }
-h1, h2, .serif { font-family: var(--font-sans); letter-spacing: -0.02em; font-weight: 600; font-variant-numeric: tabular-nums; }
+h1, h2, .serif { font-family: var(--font-sans); letter-spacing: -0.02em; font-weight: 600; }
 h1 { letter-spacing: -0.022em; }
 ::selection { background: var(--color-clay-soft); }
 :focus-visible { outline: 2px solid var(--color-clay); outline-offset: 2px; }

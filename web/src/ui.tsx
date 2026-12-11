@@ -231,7 +231,7 @@ export function revealTheme(e: React.MouseEvent, next: 'light' | 'dark', toggle:
 }
 
 /** Sub-sections of a page: text with a green underline. Pills are kept for the page's own sections. */
-export function Tabs<T extends string>({ value, onChange, options, className = '' }: { value: T; onChange: (v: T) => void; options: { value: T; label: string; count?: number }[]; className?: string }) {
+export function Tabs<T extends string>({ value, onChange, options, className = '' }: { value: T; onChange: (v: T) => void; options: { value: T; label: string; count?: number; hint?: string }[]; className?: string }) {
   // one green line that travels to the chosen tab, the same motion as the pills and the front desk stages
   const box = useRef<HTMLDivElement>(null); const [mark, setMark] = useState<{ left: number; width: number; top: number } | null>(null);
   useLayoutEffect(() => {
@@ -243,7 +243,7 @@ export function Tabs<T extends string>({ value, onChange, options, className = '
     return () => { window.removeEventListener('resize', measure); ro?.disconnect(); };
   }, [value, options.length, options.map((o) => o.count).join(',')]);
   return (
-    <div role="tablist" ref={box} className={`tabs has-mark relative ${className}`}>{mark && <span aria-hidden="true" className="tabs-mark" style={{ left: mark.left, width: mark.width, top: mark.top }} />}{options.map((o) => <button key={o.value} type="button" role="tab" aria-selected={value === o.value} className={value === o.value ? 'on' : ''} onClick={() => onChange(o.value)}>
+    <div role="tablist" ref={box} className={`tabs has-mark relative ${className}`}>{mark && <span aria-hidden="true" className="tabs-mark" style={{ left: mark.left, width: mark.width, top: mark.top }} />}{options.map((o) => <button key={o.value} type="button" role="tab" aria-selected={value === o.value} title={o.hint} className={value === o.value ? 'on' : ''} onClick={() => onChange(o.value)}>
       {o.label}{o.count ? <span className="tab-count">{o.count}</span> : null}</button>)}</div>
   );
 }

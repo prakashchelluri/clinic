@@ -24,7 +24,7 @@ export const createActions = (can: (p: string) => boolean, path = ''): Action[] 
       can('stock.write') && { key: 'O', label: 'New purchase order', icon: 'list', hint: 'Order from a vendor', to: '/inventory?tab=orders&order=new' },
       can('stock.write') && { key: 'D', label: 'Receive a delivery', icon: 'inbox', hint: 'Stock in, with or without an order', to: '/inventory?tab=orders&receive=new' },
       can('stock.write') && { key: 'V', label: 'Add a vendor', icon: 'users', hint: 'Inventory', to: '/inventory?tab=vendors&add=vendor' }]
-    : at('/worklist') ? [can('worklist.write') && { key: 'P', label: 'Schedule a procedure', icon: 'stetho', hint: 'Pick the patient and book a session', to: overPage('sched') }]
+    : at('/worklist') ? [can('worklist.write') && { key: 'P', label: 'Schedule procedure', icon: 'stetho', hint: 'Pick the patient and book a session', to: overPage('sched') }]
     : at('/accounts') || at('/expenses') ? [can('expense.write') && { key: 'E', label: 'Add expense', icon: 'rupee', hint: '', to: at('/accounts') ? '/accounts?tab=spend&add=expense' : '/expenses?add=expense' }]
     : [];
   return list.filter(Boolean) as Action[];
@@ -52,7 +52,7 @@ export function CommandPalette({ open, onClose, can }: { open: boolean; onClose:
       <div className="w-full max-w-[620px] rounded-[12px] border border-white/90 bg-surface/97 p-3.5 anim-scale-in" style={{ boxShadow: '0 40px 80px -30px rgba(40,25,10,.5)', backdropFilter: 'blur(18px)' }} onClick={(e) => e.stopPropagation()}>
         <div className="flex items-center gap-3 px-3.5 pt-3 pb-3.5 border-b border-ink/8">
           <Icon name="search" className="h-5 w-5" />
-          <input ref={input} className="flex-1 bg-transparent outline-none text-[17px] font-medium placeholder:text-muted" placeholder="Patient name, phone or ID" value={q} onChange={(e) => setQ(e.target.value)}
+          <input ref={input} className="flex-1 bg-transparent outline-none text-[17px] font-medium placeholder:text-muted" placeholder="Search by name, phone or patient ID" value={q} onChange={(e) => setQ(e.target.value)}
             onKeyDown={(e) => { if (e.key === 'ArrowDown') { e.preventDefault(); setI((x) => Math.min(items.length - 1, x + 1)); } else if (e.key === 'ArrowUp') { e.preventDefault(); setI((x) => Math.max(0, x - 1)); } else if (e.key === 'Enter') go(items[i]); else if (e.key === 'Escape') onClose();
               else if (!q && e.key.length === 1 && !e.metaKey && !e.ctrlKey && !e.altKey) { const hit = actions.find((a) => a.key === e.key.toUpperCase()); if (hit) { e.preventDefault(); go({ type: 'action', a: hit }); } } }} />
           <span className="kbd">esc</span>

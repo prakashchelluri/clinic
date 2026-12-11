@@ -44,6 +44,13 @@ test('no answer twice: the review stays on the list, same due day, 2 attempts, a
   assert.equal(r.lastCall.outcome, 'no_answer');
   assert.equal(r.lastCall.callbackOn, null);
   assert.equal(r.lastCall.attempts, 2);
+  // the latest call log per row: who rang, what came of it, and when (the Last contact column)
+  assert.ok(r.lastCall.by, 'who called'); assert.ok(r.lastCall.at, 'when');
+  assert.equal(r.history.length, 2);
+  // Call later cannot be set to a day that has passed
+  const yesterday = new Date(Date.parse(today()) - 864e5).toISOString().slice(0, 10);
+  const past = await desk('POST', '/followups/log', { kind: 'review', refId: rec.id, patientId: pid, outcome: 'call_later', callbackOn: yesterday });
+  assert.equal(past.status, 400); assert.equal(past.body.code, 'DATE_IN_THE_PAST');
   assert.equal(await count(), before, 'the menu badge still counts it');
 });
 

@@ -8,7 +8,7 @@ import { ScheduleModal } from './Worklist';
 import { can } from '../App';
 import { FlagChips, FlagPick, NO_FLAGS, flagBody, flagDraftBad } from '../flags';
 import { CourseDialog } from '../courses';
-import { Drawer, PageSearchBox, Avatar, Chip, Floating, Icon, Modal, Segmented, MoneyInput, MoreMenu, Num, Skeleton, cleanMoney, money, toast, fmtDate, toPaise, ask, Empty, Filter, usePageSearch } from '../ui';
+import { Drawer, PageSearchBox, Avatar, Chip, Floating, fmtTime, Icon, Modal, Segmented, MoneyInput, MoreMenu, Num, Skeleton, cleanMoney, money, toast, fmtDate, toPaise, ask, Empty, Filter, usePageSearch } from '../ui';
 import { useTemplates, norm } from '../templates';
 import { chime, makeOnceWatcher } from '../chime';
 import { JourneyPanel, StageStrip } from './frontDeskJourney';
@@ -22,6 +22,7 @@ import { enabledVitals, vitalProblem } from '../vitals';
 import { TakePayment, moneyErr } from '../takePayment';
 import { printReceipt, RefundDialog } from '../invoices';
 import { ReportDialog, type Order } from './TestReports';
+import { BasicDetails, Label, basicsBody, basicsOf, cleanPhone, phoneProblem, type Unit } from '../components/PatientBasics';
 
 
 
@@ -48,7 +49,7 @@ export function FrontDesk() {
   const nav = useNavigate();
   const day = today(); const isToday = true;
   const q = useQuery({ queryKey: ['frontdesk', day], queryFn: () => get(`/frontdesk?day=${day}`), refetchInterval: isToday ? 5000 : false });
-  const calq = useQuery({ queryKey: ['calendar', day, 'all'], queryFn: () => get(`/calendar?day=${day}`), refetchInterval: 15000 }); // the same as the calendar's: this hour's procedures for the Action panel
+  const calq = useQuery({ queryKey: ['calendar', day, 'all'], queryFn: () => get(`/calendar?day=${day}`), refetchInterval: 15000, enabled: can(perms, 'appointment.read') }); // the same as the calendar's: this hour's procedures for the Action panel
   const [procOpen, setProcOpen] = useState<string | null>(null);
   const [tab, setTab] = useState<Tab>(can(perms, 'visit.write') ? 'now' : 'waiting');
   const [pastV, setPastV] = useState<any>(null); // a patient tapped on another day: not in today's list, so kept as tapped
@@ -63,7 +64,7 @@ export function FrontDesk() {
   const [apptId, setApptId] = useState<string | null>(null); // a no-show opened from the schedule
   const [arriveKey, setArriveKey] = useState(0);
   const [arrive, setArrive] = useState<null | { patientId?: string; appointmentId?: string; name?: string; reports?: { encounterId: string; tests: string; free: boolean; since: string } }>(null);
-  const [find] = usePageSearch('Find a patient: name, phone, token or P-number', tab !== 'history'); // filters every tab
+  const [find] = usePageSearch('Search by name, phone or patient ID',tab !== 'history'); // filters every tab
   const [collecting, setCollecting] = useState<any>(null); // the visit whose dues are being taken
   const [moving, setMoving] = useState<any>(null); // the waiting visit whose doctor is being changed
   const [slot, setSlot] = useState<HTMLElement | null>(null);
@@ -207,14 +208,15 @@ export function FrontDesk() {
   const mc = useQuery({ queryKey: ['followups', 'menu'], queryFn: () => get('/followups/menu-counts'), enabled: can(perms, 'worklist.write'), refetchInterval: 30000 });
   const toSend: { n: number; week: string | null } = mc.data?.toSend ?? { n: 0, week: null };
   const weekName = (mon: string) => { const thisMon = addDaysIso(day, -((new Date(day + 'T00:00:00Z').getUTCDay() + 6) % 7));
-    const range = `${new Date(mon + 'T00:00:00Z').toLocaleDateString('en-IN', { day: 'numeric', month: 'short', timeZone: 'UTC' })} – ${new Date(addDaysIso(mon, 5) + 'T00:00:00Z').toLocaleDateString('en-IN', { day: 'numeric', month: 'short', timeZone: 'UTC' })}`;
+    const a = new Date(mon + 'T00:00:00Z'), b = new Date(addDaysIso(mon, 5) + 'T00:00:00Z'); const fmt = (d: Date, o: Intl.DateTimeFormatOptions) => d.toLocaleDateString('en-IN', { ...o, timeZone: 'UTC' });
+    const range = a.getUTCMonth() === b.getUTCMonth() ? `${a.getUTCDate()}–${fmt(b, { day: 'numeric', month: 'short', year: 'numeric' })}` : `${fmt(a, { day: 'numeric', month: 'short', year: 'numeric' })} – ${fmt(b, { day: 'numeric', month: 'short', year: 'numeric' })}`;
     return mon === thisMon ? `From this week · ${range}` : mon === addDaysIso(thisMon, 7) ? `From next week · ${range}` : `From the week of ${range}`; };
   const waitingPanel = (
     <aside className="flex flex-col gap-4">
       <section className="fd-sheet overflow-hidden">
-        <div className="px-4 pb-1 pt-3.5"><b className="text-[15px]">Action</b></div>
-        {head('Send in', waiting.length)}
-        {waiting.length === 0 && <div className="px-4 pb-3 text-[13px] text-muted">{f ? 'Nobody waiting matches the search.' : 'Nobody waiting.'}</div>}
+        <div className="px-4 pb-1 pt-3.5"><b className="text-[15px]">Actions</b></div>
+        {head('Ready to send in', waiting.length)}
+        {waiting.length === 0 && <div className="px-4 pb-3 text-[13px] text-muted">{f ? 'No waiting patients match the search.' : 'No patients waiting'}</div>}
         {waiting.map((v) => { const s = canSend(v); const jr = v.status === 'intake'; const screened = v.status === 'screened'; const due = dueOf(v); return (
           <div key={v.id} className={`flex items-center gap-2 border-t border-line px-3 py-2.5 ${selV?.id === v.id ? 'bg-surface-2' : ''}`}>
             <button type="button" className="flex min-w-0 flex-1 items-center gap-2.5 text-left" title="Show the journey" onClick={() => setPickV(v.id)}>
@@ -240,10 +242,10 @@ export function FrontDesk() {
             <button key={v.id} type="button" className={`flex w-full items-center gap-2 border-t border-line px-3 py-2.5 text-left hover:bg-surface-2 ${selV?.id === v.id ? 'bg-surface-2' : ''}`} onClick={() => setPickV(v.id)}>
               <span className="fd-warn">!</span><span className="min-w-0"><span className="block truncate text-[14px] font-medium">{v.patient.fullName}</span>
                 <span className="block truncate text-[12px] text-muted">{[t.length && `Tests: ${t.map((r: any) => r.notes).filter(Boolean).join(', ') || t.length}`, pr.length && `Procedure: ${pr.map((r: any) => r.procedure ?? 'procedure').join(', ')}`, open.some((r: any) => r.kind === 'followup') && 'Review to book'].filter(Boolean).join(' · ')}</span></span></button>); })}</>}
-        {toSend.n > 0 && toSend.week && <>{head('Procedures for doctor approval', toSend.n)}
+        {toSend.n > 0 && toSend.week && <>{head('Procedures awaiting doctor approval', toSend.n)}
           <div className="flex items-center gap-2 border-t border-line px-3 py-2.5">
             <Icon name="syringe" className="fd-proc-ic h-4 w-4 shrink-0" />
-            <span className="min-w-0 flex-1"><span className="block truncate text-[14px] font-medium">{toSend.n} session{toSend.n === 1 ? '' : 's'} not sent</span><span className="block truncate text-[12px] text-muted">{weekName(toSend.week)}</span></span>
+            <span className="min-w-0 flex-1"><span className="block truncate text-[14px] font-medium">{toSend.n} session{toSend.n === 1 ? '' : 's'} not sent for approval</span><span className="block truncate text-[12px] text-muted">{weekName(toSend.week)}</span></span>
             <button type="button" className="btn btn-sm shrink-0" onClick={() => nav(`/worklist?tab=week&week=${toSend.week}`)}>Review and send</button></div></>}
         {withDue.length > 0 && <>{head('To collect', withDue.length)}
           {withDue.map((v) => (
@@ -276,7 +278,7 @@ export function FrontDesk() {
         actions={<>{canDesk && isToday && <button className="btn btn-sm btn-primary" onClick={() => setArrive({ patientId: a.patientId, appointmentId: a.id, name: a.patient.fullName })}>Check in</button>}{canDesk && <MoreMenu items={[{ label: 'Mark no show', danger: true, onClick: () => markNoShow(a) }]} />}</>} />); }
     if (r.type === 'noshow') { const a = r.a; return (
       <Row key={a.id} token={a.window.startTime} cls="opacity-70"
-        top={<>{who(a.patient)}<Chip tone="rose">No show</Chip><Chip>{docName(a.window.practitionerId)}</Chip></>}
+        top={<>{who(a.patient)}<Chip tone="rose">No-show</Chip><Chip>{docName(a.window.practitionerId)}</Chip></>}
         sub={meta([a.patient.phone, 'did not arrive'])}
         actions={canDesk && <button className="btn btn-sm" onClick={() => nav(`/dashboard?book=1&patient=${a.patientId}&pname=${encodeURIComponent(a.patient.fullName)}`)}>Rebook</button>} />); }
     const v = r.v; const due = dueOf(v); const handled = !!v.details?.explainedAt; const left = v.status === 'left';
@@ -303,7 +305,7 @@ export function FrontDesk() {
       {tab !== 'history' && !onSchedule && <div className="mb-3 flex flex-wrap items-center gap-2.5 no-print">
         {canDesk && <Segmented<'schedule' | 'table'> size="sm" value={view} onChange={setView} options={[{ value: 'schedule', label: 'Calendar' }, { value: 'table', label: 'List' }]} />}
         <span className="ml-auto" />
-        <PageSearchBox placeholder="Find a patient: name, phone, token or P-number" className="!h-9 w-[280px] max-w-full" />
+        <PageSearchBox placeholder="Search by name, phone or patient ID" className="!h-9 w-[280px] max-w-full" />
         {canDesk && <button type="button" className="btn btn-sm" title="Past days: who came, who left, who did not come" onClick={() => setTab('history')}><Icon name="clock" className="h-3.5 w-3.5" />History</button>}
       </div>}
       {tab === 'history' && <div className="anim-fade-up mb-4 flex flex-wrap items-center gap-2 no-print"><button className="btn" onClick={() => setTab(canDesk ? 'now' : 'waiting')}><Icon name="chevL" className="h-4 w-4" />Back to today</button><div ref={setSlot} className="flex flex-wrap items-center gap-2" /></div>}
@@ -324,7 +326,7 @@ export function FrontDesk() {
             {sel && <div className="mb-3 flex flex-wrap items-center gap-2 rounded-[12px] bg-ink px-3 py-2 text-[13px] text-paper anim-fade-up" role="toolbar" aria-label="Selected rows">
               <b>{sel.size} selected</b>
               <button type="button" className="rounded-[8px] px-2.5 py-1 font-semibold text-paper/80 hover:bg-paper/10" onClick={() => setSel(new Set((tab === 'waiting' ? waiting.map((v) => v.id) : scheduled.map((a) => a.id))))}>All</button>
-              {tab === 'scheduled' && late.length > 0 && <button type="button" className="rounded-[8px] px-2.5 py-1 font-semibold text-paper/80 hover:bg-paper/10" onClick={() => setSel(new Set(late.map((a) => a.id)))}>Late only</button>}
+              {tab === 'scheduled' && late.length > 0 && <button type="button" className="rounded-[8px] px-2.5 py-1 font-semibold text-paper/80 hover:bg-paper/10" onClick={() => setSel(new Set(late.map((a) => a.id)))}>Overdue only</button>}
               <button type="button" className="rounded-[8px] px-2.5 py-1 font-semibold text-paper/80 hover:bg-paper/10" onClick={() => setSel(new Set())}>None</button>
               <span className="ml-auto" />
               <button type="button" className="inline-flex h-8 items-center gap-1.5 rounded-[8px] bg-paper px-3 font-semibold text-ink hover:bg-paper-2 disabled:opacity-50" disabled={!sel.size || bulk.isPending} onClick={bulkAsk}>{tab === 'scheduled' ? 'Mark no show' : 'Mark as left'}{sel.size ? ` · ${sel.size}` : ''}</button>
@@ -334,7 +336,7 @@ export function FrontDesk() {
                 kindOf={(v) => v.status === 'left' ? 'noshow' : v.status === 'in_consult' ? 'doctor' : v.status === 'intake' ? 'intake' : v.status === 'done' ? (!visitClosed(v) && (v.recommendations ?? []).some((r: any) => r.status === 'open') ? 'tests' : 'done') : 'waiting'}
                 list={view === 'table'} onVisit={(id, v) => { setPickV(id); setPastV(v); }} onOpenAppt={setApptId} onBook={can(perms, 'appointment.write') ? setBooking : undefined} canOverbook={can(perms, 'appointment.overbook')}
                 tools={<>{/* Calendar | List swaps only this section; the Action panel beside it stays */}
-                  <PageSearchBox placeholder="Find a patient" className="!h-8 w-[180px] max-w-full" />
+                  <PageSearchBox placeholder="Search by name, phone or patient ID" className="!h-8 w-[180px] max-w-full" />
                   <button type="button" className="btn btn-sm btn-icon !h-8 !w-8" aria-label="History: past days" title="History: past days, who came, who left, who did not come" onClick={() => setTab('history')}><Icon name="clock" className="h-4 w-4" /></button>
                   <span className="inline-flex overflow-hidden rounded-[6px] border border-line-2" role="group" aria-label="Show as">
                     {([['schedule', 'calendar', 'Calendar'], ['table', 'list', 'List']] as const).map(([v, ic, l], i) => <button key={v} type="button" aria-pressed={view === v} aria-label={l} title={l} onClick={() => setView(v)} className={`grid h-8 w-8 place-items-center ${i ? 'border-l border-line-2' : ''} ${view === v ? 'bg-paper-2 text-ink' : 'text-muted hover:text-ink'}`}><Icon name={ic} className="h-4 w-4" /></button>)}
@@ -354,7 +356,7 @@ export function FrontDesk() {
                   onClick={() => { const v = moving; upVisit.mutate({ id: v.id, practitionerId: x.id }, { onSuccess: () => { setMoving(null); toast(`${v.patient.fullName} moved to ${x.name}'s queue`, 'info', { label: 'Undo', run: () => upVisit.mutate({ id: v.id, practitionerId: v.practitionerId ?? null }) }); }, onError: (e) => toast(errText(e), 'err') }); }}>
                   <span>{x.name}{on ? ' (now)' : ''}</span><span className="text-[12.5px] font-medium text-muted">{n} waiting</span></button>); })}
             </div></Modal>}
-          {booking && <Drawer title="Book" subtitle={`${booking.day === day ? 'Today' : new Date(booking.day + 'T00:00:00').toLocaleDateString('en-IN', { weekday: 'short', day: 'numeric', month: 'short' })} · ${booking.startTime}–${booking.endTime}${(d?.doctors ?? []).find((x: any) => x.id === booking.practitionerId) ? ` · ${(d?.doctors ?? []).find((x: any) => x.id === booking.practitionerId).name}` : ''}`} onClose={() => setBooking(null)} width="max-w-md">
+          {booking && <Drawer title="Book" subtitle={`${booking.day === day ? 'Today' : new Date(booking.day + 'T00:00:00').toLocaleDateString('en-IN', { weekday: 'short', day: 'numeric', month: 'short' })} · ${fmtTime(booking.startTime)}–${fmtTime(booking.endTime)}${(d?.doctors ?? []).find((x: any) => x.id === booking.practitionerId) ? ` · ${(d?.doctors ?? []).find((x: any) => x.id === booking.practitionerId).name}` : ''}`} onClose={() => setBooking(null)} width="max-w-md">
             <BookForm session={booking} arriveEarly={cfg?.tenant?.settings?.scheduling?.arriveEarlyMinutes ?? 30} onDone={() => { qc.invalidateQueries({ queryKey: ['calendar'] }); refresh(); setBooking(null); }} /></Drawer>}
           {apptId && <AppointmentDrawer id={apptId} cfg={cfg} canWrite={can(perms, 'appointment.write')} onArrive={canDesk ? (a) => { setApptId(null); setArrive({ patientId: a.patient.id ?? a.patientId, appointmentId: a.id, name: a.patient.fullName }); } : undefined} onClose={() => { setApptId(null); qc.invalidateQueries({ queryKey: ['calendar'] }); refresh(); }} />}
           {selV && <JourneyPanel key={selV.id} v={selV} order={reportsOpen.find((o) => o.encounterId === selV.encounterId)} screening={screening} inLine={waiting.findIndex((x) => x.id === selV.id) + 1} canDesk={canDesk}
@@ -377,7 +379,7 @@ const weekdayOf = (iso: string) => new Date(iso + 'T00:00:00').toLocaleDateStrin
 
 /** History across days. The controls sit on the tab row (search, one Filters dropdown, print, export); the date is a column. */
 const PERIODS: [string, string][] = [['today', 'Today'], ['yesterday', 'Yesterday'], ['7', 'Last 7 days'], ['30', 'Last 30 days'], ['custom', 'Pick dates']];
-const SHOWS: [string, string][] = [['all', 'Everything'], ['left', 'Left without consult'], ['noshow', 'No show'], ['adjusted', 'Fees waived or refunded']];
+const SHOWS: [string, string][] = [['all', 'Everything'], ['left', 'Left without consult'], ['noshow', 'No-show'], ['adjusted', 'Fees waived or refunded']];
 function HistoryPanel({ find, onBook }: { canDesk: boolean; find: string; onBook: (p?: any) => void; slot: HTMLElement | null }) {
   const { perms, cfg } = useOutletContext<Ctx & { cfg: any }>();
   const nav = useNavigate();
@@ -401,7 +403,7 @@ function HistoryPanel({ find, onBook }: { canDesk: boolean; find: string; onBook
   // the same reason picker as every other refund
   const [refunding, setRefunding] = useState<null | { c: any; name: string }>(null);
   const rows: any[] = h.data?.rows ?? []; const s = h.data?.summary;
-  const outcomeChip = (r: any) => r.outcome === 'completed' ? <Chip tone="sage">completed</Chip> : r.outcome === 'left' ? <Chip>left</Chip> : r.outcome === 'noshow' ? <Chip tone="rose">No show</Chip> : <Chip tone="amber">{r.outcome.replace('_', ' ')}</Chip>;
+  const outcomeChip = (r: any) => r.outcome === 'completed' ? <Chip tone="sage">completed</Chip> : r.outcome === 'left' ? <Chip>left</Chip> : r.outcome === 'noshow' ? <Chip tone="rose">No-show</Chip> : <Chip tone="amber">{r.outcome.replace('_', ' ')}</Chip>;
   const happened = (r: any) => r.kind === 'noshow' ? 'Did not arrive' : r.outcome === 'left' ? 'Left without seeing the doctor' : (r.recommendations ?? []).map((x: any) => x.kind === 'procedure' ? x.procedure : x.kind === 'investigation' ? `Test ${x.notes}` : `Review ${x.dueOn ?? ''}`).join('; ') || 'Medicines only';
   const paidOf = (r: any) => r.charges.find((c: any) => c.status === 'paid' && c.amountPaise > 0);
   const columns: Col<any>[] = [
@@ -440,10 +442,10 @@ function HistoryPanel({ find, onBook }: { canDesk: boolean; find: string; onBook
 
 type Complaint = { text: string; duration: string };
 
-type First = { dob: string; ageYears: string; sex: string; conditions: string[]; allergies: string[] };
-const NO_FIRST: First = { dob: '', ageYears: '', sex: '', conditions: [], allergies: [] };
+type First = { dob: string; ageYears: string; ageUnit: Unit; sex: string; conditions: string[]; allergies: string[] };
+const NO_FIRST: First = { dob: '', ageYears: '', ageUnit: 'y', sex: '', conditions: [], allergies: [] };
 const names = (xs: any) => (Array.isArray(xs) ? xs.map((x: any) => x?.name).filter(Boolean) : []);
-const firstOf = (p: any): First => ({ dob: p.dob ?? '', ageYears: p.ageYears != null ? String(p.ageYears) : '', sex: p.sex ?? '', conditions: names(p.history?.conditions), allergies: names(p.history?.drugAllergies) });
+const firstOf = (p: any): First => { const b = basicsOf(p); return { dob: b.dob, ageYears: b.age, ageUnit: b.unit, sex: b.sex, conditions: names(p.history?.conditions), allergies: names(p.history?.drugAllergies) }; };
 /** Whole years from a date of birth, today. */
 export const ageFrom = (dob: string, now = new Date()) => { const [y, m, d] = dob.split('-').map(Number); return now.getFullYear() - y - (now.getMonth() + 1 < m || (now.getMonth() + 1 === m && now.getDate() < d) ? 1 : 0); };
 
@@ -553,7 +555,7 @@ export function ArrivalSheet({ init, cfg, perms, todayAppts, waitingByDoctor, on
   const isFirst = !!newP || (!!patientId && !reports && tl.data?.visits.length === 0); // new, or registered at booking and never seen
   useEffect(() => { if (p) setFirst(firstOf(p)); }, [p?.id]);
   const hadHistory = !!(p?.history?.conditions?.length || p?.history?.drugAllergies?.length);
-  const firstBody = () => ({ ageYears: first.ageYears ? Number(first.ageYears) : null, sex: first.sex || null, dob: first.dob || null,
+  const firstBody = () => ({ ...basicsBody({ dob: first.dob, age: first.ageYears, unit: first.ageUnit, sex: first.sex, address: '' }), sex: first.sex || null,
     ...(first.conditions.length || first.allergies.length || hadHistory ? { history: { conditions: first.conditions.map((name) => ({ name })), drugAllergies: first.allergies.map((name) => ({ name })) } } : {}) });
   const openPlans = (tl.data?.recommendations ?? []).filter((r: any) => !['done', 'cancelled'].includes(r.status));
   const w = Number(vit.weight_kg), h = Number(vit.height_cm);
@@ -632,10 +634,10 @@ export function ArrivalSheet({ init, cfg, perms, todayAppts, waitingByDoctor, on
 
             {/* 1 · who */}
             {newP ? (
-              <Sec n={1} title="New patient" hint="Name and mobile; the rest is asked below.">
+              <Sec n={1} title="New patient" hint="Name and phone; the rest is asked below.">
                 <div className="grid items-end gap-3 sm:grid-cols-[minmax(0,1fr)_190px_auto]">
-                  <div><label htmlFor="np-name" className="label">Full name</label><input id="np-name" autoFocus className="input" maxLength={100} value={newP.fullName} onChange={(e) => { setDup(null); setNewP({ ...newP, fullName: e.target.value }); }} /></div>
-                  <div><label htmlFor="np-phone" className="label">Mobile</label><input id="np-phone" className="input" inputMode="numeric" placeholder="10 digits" value={newP.phone} onChange={(e) => { setDup(null); setNewP({ ...newP, phone: e.target.value.replace(/\D/g, '').slice(0, 10) }); }} /></div>
+                  <div><Label htmlFor="np-name" required>Full name</Label><input id="np-name" autoFocus className="input" maxLength={100} value={newP.fullName} onChange={(e) => { setDup(null); setNewP({ ...newP, fullName: e.target.value }); }} /></div>
+                  <div><Label htmlFor="np-phone">Phone</Label><input id="np-phone" className="input" inputMode="numeric" placeholder="10 digits" aria-invalid={!!phoneProblem(newP.phone)} value={newP.phone} onChange={(e) => { setDup(null); setNewP({ ...newP, phone: cleanPhone(e.target.value) }); }} />{phoneProblem(newP.phone) && <div className="mt-1 text-xs text-rose">{phoneProblem(newP.phone)}</div>}</div>
                   <button className="btn btn-ghost" onClick={() => setNewP(null)}>Back to search</button>
                 </div>
                 <FlagPick value={newFlags} onChange={setNewFlags} />
@@ -690,12 +692,8 @@ export function ArrivalSheet({ init, cfg, perms, todayAppts, waitingByDoctor, on
             {/* 2 · first visit: asked once */}
             {isFirst && (
               <Sec n={n++} title="About the patient" hint="Asked once, on the first visit; the doctor sees it on every visit.">
-                <div className="grid items-end gap-3.5 sm:grid-cols-[170px_96px_minmax(0,1fr)]">
-                  <div><label htmlFor="fv-dob" className="label">Date of birth</label><input id="fv-dob" type="date" className="input" min="1900-01-01" max={today()} value={first.dob} onChange={(e) => { const d = e.target.value; setFirst((x) => ({ ...x, dob: d, ageYears: d && d <= today() ? String(ageFrom(d)) : x.ageYears })); }} /></div>
-                  <div><label htmlFor="fv-age" className="label">Age</label><input id="fv-age" className="input" inputMode="numeric" placeholder="years" disabled={!!first.dob} value={first.ageYears} onChange={(e) => { const v = e.target.value.replace(/\D/g, '').slice(0, 3); setFirst((x) => ({ ...x, ageYears: v && Number(v) > 120 ? '120' : v })); }} /></div>
-                  <div><span className="label">Sex</span><Seg label="Sex" value={first.sex} options={[['M', 'Male'], ['F', 'Female'], ['O', 'Other']]} onChange={(s) => setFirst((x) => ({ ...x, sex: s }))} /></div>
-                </div>
-                <div><label htmlFor="fv-addr" className="label">Address</label><input id="fv-addr" className="input" maxLength={200} placeholder={p?.locality || 'House, street, area, town'} value={locality} onChange={(e) => setLocality(e.target.value)} /></div>
+                <BasicDetails idPrefix="fv" addressHint={p?.locality || undefined} value={{ dob: first.dob, age: first.ageYears, unit: first.ageUnit, sex: first.sex, address: locality }}
+                  onChange={(v) => { if (v.address !== undefined) setLocality(v.address); const { address: _a, age, unit, ...rest } = v; setFirst((x) => ({ ...x, ...rest, ...(age !== undefined ? { ageYears: age } : {}), ...(unit ? { ageUnit: unit } : {}) })); }} />
                 <div className="h-px bg-line" />
                 <div className="grid gap-5 xl:grid-cols-[minmax(0,1.6fr)_minmax(0,1fr)]">
                   <Checks label="Existing conditions" options={opts('conditions')} value={first.conditions} onChange={(v) => setFirst((x) => ({ ...x, conditions: v }))} />
@@ -846,7 +844,7 @@ function ReportsQueue({ orders, visits, canDesk, freeDays, onArrive, onSendIn }:
           <div key={o.key} className="card flex flex-wrap items-center gap-x-4 gap-y-2 !py-3">
             <div className="min-w-0 flex-1">
               <div className="flex flex-wrap items-center gap-2"><b className="text-[14px]">{o.patient.fullName}</b><span className="text-xs text-muted">{o.patient.patientNo}{o.doctor ? ` · ${o.doctor}` : ''} · ordered {fmtDate(o.orderedAt)}</span>
-                {o.late.length > 0 && <Chip tone="rose">late: {o.late.join(', ')}</Chip>}{o.state === 'ready' && <Chip tone="sage">all results in</Chip>}{o.state === 'partial' && <Chip tone="amber">{o.got} of {o.tests.length} in</Chip>}{o.state === 'pending' && <Chip>waiting for the lab</Chip>}{['reviewed', 'doctor_call'].includes(o.state) && <Chip tone="sky">reviewed · patient to be told</Chip>}</div>
+                {o.late.length > 0 && <Chip tone="rose">overdue: {o.late.join(', ')}</Chip>}{o.state === 'ready' && <Chip tone="sage">all results in</Chip>}{o.state === 'partial' && <Chip tone="amber">{o.got} of {o.tests.length} in</Chip>}{o.state === 'pending' && <Chip>waiting for the lab</Chip>}{['reviewed', 'doctor_call'].includes(o.state) && <Chip tone="sky">reviewed · patient to be told</Chip>}</div>
               <div className="mt-0.5 text-xs text-muted">{o.tests.map((t: any) => `${t.name} (${t.receivedAt ? 'in' : t.expectedOn ? `expected ${fmtDate(t.expectedOn)}` : 'pending'})`).join(' · ')}</div>
             </div>
             {canDesk && (today ? (today.status === 'in_consult' ? <Chip tone="clay">with the doctor</Chip> : <button className="btn btn-sm btn-primary" onClick={() => onSendIn(today.id)}>Send in</button>)

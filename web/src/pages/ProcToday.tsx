@@ -37,7 +37,7 @@ export function ProcToday() {
   const docs = (cfg?.practitioners ?? []).filter((p: any) => p.active !== false);
   const now = nowHHMM(); const nowH = day === t ? Number(now.slice(0, 2)) : -1;
   const past = (h: number) => day < t || (day === t && (h + 1) * 60 <= Number(now.slice(0, 2)) * 60 + Number(now.slice(3, 5)));
-  const hours = procHours(all);
+  const hours = procHours(all, docs);
   const live = all.filter((s) => ['confirmed', 'in_progress'].includes(s.state));
   const drafts = live.filter((s) => s.state === 'confirmed' && s.approval === 'draft' && s.practitionerId);
   const notYes = live.filter((s) => s.state === 'confirmed' && s.approval === 'approved' && !s.patientConfirmedAt).length;
@@ -74,7 +74,7 @@ export function ProcToday() {
         {canWrite && drafts.length > 0 && <button type="button" className="btn btn-sm btn-primary" disabled={send.isPending} onClick={() => send.mutate(drafts.map((s) => s.id))}>{`Send ${drafts.length} for approval`}</button>}
       </div>
       {q.isLoading ? <div className="p-4"><Skeleton rows={4} /></div> : q.isError && !q.data ? <div className="p-4"><LoadError onRetry={() => q.refetch()} /></div>
-        : !all.length ? <div className="border-t border-line"><Empty icon="calendar" title={day === t ? 'No sessions today' : 'No sessions this day'} hint="Sessions are planned on Week plan." /></div> : (
+        : !all.length ? <div className="border-t border-line"><Empty icon="calendar" title={day === t ? 'No sessions today' : 'No sessions this day'} hint="Plan sessions in the Week plan tab." /></div> : (
         hours.map((h) => {
           const key = `T|${h}`; const here = inHour(all, h); const fill = fillsHour(all, h);
           const why = drag.hoverWhy(key);

@@ -15,7 +15,10 @@ export type Order = { key: string; encounterId: string; orderNo: number; held?: 
   outcome: string | null; note: string | null; reviewedBy: string | null; informedHow: string | null; late: string[]; nextDue: string | null };
 
 // how the doctor reviewed it: in the consultation (Keep open for the rest / Complete), or from this page
-const REVIEWED: Record<string, string> = { seen: 'reviewed in the consultation', normal: 'reviewed', change_medicines: 'reviewed · medicines changed', needs_visit: 'reviewed · visit needed', will_call: 'reviewed · doctor to call' };
+const REVIEWED: Record<string, string> = { seen: 'during consultation', normal: '', change_medicines: 'medicines changed', needs_visit: 'visit needed', will_call: 'doctor to call' };
+/** Whole days a date is behind today */
+const overdueDays = (d: string | null) => d ? Math.max(1, Math.round((Date.parse(new Date().toLocaleDateString('en-CA')) - Date.parse(d.slice(0, 10))) / 864e5)) : 0;
+const daysText = (n: number) => `${n} day${n === 1 ? '' : 's'} overdue`;
 const STEPS = ['Ordered', 'Results in', 'Reviewed'];
 const stepOf = (s: Order['state']) => ({ pending: 0, partial: 0, ready: 1, reviewed: 2, doctor_call: 2, closed: 2 })[s];
 
@@ -121,7 +124,7 @@ function BulkResults({ order, onClose }: { order: Order; onClose: () => void }) 
 }
 
 type Stage = 'results' | 'review' | 'done';
-const FILTERS: [Stage | 'all', string][] = [['all', 'All'], ['results', 'Results pending'], ['review', 'Review pending'], ['done', 'Completed']];
+const FILTERS: [Stage | 'all', string][] = [['all', 'All'], ['results', 'Awaiting results'], ['review', 'Awaiting review'], ['done', 'Completed']];
 const ORDER: Stage[] = ['review', 'results', 'done'];
 const stageOf = (o: Order): Stage => (o.state === 'pending' || o.state === 'partial' ? 'results' : o.state === 'ready' ? 'review' : 'done');
 const refresh = () => { qc.invalidateQueries({ queryKey: ['orders'] }); qc.invalidateQueries({ queryKey: ['documents'] }); };
@@ -131,11 +134,12 @@ function standing(o: Order): { t: string; sub: string; tone: string } {
   const n = o.tests.length;
   if (o.state === 'pending' || o.state === 'partial') {
     const t = o.state === 'partial' ? `${o.got} of ${n} received` : n > 1 ? 'Awaiting results' : 'Awaiting result';
-    return o.late.length ? { t, sub: `overdue: ${o.late.join(', ')}`, tone: 'text-rose' } : { t, sub: o.nextDue ? `expected ${fmtDate(o.nextDue)}` : 'no date expected', tone: 'text-amber' };
+    const lateDays = Math.max(...o.tests.filter((x) => x.late).map((x) => overdueDays(x.expectedOn)), 0);
+    return o.late.length ? { t, sub: o.late.length < n ? `Overdue: ${o.late.join(', ')} · ${daysText(lateDays)}` : daysText(lateDays), tone: 'text-rose' } : { t, sub: o.nextDue ? `expected ${fmtDate(o.nextDue)}` : 'no date expected', tone: 'text-amber' };
   }
   if (o.state === 'ready') return { t: 'Awaiting doctor review', sub: o.abnormal ? `${o.abnormal} out of range` : 'all results in', tone: o.abnormal ? 'text-rose' : 'text-clay' };
   const missing = o.tests.filter((t) => !t.receivedAt).length;
-  return { t: 'Completed', sub: [REVIEWED[o.outcome ?? 'seen'] ?? 'reviewed', o.reviewedBy, missing ? `${missing} result${missing === 1 ? '' : 's'} not added` : null].filter(Boolean).join(' · '), tone: 'text-sage' };
+  return { t: 'Completed', sub: [['Reviewed', o.reviewedBy && `by ${o.reviewedBy}`, REVIEWED[o.outcome ?? 'seen']].filter(Boolean).join(' '), missing ? `${missing} result${missing === 1 ? '' : 's'} not added` : null].filter(Boolean).join(' · '), tone: 'text-sage' };
 }
 
 const Steps = ({ state }: { state: Order['state'] }) => (
@@ -167,7 +171,7 @@ function OrderDrawer({ o, perms, isDoctor, onAdd, onBulk, onClose }: { o: Order;
             <div key={t.id} className="border-t border-line/60 py-2.5 text-sm">
               <div className="flex flex-wrap items-center gap-2">
                 <b className="min-w-0 flex-1">{t.name}</b>
-                <span className={`text-xs ${t.receivedAt ? 'text-sage' : done ? 'text-muted' : t.late ? 'text-rose' : 'text-muted'}`}>{t.receivedAt ? `received ${fmtTime(t.receivedAt)}` : done ? 'no result added' : t.late ? 'overdue' : t.expectedOn ? `expected ${fmtDate(t.expectedOn)}` : 'pending'}{t.called && !t.receivedAt && !done ? ` · lab called ${fmtTime(t.called)}` : ''}</span>
+                <span className={`text-xs ${t.receivedAt ? 'text-sage' : done ? 'text-muted' : t.late ? 'text-rose' : 'text-muted'}`}>{t.receivedAt ? `received ${fmtTime(t.receivedAt)}` : done ? 'no result added' : t.late ? daysText(overdueDays(t.expectedOn)) : t.expectedOn ? `expected ${fmtDate(t.expectedOn)}` : 'pending'}{t.called && !t.receivedAt && !done ? ` · lab called ${fmtTime(t.called)}` : ''}</span>
                 {!t.receivedAt && !done && can(perms, 'worklist.write') && <button className="btn btn-sm" disabled={called.isPending} onClick={() => called.mutate(t.id)}>Called lab</button>}
                 {canUpload && <button className={`btn btn-sm ${!t.receivedAt && !done ? 'btn-primary' : ''}`} onClick={() => onAdd(t.id)}><Icon name="plus" className="h-3.5 w-3.5" />{t.receivedAt ? 'Add file' : 'Add result'}</button>}
               </div>
@@ -203,11 +207,11 @@ function OrderDrawer({ o, perms, isDoctor, onAdd, onBulk, onClose }: { o: Order;
  *  The front desk adds results; the doctor reviews in the consultation. Completed orders stay 30 days, so a report can still be added. */
 export function TestReports() {
   const { perms } = useOutletContext<any>();
-  const isDoctor = can(perms, 'encounter.complete');
+  const isDoctor = can(perms, 'encounter.complete'); const canUpload = can(perms, 'document.write');
   const [sp, setSp] = useSearchParams();
   const [f, setF] = useState<Stage | 'all'>(isDoctor ? 'review' : 'all'); const [sel, setSel] = useState<string | null>(null);
   const [bulk, setBulk] = useState(false); const [adding, setAdding] = useState<string | null>(null); // the test a result is being added for
-  const [q] = usePageSearch('Find a patient: name, phone or patient no.');
+  const [q] = usePageSearch('Search by name, phone or patient ID');
   const data = useQuery<{ counts: Record<string, number>; orders: Order[] }>({ queryKey: ['orders'], queryFn: () => get('/orders'), refetchInterval: 20000 });
   // from the doctor's Today (a consultation already closed): open that order straight away
   const want = sp.get('open');
@@ -221,17 +225,17 @@ export function TestReports() {
   const addFor = d && adding ? d : null;
   return (
     <div>
-      <PageHeader title="Test reports" subtitle="Every test ordered, from result to the doctor's review" />
+      <PageHeader title="Test reports" subtitle="Track every ordered test from result to doctor's review" />
       {!data.data ? <Skeleton rows={6} /> : !all.length ? <div className="card"><Empty icon="check" title="No tests ordered" hint="Tests the doctor orders appear here until the doctor has reviewed them." /></div> : (
         <div className="space-y-3">
           <div className="flex flex-wrap items-center gap-2" role="group" aria-label="Show orders">
-            <PageSearchBox placeholder="Find a patient: name, phone or patient no." className="order-last ml-auto !h-9 w-full sm:w-[300px]" />
+            <PageSearchBox placeholder="Search by name, phone or patient ID" className="order-last ml-auto !h-9 w-full sm:w-[300px]" />
             {FILTERS.map(([k, t]) => { const n = k === 'all' ? found.length : found.filter((o) => stageOf(o) === k).length;
               return <button key={k} className={`toggle-opt ${f === k ? 'on' : ''}`} aria-pressed={f === k} onClick={() => { setF(k); setSel(null); }}>{t} <b className="ml-1">{n}</b></button>; })}
           </div>
           <div className="card !p-0 overflow-x-auto">
             <table className="w-full text-sm stack-on-phone">
-              <thead><tr className="bg-surface-2 text-left text-[11px] font-bold uppercase tracking-wider text-muted"><th className="px-4 py-2.5">Patient</th><th className="px-4">Tests</th><th className="px-4">Ordered</th><th className="px-4">Status</th><th className="px-4">Doctor</th></tr></thead>
+              <thead><tr className="bg-surface-2 text-left text-[11px] font-bold uppercase tracking-wider text-muted"><th className="px-4 py-2.5">Patient</th><th className="px-4">Tests</th><th className="px-4">Ordered</th><th className="px-4">Status</th><th className="px-4">Doctor</th><th className="px-4"><span className="sr-only">Actions</span></th></tr></thead>
               <tbody>
                 {rows.map((o) => { const s = standing(o);
                   return (
@@ -241,8 +245,12 @@ export function TestReports() {
                       <td className="px-4">{o.orderedAt ? fmtDate(o.orderedAt.slice(0, 10)) : '—'}</td>
                       <td className="px-4"><b className={s.tone}>{s.t}</b><div className="text-xs text-muted">{s.sub}</div></td>
                       <td className="px-4">{o.doctor ?? '—'}</td>
+                      <td className="px-4 text-right"><span className="inline-flex gap-1.5 whitespace-nowrap">
+                        {canUpload && o.tests.some((t) => !t.receivedAt && !t.reviewedAt) && <button type="button" className="btn btn-sm btn-primary" onClick={(e) => { e.stopPropagation(); const todo = o.tests.filter((t) => !t.receivedAt && !t.reviewedAt); setSel(o.key); if (todo.length === 1) setAdding(todo[0].id); }}><Icon name="plus" className="h-3.5 w-3.5" />Add result</button>}
+                        {o.tests.some((t) => t.docs.length || (t.values ?? []).length) && <button type="button" className="btn btn-sm" onClick={(e) => { e.stopPropagation(); const files = o.tests.flatMap((t) => t.docs.map((x) => ({ ...x, test: t.name }))); if (files.length) openViewer({ docs: files, index: 0, who: o.patient.fullName, canDelete: false }); else setSel(o.key); }}>View report</button>}
+                      </span></td>
                     </tr>); })}
-                {!rows.length && <tr><td colSpan={5} className="px-4 py-10 text-center text-sm text-muted">Nothing here{needle ? ` for “${q.trim()}”` : ''}.</td></tr>}
+                {!rows.length && <tr><td colSpan={6} className="px-4 py-10 text-center text-sm text-muted">Nothing here{needle ? ` for “${q.trim()}”` : ''}.</td></tr>}
               </tbody>
             </table>
           </div>

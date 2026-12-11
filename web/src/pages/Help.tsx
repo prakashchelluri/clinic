@@ -83,7 +83,7 @@ function Overview() {
       ['Advance', 'The patient\'s money not yet used on an invoice: paid more than was due, or what came back when unused sessions were cancelled. It comes off the next invoice (Use advance is ticked), or Refund gives it back.'],
       ['Test order', 'The tests the doctor asked for in one visit. The doctor reviews the order once, when every report is in.'],
       ['Completed', 'The doctor has reviewed the results, in the consultation or from Test reports. The desk can still add a report to it afterwards.'],
-      ['Handle carefully', 'A flag with a written reason, shown beside the patient’s name. Read the reason before you speak to them.'],
+      ['Needs extra care', 'A flag with a written reason, shown beside the patient’s name. Read the reason before you speak to them.'],
       ['Waive', 'Take no fee for a visit, with a reason. Only some people may do this.'],
       ['EMI awaiting settlement', 'The lender approved the payment, but its money has not reached the bank yet.'],
       ['Drawer', 'The cash box. At the end of the day the cash counted should match what the app expects.'],
@@ -101,7 +101,7 @@ function Reception() {
       ['With doctor', 'In the consultation room now.'],
       ['Checkout', 'Consultation completed, and something is still to arrange. This is where you work after the doctor.'],
       ['Awaiting reports', 'The lab slip is given. They stay here until the reports are reviewed and the patient is told.'],
-      ['Completed', 'Finished for today.'],
+      ['Completed', 'Completed for today.'],
       ['All', 'Everyone for today in one list.'],
       ['To do', 'Late arrivals and anything with money still due.'],
     ]} />
@@ -116,7 +116,7 @@ function Reception() {
     ]}</Steps>
     <Tip>If the fee is ₹0 (a free review), the screen says &ldquo;Nothing to collect&rdquo;. Only people with permission can waive a fee, and they must type a reason.</Tip>
     <Warn>A free review is allowed <b>once</b> after a paid consultation. If a second one is refused, the screen says so. Choose the paid consultation, or ask the owner to allow one more (the owner types a reason).</Warn>
-    <Warn>If you see an amber <b>Handle carefully</b> chip next to a name, read the reason under it before you talk to the patient or their family.</Warn>
+    <Warn>If you see an amber <b>Needs extra care</b> chip next to a name, read the reason under it before you talk to the patient or their family.</Warn>
 
     <H2 id="checkout">Checkout: after the doctor</H2>
     <P>When the doctor finishes, the patient appears under <b>Checkout</b> with a count such as &ldquo;3 open&rdquo;. Work through the lines, then close the visit.</P>
@@ -145,7 +145,7 @@ function Reception() {
       <Step n={5} who="doctor" title="Review in the consultation">Keep open for the rest, or Complete, is the review. Nothing more for the desk.</Step>
     </Flow>
     <Steps>{[
-      <>Open <b>Test reports</b>. One list shows every order; the chips above it filter by status: <Btn>Results pending</Btn>, <Btn>Review pending</Btn> and <Btn>Completed</Btn> (the last 30 days).</>,
+      <>Open <b>Test reports</b>. One list shows every order; the chips above it filter by status: <Btn>Awaiting results</Btn>, <Btn>Awaiting review</Btn> and <Btn>Completed</Btn> (the last 30 days).</>,
       <>Tap a row: the order opens on the right. Under each test, tap <Btn>Add result</Btn>. Take a clear photo of each page, choose a file, or type the values. Then <Btn>Save and send to the doctor</Btn>.</>,
       <>If the lab has not sent a report and you phoned them, tap <Btn>Called the lab</Btn> so the next person knows.</>,
       <>Once the doctor has reviewed, the order is <b>Completed</b>. If the patient brings a report later (the doctor may have seen the paper copy), open the order and tap <Btn>Add result</Btn> or <Btn>Add file</Btn> under the test.</>,
@@ -160,13 +160,13 @@ function Reception() {
       <Step n={4} who="reception" title="Sessions">Sessions only use up the treatment: nothing more is billed. A treatment never invoiced is billed session by session on the day.</Step>
     </Flow>
     <Steps>{[
-      <>Open the procedure from Checkout or the Courses list. The price comes from the price list; nobody types a price. If the clinic has a <b>package</b> (a fixed price for a number of sessions), tap it.</>,
+      <>Open the procedure from Checkout or the Treatment plans list. The price comes from the price list; nobody types a price. If the clinic has a <b>package</b> (a fixed price for a number of sessions), tap it.</>,
       <>To send a quote, choose the validity and tap <Btn>Send on WhatsApp</Btn> or <Btn>Print</Btn>. The quote never shows consultation or medicine prices. A quote for a package keeps that price when the patient pays.</>,
       <>Tap <Btn>Generate invoice</Btn>. The treatment is one line for all its sessions. Take what the patient pays now; the rest stays due on the patient.</>,
       <>A discount is given on that screen, never on the price (see Taking a payment).</>,
     ]}</Steps>
     <Tip>If the patient stops, <b>Cancel</b> the procedure on the patient&rsquo;s Procedures. The sessions not done come off the bill, and money paid for them is kept as the patient&rsquo;s advance. <Btn>Refund</Btn> on Bills &amp; payments gives it back.</Tip>
-    <P>The <b>Procedures</b> page has three tabs. <b>Today&rsquo;s sessions</b> shows today by the hour. <b>Week plan</b> shows a week of sessions by the hour, with their status. <b>All courses</b> lists every course and where it stands.</P>
+    <P>The <b>Procedures</b> page has three tabs. <b>Today&rsquo;s sessions</b> shows today by the hour. <b>Week plan</b> shows a week of sessions by the hour, with their status. <b>Treatment plans</b> lists every plan and where it stands.</P>
     <P>Every session has a doctor, and the doctor approves every session. A session the doctor books for themselves is approved at once. Any other booking is <b>Not sent</b>. The Procedures menu, the Week plan tab and the desk&rsquo;s Action panel show how many are waiting. Each week, open <b>Week plan</b>, check the week and press <Btn>Send for doctor approval</Btn>. This holds for the current week too: a booking in it waits as <b>Not sent</b> until the week is sent. Each doctor sees only their own sessions under <b>Needs your attention</b> and can approve, move or send them back with a note. The patient gets the reminder only after approval. Once a week has been sent, a new booking in it still waits as <b>Not sent</b> and the button shows again to send it; moving a session or changing its doctor goes to the doctor straight away.</P>
     <P>To put a second doctor on a session as supervisor, open the session on the Week plan and use <Btn>Change doctor</Btn> then <b>Supervised by</b>.</P>
 
@@ -192,24 +192,24 @@ function Reception() {
     <P>Open <b>Follow-ups</b> each morning. It has four lists. Every row shows how many calls have been made and what happened last.</P>
     <Table head={['List', 'Who is in it']} rows={[
       ['Reviews due', 'The doctor asked to see them again.'],
-      ['No show', 'Booked and did not come, for a visit or a procedure session. A booking whose day has passed with no check-in is marked "No show" by itself the next day.'],
+      ['No-show', 'Booked and did not come, for a visit or a procedure session. A booking whose day has passed with no check-in is marked "No-show" by itself the next day.'],
       ['Procedures to schedule', 'Sessions are paid for, but none is booked.'],
       ['Advised, not started', 'The doctor advised a procedure and nothing is paid or booked yet.'],
     ]} />
     <Steps>{[
       <>Tap <Btn>Call</Btn> to dial from a phone, or phone from your desk.</>,
-      <>Tap <Btn>Outcome</Btn> on the row and choose what happened: <b>Will come · book</b>, <b>No answer</b>, <b>Call later</b> (choose a date), or <b>Close with a reason</b> (Declined, Done elsewhere, Moved away, Wrong number). A session's confirm call also has <b>Confirmed</b>, <b>Wants another day</b> and <b>Not coming</b>.</>,
-      <>On <b>No answer</b> you can tick &ldquo;Send a short message with the clinic number&rdquo;. A Sunday date asks you to confirm.</>,
+      <>Tap <Btn>Call outcome</Btn> on the row (rows start as <b>Not called yet</b>) and choose what happened: <b>Will visit</b> (then <Btn>Book appointment</Btn>), <b>Mark as no answer</b>, <b>Call later</b> (choose a date), or <b>Close with a reason</b> (Declined, Treated elsewhere, Moved away, Wrong number). Rows past their due date show <b>N days overdue</b>. Patients can be set to <b>Don&rsquo;t send WhatsApp messages</b>, and each has a <b>Preferred message language</b>. A session's confirm call also has <b>Confirmed</b>, <b>Wants another day</b> and <b>Not coming</b>.</>,
+      <>On <b>Mark as no answer</b> you can tick &ldquo;Send a short message with the clinic number&rdquo;. A Sunday date asks you to confirm.</>,
     ]}</Steps>
     <Tip>Booking and closing with a reason take the patient off the list; the reason stays in the patient's history. Call later puts them at the bottom until that day.</Tip>
 
     <H2 id="patients">Patients and their profile</H2>
-    <P>Search by name, phone digits or ID. Each result shows age, last visit and the main problem, so two people with the same name can be told apart. Families may share one phone number: pick the right person.</P>
+    <P>Search by name, phone or patient ID. Each result shows age, last visit and the main problem, so two people with the same name can be told apart. Families may share one phone number: pick the right person.</P>
     <Table head={['On the profile', 'What it is for']} rows={[
-      ['Chips beside the name', 'VIP, Family and friends, and amber Handle carefully. Hover (or read the banner) for the reason.'],
+      ['Chips beside the name', 'VIP, Family and friends, and amber Needs extra care. Hover (or read the banner) for the reason.'],
       ['Guardian', 'A child has a link to the parent’s own profile. “Contact is mother” says who answers the phone.'],
       ['Filter tabs', 'All, Visits, Procedures, Payments, Reports and Missed. Missed lists missed visits and sessions with every call made, in case the patient later says nobody told them.'],
-      ['Courses and Bills', 'Each course, what is paid ahead, and every bill with its totals.'],
+      ['Treatment plans and Bills', 'Each treatment plan, what is paid ahead, and every bill with its totals.'],
     ]} />
     <P>Only the doctor or owner can set a flag. You can see all flags. To change who answers a phone or add a guardian, tap the pencil on the profile.</P>
 

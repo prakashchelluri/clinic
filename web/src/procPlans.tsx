@@ -11,7 +11,7 @@ import { sessionsOf } from './procedureSettings';
 
 type Stage = 'ongoing' | 'completed' | 'expired' | 'cancelled';
 const LIVE = (s: any) => !['cancelled', 'postponed'].includes(s.state);
-const STATE: Record<string, [string, string]> = { completed: ['Completed', 'sage'], in_progress: ['In progress', 'sky'], confirmed: ['Booked', 'sky'], missed: ['No show', 'rose'] };
+const STATE: Record<string, [string, string]> = { completed: ['Completed', 'sage'], in_progress: ['In progress', 'sky'], confirmed: ['Booked', 'sky'], missed: ['No-show', 'rose'] };
 
 /** The patient's procedures, as the clinic follows them: one card per procedure (or per package, its procedures together),
  *  every session listed 1…N with its date and state, and the next one to book; once every session is done the list folds to its header. Filter chips split ongoing, completed, expired and cancelled. */

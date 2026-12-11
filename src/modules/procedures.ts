@@ -295,6 +295,39 @@ export function procedureRoutes(app: FastifyInstance) {
     return { minutes, rooms: rooms.map((r) => ({ id: r.id, name: r.name })), requiredCapability: proc.requiredCapability, slots, courseDoctorId: rec ? await courseDoctor(tx, rec) : null };
   });
 
+  /**
+   * Read-only availability check for the booking screen: does a suitable procedure room have a free hour on a day, else the next free days.
+   * Holds and creates nothing. Based on the same rooms (capability) and conflict rule the week plan uses; no doctor or technician is considered.
+   */
+  route(app, 'get', '/procedure-availability', 'appointment.write', async (req, tx) => {
+    // from/to: the hours the procedure grid shows (the screen passes them), 9 am to 8 pm when absent
+    const q = z.object({ day: DAY, procedureId: z.string().uuid(), from: z.coerce.number().int().min(0).max(23).default(9), to: z.coerce.number().int().min(1).max(24).default(20) }).parse(req.query);
+    const t = req.ctx.tenantId;
+    const proc = await tx.select().from(procedureCatalog).where(and(eq(procedureCatalog.id, q.procedureId), eq(procedureCatalog.tenantId, t))).then((r) => r[0]);
+    if (!proc) throw new HttpError(404, 'PROCEDURE_NOT_FOUND');
+    const minutes = proc.typicalMinutes;
+    const rooms = (await tx.select().from(room).where(and(eq(room.tenantId, t), eq(room.active, true)))).filter((r) => !proc.requiredCapability || r.capabilities.includes(proc.requiredCapability));
+    const today = todayIn(req.ctx.timezone);
+    // the hours of a day that still have a free room (one entry per hour: first free start and how many rooms are free then)
+    const freeHours = async (day: string) => {
+      const from = day < today ? Infinity : day === today ? toMin(nowHHMM(req.ctx.timezone)) : 0;
+      const hours = new Map<string, { startTime: string; rooms: number }>();
+      for (let m = q.from * 60; m + minutes <= q.to * 60; m += 30) {
+        if (m < from) continue;
+        let n = 0; for (const r of rooms) if (!(await conflicts(tx, t, day, toHHMM(m), toHHMM(m + minutes), r.id, null)).length) n++;
+        const h = toHHMM(Math.floor(m / 60) * 60);
+        if (n && !hours.has(h)) hours.set(h, { startTime: toHHMM(m), rooms: n });
+      }
+      return [...hours.values()];
+    };
+    const free = await freeHours(q.day);
+    const next: { day: string; startTime: string }[] = [];
+    if (!free.length && rooms.length) for (let i = 1; i <= 14 && next.length < 3; i++) { // ponytail: looks 14 days ahead only
+      const d = addDays(q.day < today ? today : q.day, i); const h = await freeHours(d); if (h.length) next.push({ day: d, startTime: h[0].startTime });
+    }
+    return { day: q.day, procedure: proc.name, minutes, roomCount: rooms.length, free, next, note: rooms.length ? null : proc.requiredCapability ? `No room has ${proc.requiredCapability}` : 'No rooms are set up' };
+  });
+
   route(app, 'post', '/procedure-sessions', 'worklist.write', book);
 
   /** Sittings per day for the date strip. Cancelled and postponed ones are not counted. */

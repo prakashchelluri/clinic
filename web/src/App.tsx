@@ -90,7 +90,7 @@ function Sidebar({ items, active, clinic, me, roles, badges = {}, onSignOut, onN
     <div className={`side-dark flex h-full flex-col px-3 pb-3 ${slim ? 'side-slim' : ''}`}>
       <Link to="/" onClick={onNavigate} className="flex h-[64px] shrink-0 items-center gap-2.5 px-1.5" title={clinic}>
         <img src="/cubott.png" alt="" className="h-7 w-7 shrink-0 object-contain" />
-        <span className="side-text min-w-0 leading-tight"><span className="block truncate text-[14px] font-semibold text-ink">Cubott OPD</span><span className="block truncate text-[11.5px] text-muted">{clinic}</span></span>
+        <span className="side-text min-w-0 leading-tight"><span className="block truncate text-[14px] font-semibold text-ink">Cubott OPD</span><span title={clinic} className="block line-clamp-2 break-words text-[11.5px] text-muted">{clinic}</span></span>
       </Link>
       <nav className="-mx-1 flex flex-1 flex-col gap-px overflow-y-auto px-1 no-scrollbar" aria-label="Sections">
         {items.map((n, i) => <span key={n.to} className="contents">{i > 0 && GROUP[n.to] && <span className="side-group" aria-hidden="true">{GROUP[n.to]}</span>}{link(n)}</span>)}
@@ -100,8 +100,8 @@ function Sidebar({ items, active, clinic, me, roles, badges = {}, onSignOut, onN
       {/* on a record the top bar steps aside, so its light / dark switch comes here */}
       {slim && onTheme && <button type="button" onClick={onTheme} className="nav-item" aria-label={theme === 'dark' ? 'Switch to light' : 'Switch to dark'} title={theme === 'dark' ? 'Light' : 'Dark'}><Icon name={theme === 'dark' ? 'spark' : 'moon'} className="h-4 w-4" /></button>}
       <div className="side-foot mt-2 flex items-center gap-2.5 border-t border-line px-1 pt-3">
-        <span className="relative shrink-0"><Avatar name={me.name} size="h-8 w-8 text-[11px]" /><span className="absolute -bottom-px -right-px h-2.5 w-2.5 rounded-full bg-sage" style={{ boxShadow: '0 0 0 2px var(--color-sidebar)' }} /></span>
-        <div className="side-text min-w-0 flex-1"><div className="truncate text-[13px] font-medium text-ink">{me.name}</div><div className="truncate text-[11.5px] text-muted">{roles.map(roleLabel).join(' · ')}</div></div>
+        <span className="relative shrink-0"><Avatar name={me.name} size="h-8 w-8 text-[11px]" /><span role="img" aria-label="Signed in" title="Signed in" className="absolute -bottom-px -right-px h-2.5 w-2.5 rounded-full bg-sage" style={{ boxShadow: '0 0 0 2px var(--color-sidebar)' }} /></span>
+        <div className="side-text min-w-0 flex-1"><div title={me.name} className="line-clamp-2 break-words text-[13px] font-medium text-ink">{me.name}</div><div className="truncate text-[11.5px] text-muted">{roles.map(roleLabel).join(' · ')}</div></div>
         <button type="button" onClick={openChangePassword} aria-label="Change my password" title="Change my password" className="side-text btn btn-ghost btn-icon text-muted hover:!bg-paper-2 hover:text-ink"><Icon name="lock" className="h-4 w-4" /></button>
         <button onClick={onSignOut} aria-label="Sign out" title="Sign out" className="btn btn-ghost btn-icon text-muted hover:!bg-paper-2 hover:text-ink"><Icon name="logout" className="h-4 w-4" /></button>
       </div>
@@ -190,7 +190,7 @@ export function App() {
   }
   if (me.data.mustChangePassword) return <FirstPassword name={me.data.name} />;
   const signOut = async () => { window.dispatchEvent(new Event('app:save-now')); await new Promise((r) => setTimeout(r, 300)); await post('/auth/logout').catch(() => {}); qc.clear(); clearOfflineCache(); nav('/login'); };
-  const clinic = cfg.data?.tenant.name ?? 'CUBOTT Clinical';
+  const clinic = cfg.data?.tenant.name ?? 'Cubott OPD';
   const topic = loc.pathname === '/settings' ? settingsTopic(new URLSearchParams(loc.search).get('tab')) : loc.pathname.startsWith('/settings/procedures/') && loc.pathname.endsWith('/form') ? 'Procedure form' : null;
   // Back: the screen you came from; opened from a link or a fresh tab, the page above this one
   const seg = loc.pathname.split('/').filter(Boolean);

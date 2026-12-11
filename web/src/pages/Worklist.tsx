@@ -21,7 +21,7 @@ export function Worklist() {
   return (
     <div>
       <PageHeader title="Procedures" />
-      <Tabs<View> className="mb-4" value={view} onChange={setView} options={[{ value: 'today', label: "Today's sessions" }, { value: 'week', label: 'Week plan', count: mc.data?.toSend?.n || undefined }, { value: 'courses', label: 'All courses' }]} />
+      <Tabs<View> className="mb-4" value={view} onChange={setView} options={[{ value: 'today', label: "Today's sessions" }, { value: 'week', label: 'Week plan', count: mc.data?.toSend?.n || undefined, hint: mc.data?.toSend?.n ? `${mc.data.toSend.n} session${mc.data.toSend.n === 1 ? '' : 's'} waiting to be sent for approval` : undefined }, { value: 'courses', label: 'Treatment plans' }]} />
       {view === 'today' ? <ProcToday /> : view === 'week' ? <ProcWeek /> : <CourseList />}
     </div>
   );
@@ -58,7 +58,7 @@ export function ScheduleModal({ rec, sitting, at, onClose, cfg: cfgP }: { rec: a
   return (
     <Drawer title={`${sitting ? 'Reschedule' : 'Schedule'} · ${proc?.name ?? 'procedure'}`} subtitle={`${[rec.patient.fullName, rec.patient.phone].filter(Boolean).join(' · ')}${rec.sittings ? ` · ${rec.sittings} ${rec.sittings === 1 ? 'session' : 'sessions'} planned` : ''}${slots.data?.requiredCapability ? ` · needs a room with “${slots.data.requiredCapability}”` : ''}`} onClose={onClose} width="max-w-3xl">
       <div className="space-y-4">
-        {(existing.data ?? []).length > 0 && <div className="text-xs text-muted flex flex-wrap gap-1.5 items-center">Previous sessions: {existing.data.map((s: any) => <Chip key={s.id} tone={s.state === 'completed' ? 'sage' : s.state === 'confirmed' ? 'sky' : ''}>{fmtDate(s.day)} · {({ confirmed: 'Booked', in_progress: 'In room', completed: 'Done', missed: 'No show', cancelled: 'Cancelled', postponed: 'Postponed' } as Record<string, string>)[s.state] ?? s.state}</Chip>)}</div>}
+        {(existing.data ?? []).length > 0 && <div className="text-xs text-muted flex flex-wrap gap-1.5 items-center">Previous sessions: {existing.data.map((s: any) => <Chip key={s.id} tone={s.state === 'completed' ? 'sage' : s.state === 'confirmed' ? 'sky' : ''}>{fmtDate(s.day)} · {({ confirmed: 'Booked', in_progress: 'In room', completed: 'Done', missed: 'No-show', cancelled: 'Cancelled', postponed: 'Postponed' } as Record<string, string>)[s.state] ?? s.state}</Chip>)}</div>}
         <div className="grid grid-cols-3 gap-3">
           <div><label className="label">Day</label><input type="date" className="input" min={today()} value={day} onChange={(e) => { if (!e.target.value) return; setDay(e.target.value < today() ? today() : e.target.value); setPick(null); }} /></div>
           <div><label className="label">Duration (min)</label><div className="flex gap-1 flex-wrap">{[15, 30, 45, 60, 90, 120].map((m) => <button key={m} className={`toggle-opt ${minutes === m ? 'on' : ''}`} onClick={() => { setMinutes(m); setPick(null); }}>{m}</button>)}</div></div>
@@ -83,7 +83,7 @@ export function ScheduleModal({ rec, sitting, at, onClose, cfg: cfgP }: { rec: a
   );
 }
 
-/** + New › Schedule a procedure, from any page: find the patient, pick one of their prescribed procedures, then book the sitting
+/** + New › Schedule procedure, from any page: find the patient, pick one of their prescribed procedures, then book the sitting
  *  in the usual drawer. Lists every procedure still to finish, the ones with no sitting booked first. */
 export function ScheduleProcedure({ cfg, onClose, at, head }: { cfg: any; onClose: () => void; /** a room's hour picked on the calendar */ at?: { day: string; roomId: string; startTime: string }; /** above the search (the room drawer's switch) */ head?: React.ReactNode }) {
   const [q, setQ] = useState(''); const [pick, setPick] = useState<any>(null);
@@ -95,7 +95,7 @@ export function ScheduleProcedure({ cfg, onClose, at, head }: { cfg: any; onClos
   const day = (d: string) => new Date(d + 'T00:00:00').toLocaleDateString('en-IN', { weekday: 'short', day: 'numeric', month: 'short' });
   if (pick) return <ScheduleModal cfg={cfg} rec={pick} at={at} onClose={() => { setPick(null); ['psessions', 'worklist', 'calendar', 'pcounts'].forEach((k) => qc.invalidateQueries({ queryKey: [k] })); onClose(); }} />;
   return (
-    <Drawer title="Schedule a procedure" subtitle="Find the patient, then pick the procedure the doctor prescribed" onClose={onClose} width="max-w-lg">
+    <Drawer title="Schedule procedure" subtitle="Find the patient, then pick the procedure the doctor prescribed" onClose={onClose} width="max-w-lg">
       <div className="space-y-3">{head}
         <input autoFocus aria-label="Find the patient" className="input" placeholder="Patient name, phone or P-number" value={q} onChange={(e) => setQ(e.target.value)} />
         {plans.isLoading ? <Skeleton rows={3} /> : open.length === 0 ? <div className="py-6 text-center text-[14px] text-muted">{f ? 'No prescribed procedure for this patient.' : 'No prescribed procedures are waiting.'}<div className="mt-1 text-[13px]">The doctor prescribes procedures on the consultation pad.</div></div>

@@ -48,6 +48,9 @@
 .pw-week .c.away { background: repeating-linear-gradient(135deg, var(--color-surface-2) 0 6px, var(--color-paper-2) 6px 12px); }
 /* the same box as Today's sittings, only as wide as the day */
 .pw-week .pw-blk { width: 100%; }
+.pw-week .pw-blk b, .pw-week .pw-blk span { white-space: normal; overflow-wrap: anywhere; } /* full details, wrapped, never cut with … */
+.pw-long { z-index: 0; padding: 8px; min-width: 0; display: flex; pointer-events: none; }
+.pw-long > .pw-blk { pointer-events: auto; }
 .pw-week .pw-blk .top { flex-wrap: wrap; column-gap: 6px; row-gap: 0; }
 .pw-week .pw-free { align-self: flex-start; padding: 2px 4px; }
 
