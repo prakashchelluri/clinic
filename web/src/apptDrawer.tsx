@@ -3,7 +3,7 @@ import { useMutation, useQuery } from '@tanstack/react-query';
 import { useNavigate } from 'react-router';
 import { get, patch, post, qc, errText, ApiError, today, dialable } from './api';
 import { PatientActions } from './pages/frontDeskJourney';
-import { fmtTime, Chip, Drawer, Icon, Skeleton, toast } from './ui';
+import { fmtTime, fmtWhen, Chip, Drawer, Icon, Skeleton, toast } from './ui';
 
 export const STATUS: Record<string, { label: string; tone: '' | 'clay' | 'sage' | 'amber' | 'rose' | 'sky' }> = {
   booked: { label: 'Booked', tone: '' }, confirmed: { label: 'Confirmed', tone: 'sage' },
@@ -21,7 +21,7 @@ export const told = (w?: string) => w === 'queued' ? 'WhatsApp sent.'
   : w === 'no_phone' ? 'No WhatsApp sent (no phone).' : w === 'opted_out' ? 'Not sent: the patient asked for no WhatsApp. Tell the patient yourself.' : w === 'not_connected' ? 'No WhatsApp sent (WhatsApp not connected).'
   : w === 'off' ? 'No WhatsApp sent (messages are switched off).' : 'No WhatsApp sent.';
 const pron = (sex?: string | null) => (sex === 'F' ? 'her' : sex === 'M' ? 'him' : 'them');
-const when = (iso: string) => new Date(iso).toLocaleString('en-IN', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit', timeZone: 'Asia/Kolkata' });
+const when = fmtWhen;
 const dayLabel = (d: string) => new Date(d + 'T00:00:00').toLocaleDateString('en-IN', { weekday: 'short', day: 'numeric', month: 'short' });
 const minus = (hhmm: string, min: number) => { const [h, m] = hhmm.split(':').map(Number); const t = h * 60 + m - min; return `${String(Math.floor(t / 60)).padStart(2, '0')}:${String(t % 60).padStart(2, '0')}`; };
 export const refreshBookings = () => ['calendar', 'sessions', 'appointments', 'queue', 'bookings', 'appointment', 'followups'].forEach((k) => qc.invalidateQueries({ queryKey: [k] }));

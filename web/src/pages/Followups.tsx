@@ -167,7 +167,7 @@ export function Calls() {
       />
       <div className="mt-2 flex items-center gap-3 px-1 text-[12.5px] text-muted">
         <span>{shownRows.length} call{shownRows.length === 1 ? '' : 's'}{late ? ` · ${late} overdue` : ''}</span>
-        {stale.length > 0 && filterValue(sp, filters[1]) !== 'over30' && <button type="button" className="ml-auto font-medium text-clay hover:underline" onClick={() => setOld(!old)}>{old ? 'Back to the list' : `${stale.length} more than ${STALE} days overdue · show`}</button>}
+        {stale.length > 0 && filterValue(sp, filters[1]) !== 'over30' && <button type="button" className="ml-auto font-medium text-clay hover:underline" onClick={() => setOld(!old)}>{old ? 'Back to the list' : `${stale.length} older call${stale.length === 1 ? '' : 's'} (over ${STALE} days overdue) not listed · show`}</button>}
       </div>
       {row && <CallDrawer key={row.key + (start ?? '')} row={row} start={start}fees={can(perms, 'fees.see')} canWrite={canWrite} onBook={!(row.items?.length > 1) && bookable(row) ? () => book(row) : undefined} onBookItem={(it: any) => { setOpen(null); book(it); }} onMove={isConfirm(row) && canWrite ? () => setMoving(row) : undefined} onProfile={() => nav(`/patients/${row.patient.id}`)} onClose={() => setOpen(null)} />}
       {moving && <ScheduleModal rec={{ id: moving.recId, procedureId: moving.procedureId, sittings: moving.sittings, patient: moving.patient }} sitting={moving.sitting} onClose={() => { setMoving(null); refresh(); qc.invalidateQueries({ queryKey: ['calendar'] }); }} />}

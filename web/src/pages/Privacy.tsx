@@ -2,10 +2,10 @@ import { useState } from 'react';
 import { useMutation, useQuery } from '@tanstack/react-query';
 import { useNavigate, useOutletContext } from 'react-router';
 import { get, api, qc, errText, post } from '../api';
-import { Drawer, Chip, Empty, Icon, PageSearchBox, Segmented, Skeleton, toast, Filter, usePageSearch, ask, money } from '../ui';
+import { fmtWhen, fmtTime, Drawer, Chip, Empty, Icon, PageSearchBox, Segmented, Skeleton, toast, Filter, usePageSearch, ask, money } from '../ui';
 
 const ROLE_NAMES: Record<string, string> = { owner: 'Owner', admin: 'Admin', doctor: 'Doctor', receptionist: 'Reception', assistant: 'Junior doctor', coordinator: 'Coordinator', pharmacist: 'Pharmacy' };
-const when = (iso: string) => new Date(iso).toLocaleString('en-IN', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit', timeZone: 'Asia/Kolkata' });
+const when = fmtWhen;
 const IP_RE = /^(\d{1,3}\.){3}\d{1,3}$|^[0-9a-f:]{2,39}$/i;
 /** Same rule as the server: one address, or an IPv4 range from–to. */
 const v4 = (ip: string) => { const p = ip.trim().replace(/^::ffff:/, '').split('.').map(Number); return p.length === 4 && p.every((n) => Number.isInteger(n) && n >= 0 && n <= 255) ? ((p[0] * 256 + p[1]) * 256 + p[2]) * 256 + p[3] : null; };
@@ -74,7 +74,7 @@ export function PrivacyTab() {
 
         <section className="card-flat p-5">
           <div className="flex items-center gap-2"><b className="text-[16px]">Stopped sign-ins</b>{d.stopped.length > 0 && <Chip tone="rose">{d.stopped.length}</Chip>}</div>
-          {d.stopped.length === 0 ? <div className="py-2 text-sm text-muted">Nobody was stopped in the last two weeks.</div> : d.stopped.map((x: any) => (
+          {d.stopped.length === 0 ? <div className="py-2 text-sm text-muted">No one was stopped in the last two weeks.</div> : d.stopped.map((x: any) => (
             <div key={x.id} className="flex flex-wrap items-center gap-3 border-t border-line/60 py-2.5 text-sm first:border-t-0">
               <span className="min-w-0 flex-1"><b>{x.name}</b> <span className="text-muted">· {ROLE_NAMES[x.role] ?? x.role}</span><span className="block text-xs text-muted">{when(x.at)} · <span className="font-mono">{x.ip}</span></span></span>
               <button className="btn btn-primary btn-sm" disabled={save.isPending} onClick={() => allow(`${x.name}'s connection`, x.ip)}>Allow this address</button>
@@ -104,7 +104,7 @@ export function PrivacyTab() {
         </section>
         <section className="card-flat p-5">
           <div className="flex items-center"><b className="text-[16px]">Audit log</b><button className="btn btn-sm ml-auto" onClick={() => nav('/audit')}>Open the audit log</button></div>
-          <div className="mt-1 text-sm text-muted">Every action by every user: money, changes with before and after, cancellations, records opened, prints and downloads, sign-ins, settings. Nobody can edit or delete it.</div>
+          <div className="mt-1 text-sm text-muted">Every action by every user: payments, changes with before and after, cancellations, records opened, prints and downloads, sign-ins, settings. No one can edit or delete it.</div>
         </section>
       </div>
 
@@ -124,7 +124,7 @@ export function PrivacyTab() {
   );
 }
 
-const KINDS: [string, string][] = [['', 'All actions'], ['money', 'Money'], ['change', 'Changed'], ['cancel', 'Cancelled / deleted'], ['view', 'Viewed'], ['print', 'Printed / downloaded'], ['signin', 'Sign-ins'], ['settings', 'Settings']];
+const KINDS: [string, string][] = [['', 'All actions'], ['money', 'Payments'], ['change', 'Changed'], ['cancel', 'Cancelled / deleted'], ['view', 'Viewed'], ['print', 'Printed / downloaded'], ['signin', 'Sign-ins'], ['settings', 'Settings']];
 const KIND_TONE: Record<string, 'amber' | 'rose' | 'sky' | 'sage' | 'clay' | ''> = { money: 'amber', cancel: 'rose', view: 'sky', print: 'clay', signin: '', settings: 'sage', change: '' };
 
 /** The audit log: every action by every user, newest first. Owner and admins. */
@@ -137,7 +137,8 @@ export function AuditLog() {
   const found = useQuery({ queryKey: ['patients', pq], queryFn: () => get(`/patients?q=${encodeURIComponent(pq)}`), enabled: pq.trim().length >= 2 && !patient });
   const qs = new URLSearchParams({ days, ...(kind ? { kind } : {}), ...(userId ? { userId } : {}), ...(unusual ? { unusual: 'true' } : {}), ...(patient ? { patientId: patient.id } : {}) }).toString();
   const q = useQuery({ queryKey: ['audit', qs], queryFn: () => get(`/audit?${qs}`) });
-  const rows: any[] = q.data ?? [];
+  // entries saved before the 12-hour rule still carry "14:00": show them as "2:00 pm"
+  const rows: any[] = (q.data ?? []).map((r: any) => ({ ...r, summary: String(r.summary ?? '').replace(/\b(?:[01]?\d|2[0-3]):[0-5]\d\b(?! ?[ap]m)/g, (t: string) => fmtTime(t)) }));
   const canDownload = me.privacy?.canExport;
   const download = async () => {
     try { await post('/audit/event', { kind: 'print', what: 'Downloaded the audit log', count: rows.length }); } catch (e) { toast(errText(e), 'err'); return; }
@@ -148,7 +149,7 @@ export function AuditLog() {
   return (
     <div className="space-y-3">
       <div className="flex flex-wrap items-end gap-3 anim-fade-up">
-        <PageSearchBox placeholder="Search by name, phone or patient ID" className="order-last !h-9 w-full sm:w-[300px]" /><div className="mr-auto"><h1 className="sr-only">Audit log</h1><div className="text-[14px] text-muted">Every action by every user, kept a year. Nobody can edit or delete it.</div></div>
+        <PageSearchBox placeholder="Search by name, phone or patient ID" className="order-last !h-9 w-full sm:w-[300px]" /><div className="mr-auto"><h1 className="sr-only">Audit log</h1><div className="text-[14px] text-muted">Every action by every user, kept a year. No one can edit or delete it.</div></div>
         {canDownload && <button className="btn" disabled={!rows.length} onClick={download}><Icon name="download" className="h-4 w-4" />Download</button>}</div>
       <div className="flex flex-wrap items-center gap-2">
         <Filter icon="calendar" value={days} onChange={setDays} options={[{ value: '1', label: 'Today' }, { value: '7', label: 'Last 7 days' }, { value: '30', label: 'Last 30 days' }, { value: '365', label: 'Last year' }]} />

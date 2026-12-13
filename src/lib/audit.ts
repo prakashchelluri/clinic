@@ -3,6 +3,7 @@ import { and, eq, gte, notInArray, sql } from 'drizzle-orm';
 import { auditLog, visit, appointment, session, pharmacySale, procedureSession } from '../db/schema.js';
 import type { Tx } from '../db/index.js';
 import type { Ctx } from './auth.js';
+import { to12 } from './core.js';
 
 /* ---------- privacy settings (tenant.settings.security) ---------- */
 export type Allowed = { label: string; from: string; to?: string | null };
@@ -117,7 +118,7 @@ const RULES: Rule[] = [
   ['POST', /^\/stock\/returns$/, 'money', () => 'Returned stock to a vendor'],
   ['POST', /^\/stock\/batches\/[^/]+\/adjust$/, 'change', (b) => `Adjusted stock${b.reason ? ` · ${b.reason}` : ''}`],
   ['POST', /^\/stock\/counts/, 'change', () => 'Stock count'],
-  ['POST', /^\/calendar\/day-change$/, 'change', (b) => `Changed a doctor's day · ${b.kind}${b.time ? ` ${b.time}` : ''}${b.minutes ? ` ${b.minutes} min` : ''}`],
+  ['POST', /^\/calendar\/day-change$/, 'change', (b) => `Changed a doctor's day · ${b.kind}${b.time ? ` ${to12(b.time)}` : ''}${b.minutes ? ` ${b.minutes} min` : ''}`],
   ['POST', /^\/calendar\/blocks$/, 'change', (b) => `Blocked time${b.note ? ` · ${b.note}` : ''}`],
   ['DELETE', /^\/calendar\/blocks\//, 'cancel', () => 'Removed a calendar change'],
   ['POST', /^\/documents$/, 'change', (b) => `Uploaded ${b.kind === 'photo' ? 'a photo' : 'a document'}`],

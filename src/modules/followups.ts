@@ -4,7 +4,7 @@ import { and, desc, eq, gte, inArray, lte, sql } from 'drizzle-orm';
 import { appointment, callback, chat, course, encounter, message, patient, practitioner, procedureCatalog, procedureSession, recommendation, session, tenant } from '../db/schema.js';
 import type { Tx } from '../db/index.js';
 import { route } from '../lib/route.js';
-import { emit, todayIn, addDays } from '../lib/core.js';
+import { emit, todayIn, addDays, to12 } from '../lib/core.js';
 import { HttpError, can, type Ctx } from '../lib/auth.js';
 import { MSG, patientLang } from '../lib/patientText.js';
 import { clinical } from './patients.js';
@@ -76,7 +76,7 @@ async function build(tx: Tx, t: string, tz: string, dx = true) {
   const nextBookings = noShows.length ? await tx.select({ id: appointment.patientId, at: appointment.createdAt }).from(appointment).innerJoin(session, eq(session.id, appointment.sessionId))
     .where(and(eq(appointment.tenantId, t), inArray(appointment.patientId, noShows.map((x) => x.p.id)), inArray(appointment.status, ['booked', 'confirmed']), gte(session.day, today))) : [];
   const rebooked = (x: { p: { id: string }; day: string }) => nextBookings.some((b) => b.id === x.p.id && new Date(b.at).getTime() >= Date.parse(dayBounds(x.day, tz).start));
-  for (const x of noShows) if (!rebooked(x)) rows.push({ key: x.a.id, kind: 'missed_visit', refId: x.a.id, patient: x.p, what: `Visit on ${dayLabel(x.day)}, ${x.start}`, dueOn: x.day });
+  for (const x of noShows) if (!rebooked(x)) rows.push({ key: x.a.id, kind: 'missed_visit', refId: x.a.id, patient: x.p, what: `Visit on ${dayLabel(x.day)}, ${to12(x.start)}`, dueOn: x.day });
   for (const x of missed) if (!x.ps.recommendationId || !booked.has(x.ps.recommendationId)) rows.push({ key: x.ps.id, kind: 'missed_sitting', refId: x.ps.id, patient: x.p, what: `${x.proc ?? 'Procedure'}, session ${x.ps.sittingNo} on ${dayLabel(x.ps.day)}`, dueOn: x.ps.day, recId: x.ps.recommendationId, procedureId: x.ps.procedureId });
   // reports to tell are not here: the desk tells the patient from Test reports, where the doctor's words and Book are
   // booked sittings to confirm: a week before, and the day before

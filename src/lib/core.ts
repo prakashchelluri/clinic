@@ -3,6 +3,9 @@ import type { Tx } from '../db/index.js';
 import { domainEvent } from '../db/schema.js';
 import type { Ctx } from './auth.js';
 
+/** "14:30" to "2:30 pm": every time a person reads is 12-hour. */
+export const to12 = (t: string) => { const m = /^(\d{1,2}):(\d{2})/.exec(t); if (!m) return t; const h = Number(m[1]); return `${h % 12 || 12}:${m[2]} ${h < 12 ? 'am' : 'pm'}`; };
+
 /** Allocate the next number for key+scope atomically (row-locked upsert). */
 export async function nextNumber(tx: Tx, tenantId: string, key: string, scope: string): Promise<number> {
   const r: any = await tx.execute(sql`

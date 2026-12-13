@@ -65,7 +65,7 @@ function Overview() {
     </Flow>
 
     <H2 id="money">Where money is taken</H2>
-    <P>Money is always taken where the thing is given. <b>Checkout does not take money.</b></P>
+    <P>Payment is always taken where the thing is given. <b>Checkout does not take money.</b></P>
     <div className="my-4 grid gap-3 md:grid-cols-3">
       <div className="rounded-2xl border border-line bg-surface/80 p-4"><div className="mb-1 text-xs font-semibold uppercase tracking-wider text-muted">Consultation fee</div><div className="font-semibold">At check-in</div><div className="mt-1 text-sm text-ink-2">Reception, on the Check-in screen. Cash, UPI or card. A free or waived visit takes nothing.</div></div>
       <div className="rounded-2xl border border-line bg-surface/80 p-4"><div className="mb-1 text-xs font-semibold uppercase tracking-wider text-muted">Medicines</div><div className="font-semibold">At the pharmacy counter</div><div className="mt-1 text-sm text-ink-2">The pharmacist bills the prescription and takes the money. Reception does not.</div></div>
@@ -171,10 +171,10 @@ function Reception() {
     <P>To put a second doctor on a session as supervisor, open the session on the Week plan and use <Btn>Change doctor</Btn> then <b>Supervised by</b>.</P>
 
     <H2 id="payments">Bills &amp; payments</H2>
-    <P>Money belongs to the patient, not to a procedure. The patient&rsquo;s Bills &amp; payments tab shows Billed, Received, Refunded and what is Due (or held as Advance), then one list of invoices, payments, refunds and credits. It has three buttons:</P>
+    <P>Payments belong to the patient, not to a procedure. The patient&rsquo;s Bills &amp; payments tab shows Billed, Received, Refunded and what is Due (or held as Advance), then one list of invoices, payments, refunds and credits. It has three buttons:</P>
     <Table head={['Button', 'What it does']} rows={[
       ['Generate invoice', 'One invoice for everything ticked: treatments the doctor advised (each once, as a whole), items from the price list, and invoices still due. Take a payment now, part, or nothing.'],
-      ['Record payment', 'Money from the patient, not for one item. It clears the oldest dues first; whatever is left becomes the advance.'],
+      ['Record payment', 'Payment from the patient, not for one item. It clears the oldest dues first; whatever is left becomes the advance.'],
       ['Refund', 'Gives money back from the patient\'s advance, with a reason. Owner or admin only (or someone the owner allowed).'],
     ]} />
     <Steps>{[

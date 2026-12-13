@@ -9,7 +9,7 @@ import './procweek.css';
 
 export const toMin = (t: string) => Number(t.slice(0, 2)) * 60 + Number(t.slice(3, 5));
 /** "10:30" in the 12-hour clock, no am/pm: the hour rows already say which. */
-export const t12 = (t: string) => `${Number(t.slice(0, 2)) % 12 || 12}:${t.slice(3, 5)}`;
+export const t12 = (t: string) => fmtTime(t);
 export const lenText = (m: number) => (m < 60 ? `${m} min` : m % 60 ? `${Math.floor(m / 60)} h ${m % 60} min` : `${m / 60} h`);
 /** "10–11 am", "12–1 pm" for an hour row. */
 export const hourLabel = (h: number) => spanLabel(h * 60, h * 60 + 60);
@@ -45,8 +45,8 @@ export const dragItem = (s: any): DragItem => ({ id: s.id, title: s.patient.full
 export function Block({ s, week = false, doctor = false, cls = '', onDown, onClick }: { s: any; week?: boolean; doctor?: boolean; cls?: string; onDown?: (e: React.PointerEvent) => void; onClick: () => void }) {
   const st = sitStatus(s, week, doctor); const len = toMin(s.endTime) - toMin(s.startTime);
   return (
-    <button type="button" className={`pw-blk ${st.cls} ${onDown ? '' : 'pw-still'} ${cls}`} onPointerDown={onDown} onClick={onClick} title={`${s.patient.fullName} · ${s.procedure ?? 'Procedure'} · ${s.of ? `${s.sittingNo} of ${s.of}` : `session ${s.sittingNo}`}\n${t12(s.startTime)}–${t12(s.endTime)} · ${lenText(len)} · ${st.word}\n${s.doctor ?? 'No doctor'} · ${s.room ?? 'no room'}${s.approvalNote ? `\nDoctor's note: ${s.approvalNote}` : ''}`}>
-      <span className="top"><span>{t12(s.startTime)}–{t12(s.endTime)} · {lenText(len)}</span><span className="st">{st.word}</span></span>
+    <button type="button" className={`pw-blk ${st.cls} ${onDown ? '' : 'pw-still'} ${cls}`} onPointerDown={onDown} onClick={onClick} title={`${s.patient.fullName} · ${s.procedure ?? 'Procedure'} · ${s.of ? `${s.sittingNo} of ${s.of}` : `session ${s.sittingNo}`}\n${fmtTime(s.startTime)}–${fmtTime(s.endTime)} · ${lenText(len)} · ${st.word}\n${s.doctor ?? 'No doctor'} · ${s.room ?? 'no room'}${s.approvalNote ? `\nDoctor's note: ${s.approvalNote}` : ''}`}>
+      <span className="top"><span>{fmtTime(s.startTime)}–{fmtTime(s.endTime)} · {lenText(len)}</span><span className="st">{st.word}</span></span>
       <b>{s.state === 'completed' ? '✓ ' : ''}{s.patient.fullName}</b>
       <span>{s.procedure ?? 'Procedure'} · {s.of ? `${s.sittingNo} of ${s.of}` : `session ${s.sittingNo}`}</span>
       <span>{s.doctor ?? 'No doctor'} · {s.room ?? 'no room'}</span>
@@ -74,7 +74,7 @@ export function AssignDoctor({ s, docs, onClose }: { s: any; docs: any[]; onClos
           <select id="as-doc" className="input" value={doc} onChange={(e) => { setDoc(e.target.value); setConf(null); }}>{!doc && <option value="">Pick the doctor</option>}{docs.map((p: any) => <option key={p.id} value={p.id}>{p.name}</option>)}</select>
           {doc && <div className="mt-1 text-[11px] text-amber">{docs.find((p: any) => p.id === doc)?.name ?? 'This doctor'} gets no OPD bookings {fmtTime(s.startTime)}–{fmtTime(s.endTime)}.</div>}
           {doc && doc !== s.practitionerId && <div className="mt-1 text-[11px] text-muted">It goes to {docs.find((p: any) => p.id === doc)?.name ?? 'the doctor'} to approve.</div>}</div>
-        <div><label className="label" htmlFor="as-sup">Supervised by (optional)</label><select id="as-sup" className="input" value={sup} onChange={(e) => setSup(e.target.value)}><option value="">Nobody</option>{docs.filter((p: any) => p.id !== doc).map((p: any) => <option key={p.id} value={p.id}>{p.name}</option>)}</select></div>
+        <div><label className="label" htmlFor="as-sup">Supervised by (optional)</label><select id="as-sup" className="input" value={sup} onChange={(e) => setSup(e.target.value)}><option value="">No one</option>{docs.filter((p: any) => p.id !== doc).map((p: any) => <option key={p.id} value={p.id}>{p.name}</option>)}</select></div>
         {conf && <div className="rounded-xl bg-amber-soft p-3 text-sm text-amber anim-fade-up"><div className="mb-1 font-medium">This doctor is busy then:</div>{conf.map((c, i) => <div key={i}>• {clashLabel(c.kind)}: {c.who} ({fmtTime(c.startTime)}–{fmtTime(c.endTime)})</div>)}</div>}
         <div className="modal-foot"><button className="btn btn-ghost" onClick={onClose}>Cancel</button>
           {conf ? <button className="btn btn-primary" disabled={save.isPending} onClick={() => save.mutate(true)}>Assign anyway</button> : <button className="btn btn-primary" disabled={save.isPending || !doc} onClick={() => save.mutate(false)}><Icon name="check" />Assign</button>}</div>

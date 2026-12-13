@@ -248,13 +248,13 @@ function DailyReport() {
 type Kind = 'daily' | 'collection' | 'threec' | 'billing' | 'pharmacy' | 'pharmacy_margin' | 'purchase' | 'moving' | 'stockadj' | 'appointments' | 'procedures' | 'rx' | 'rxlines';
 type Catalogue = { kinds: Kind[]; canExport: boolean; ownOnly: boolean; doctors: { id: string; name: string }[]; staff: { id: string; name: string }[] };
 // Tatva's Reports page: a card each, a side drawer with its choices, a CSV out. IPD is left out (no wards here).
-const REPORTS: { kind: Kind; group: 'Money' | 'Pharmacy' | 'Clinical'; title: string; about: string; icon: string; types?: { value: string; label: string }[]; doctor?: boolean }[] = [
-  { kind: 'daily', group: 'Money', title: 'Daily collection', about: 'Every receipt, advance, refund and pharmacy bill of one day, with the totals by mode.', icon: 'wallet' },
-  { kind: 'collection', group: 'Money', title: 'Collection report', about: 'What came in by bill type and mode: for the period, day by day, or every payment.', icon: 'rupee',
+const REPORTS: { kind: Kind; group: 'Payments' | 'Pharmacy' | 'Clinical'; title: string; about: string; icon: string; types?: { value: string; label: string }[]; doctor?: boolean }[] = [
+  { kind: 'daily', group: 'Payments', title: 'Daily collection', about: 'Every receipt, advance, refund and pharmacy bill of one day, with the totals by mode.', icon: 'wallet' },
+  { kind: 'collection', group: 'Payments', title: 'Collection report', about: 'What came in by bill type and mode: for the period, day by day, or every payment.', icon: 'rupee',
     types: [{ value: 'general', label: 'General' }, { value: 'detailed', label: 'Detailed' }, { value: 'daywise', label: 'Day-wise' }] },
-  { kind: 'threec', group: 'Money', title: '3C report', about: 'Cash memos, invoices and refunds in the period.', icon: 'list',
+  { kind: 'threec', group: 'Payments', title: '3C report', about: 'Cash memos, invoices and refunds in the period.', icon: 'list',
     types: [{ value: '', label: 'All' }, { value: 'cash', label: 'Cash memos' }, { value: 'invoice', label: 'Invoices' }, { value: 'credit', label: 'Refunds' }] },
-  { kind: 'billing', group: 'Money', title: 'Billing overall', about: 'Revenue line by line with discount and GST, or cash flow: money in against expenses.', icon: 'chart',
+  { kind: 'billing', group: 'Payments', title: 'Billing overall', about: 'Revenue line by line with discount and GST, or cash flow: money in against expenses.', icon: 'chart',
     types: [{ value: 'revenue', label: 'Revenue' }, { value: 'cashflow', label: 'Cash flow' }] },
   { kind: 'pharmacy', group: 'Pharmacy', title: 'Pharmacy billing', about: 'Bill by bill with discount, GST and returns; every line for GST filing; returns; or month by month.', icon: 'pill',
     types: [{ value: 'bills', label: 'Bill-wise' }, { value: 'lines', label: 'GST lines' }, { value: 'returns', label: 'Returns' }, { value: 'month', label: 'Monthly' }] },
@@ -277,7 +277,7 @@ function Downloads({ c }: { c: Catalogue }) {
   const cur = mine.find((r) => r.kind === open);
   return (<>
     <PageHeader title="Reports to download" subtitle={c.ownOnly ? 'Your patients only. Each download is noted in the audit log.' : 'Each opens in Excel or Google Sheets. Each download is noted in the audit log.'} />
-    <div className="space-y-5">{(['Money', 'Pharmacy', 'Clinical'] as const).map((g) => { const rs = mine.filter((r) => r.group === g); return rs.length > 0 && (
+    <div className="space-y-5">{(['Payments', 'Pharmacy', 'Clinical'] as const).map((g) => { const rs = mine.filter((r) => r.group === g); return rs.length > 0 && (
       <section key={g} aria-label={g}>
         <h2 className="mb-2 text-xs font-semibold uppercase tracking-wide text-muted">{g} <span className="font-normal">· {rs.length}</span></h2>
         <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 xl:grid-cols-4">{rs.map((r) => (

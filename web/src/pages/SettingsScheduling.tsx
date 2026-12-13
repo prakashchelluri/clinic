@@ -2,7 +2,7 @@ import { useEffect, useMemo, useState } from 'react';
 import { openPrint } from '../printPreview';
 import { useMutation, useQuery } from '@tanstack/react-query';
 import { get, patch, post, api, errText } from '../api';
-import { Chip, Icon, Section, Skeleton, Tabs, toast, NumInput } from '../ui';
+import { fmtWhen, Chip, Icon, Section, Skeleton, Tabs, toast, NumInput } from '../ui';
 import { RoutineEditor, DEFAULT_ROUTINE, routineSummary } from '../routine';
 import { ChangeMyDay } from '../dayChange';
 
@@ -17,7 +17,7 @@ const KINDS: [string, string, string][] = [
   ['reschedule', 'Please pick another time', 'Sent when the doctor is not available and the patient is asked to choose a new time'],
 ];
 const VARS = ['patient', 'clinic', 'visitType', 'date', 'time', 'arriveBy', 'doctor', 'link', 'reason'];
-const SAMPLE: Record<string, string> = { patient: 'Lakshmi Devi', clinic: 'Your clinic', visitType: 'New consultation', date: 'Thu, 22 Oct', time: '11:00–12:00', arriveBy: '10:25', doctor: 'Dr. Main', link: 'https://…/a/…', reason: 'Doctor on leave.' };
+const SAMPLE: Record<string, string> = { patient: 'Lakshmi Devi', clinic: 'Your clinic', visitType: 'New consultation', date: 'Thu, 22 Oct', time: '11 am–12 pm', arriveBy: '10:25 am', doctor: 'Dr. Main', link: 'https://…/a/…', reason: 'Doctor on leave.' };
 const fill = (t: string) => t.replace(/\{(\w+)\}/g, (m, k) => SAMPLE[k] ?? m);
 const save = (settings: any) => patch('/admin/clinic', { settings });
 
@@ -147,7 +147,7 @@ export function MessagesTab({ cfg, onSaved }: { cfg: any; onSaved: () => void })
           <div key={x.id} className="row text-sm">
             <Chip tone={x.status === 'sent' ? 'sage' : x.status === 'failed' ? 'rose' : x.status === 'pending' ? 'amber' : ''}>{x.status === 'logged' ? 'ready' : x.status === 'pending' ? 'due' : x.status}</Chip>
             <div className="min-w-0 flex-1"><div className="truncate"><b className="font-medium">{x.patient ?? '—'}</b> · {KINDS.find((k) => k[0] === x.kind)?.[1] ?? x.kind}</div><div className="truncate text-xs text-muted">{x.body}</div></div>
-            <span className="whitespace-nowrap text-xs text-muted">{new Date(x.sentAt ?? x.sendAfter).toLocaleString('en-IN', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit', timeZone: 'Asia/Kolkata' })}</span>
+            <span className="whitespace-nowrap text-xs text-muted">{fmtWhen(x.sentAt ?? x.sendAfter)}</span>
           </div>
         ))}
       </Section>}

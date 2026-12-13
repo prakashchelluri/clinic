@@ -59,7 +59,7 @@ test('change my day: preview who is affected, move them, undo; doctors change on
   assert.equal(msgs.length, 1, 'patient told about the move');
   const after = (await R('GET', `/calendar?day=${day}&practitionerId=${second.id}`)).json();
   assert.equal(after.windows[after.windows.length - 1].free, 0, 'the closed hour takes no new bookings');
-  assert.ok(after.blocks.some((b: any) => b.note.startsWith('Leaves at')));
+  assert.ok(after.blocks.some((b: any) => /^Leaves at \d{1,2}:\d{2} [ap]m/.test(b.note)), 'the note reads in the 12-hour clock');
 
   // undo: the doctor removes their own change
   assert.equal((await D2('DELETE', `/calendar/blocks/${done.block.id}`)).statusCode, 200);

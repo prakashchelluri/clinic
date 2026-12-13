@@ -467,10 +467,13 @@ export const fmtDate = (d: string) => {
 };
 /** The app's one time format: 12-hour "10:30 am" in clinic time. Takes an ISO time stamp or a plain "14:30". */
 export const fmtTime = (t: string) => {
-  const m = /^(\d{1,2}):(\d{2})(?::\d{2})?$/.exec(t);
+  if (!t) return '';
+  const m =/^(\d{1,2}):(\d{2})(?::\d{2})?$/.exec(t);
   if (m) { const h = Number(m[1]); return `${h % 12 || 12}:${m[2]} ${h < 12 ? 'am' : 'pm'}`; }
   return new Date(t).toLocaleTimeString('en-IN', { hour: 'numeric', minute: '2-digit', hour12: true, timeZone: 'Asia/Kolkata' }).replace(/\s?([AaPp])\.?[Mm]\.?/, (_, a: string) => ` ${a.toLowerCase()}m`);
 };
+/** "14 Dec, 2:00 pm" from an ISO time stamp, in clinic time. */
+export const fmtWhen = (iso: string) => `${new Date(iso).toLocaleDateString('en-IN', { day: 'numeric', month: 'short', timeZone: 'Asia/Kolkata' })}, ${fmtTime(iso)}`;
 
 /** Rupee amount input: only digits and one decimal point, at most 2 decimals and 7 whole digits. Letters and symbols never get in, even when pasted. */
 export function cleanMoney(raw: string) {

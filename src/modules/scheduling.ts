@@ -4,7 +4,7 @@ import { and, eq, sql, asc, desc, gte, lte, inArray, or, ilike } from 'drizzle-o
 import { session, appointment, service, message, recommendation, OPEN_STATUSES, patient, calendarBlock, procedureSession, procedureCatalog, room, practitioner, branch, waitlist, visit, type Routine } from '../db/schema.js';
 import type { Tx } from '../db/index.js';
 import { route } from '../lib/route.js';
-import { emit, sent, todayIn, nextNumber, addDays, OPTED_OUT } from '../lib/core.js';
+import { emit, sent, todayIn, nextNumber, addDays, OPTED_OUT, to12 } from '../lib/core.js';
 import { HttpError, can } from '../lib/auth.js';
 import { newToken, queueMessage, planReminders, dropReminders, originOf, bookingSettings, checkOneADay } from '../lib/booking.js';
 import { whatsappReady } from '../lib/messaging.js';
@@ -302,9 +302,9 @@ export function schedulingRoutes(app: FastifyInstance) {
     switch (b.kind) {
       case 'late': { lateMins = b.minutes ?? 30; block = { kind: 'late', startTime: now, endTime: now, note: `Running ${lateMins} min late` }; break; }
       case 'break': { const s = b.time ?? (now > first! ? now : first!); const e = toHHMM(Math.min(toMin(s) + (b.minutes ?? 15), toMin(last!)));
-        if (toMin(e) <= toMin(s)) throw new HttpError(400, 'OUTSIDE_HOURS'); block = { kind: 'break', startTime: s, endTime: e, note: `Break until ${e}` }; break; }
+        if (toMin(e) <= toMin(s)) throw new HttpError(400, 'OUTSIDE_HOURS'); block = { kind: 'break', startTime: s, endTime: e, note: `Break until ${to12(e)}` }; break; }
       case 'early': { const at = need(b.time, 'TIME_REQUIRED'); if (toMin(at) >= toMin(last!) || toMin(at) <= toMin(first!)) throw new HttpError(400, 'OUTSIDE_HOURS');
-        block = { kind: 'other', startTime: at, endTime: last!, note: `Leaves at ${at}${b.reason ? ` · ${b.reason}` : ''}` }; affectedWindows = ws.filter((w) => w.startTime >= at).map((w) => w.id); break; }
+        block = { kind: 'other', startTime: at, endTime: last!, note: `Leaves at ${to12(at)}${b.reason ? ` · ${b.reason}` : ''}` }; affectedWindows = ws.filter((w) => w.startTime >= at).map((w) => w.id); break; }
       case 'away': { block = { kind: 'leave', startTime: '00:00', endTime: '23:59', note: b.reason ? `Away · ${b.reason}` : 'Away' }; affectedWindows = ws.map((w) => w.id); break; }
       case 'stop': { const s = b.day === today ? now : first!; if (toMin(s) >= toMin(last!)) throw new HttpError(400, 'OUTSIDE_HOURS');
         block = { kind: 'stop', startTime: s, endTime: last!, note: 'No new bookings' }; break; }

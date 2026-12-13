@@ -34,7 +34,7 @@ export function ChangeMyDay({ practitionerId, name, initialKind = 'late', initia
   const [reason, setReason] = useState('');
   const [handling, setHandling] = useState<'move' | 'ask' | 'call'>('move');
   const mins = minutes ?? (kind === 'late' ? 30 : kind === 'break' ? 15 : 60);
-  const t = time || (kind === 'early' && last ? toHHMM(Math.max(toMin(last) - 120, toMin(first ?? last) + 60)) : kind === 'extra' && last ? last : '');
+  const t = time || (kind === 'early' && last ? toHHMM(Math.max(toMin(last) - 120, toMin(first ?? last) + 60)) : kind === 'extra' ? (last ?? '10:00') : '');
   const needsTime = kind === 'early' || kind === 'extra';
   const timeBad = needsTime && (!/^\d{2}:\d{2}$/.test(t) || (kind === 'early' && (!first || !last || toMin(t) <= toMin(first) || toMin(t) >= toMin(last)))
     || (kind === 'extra' && toMin(t) + mins > 23 * 60 + 59) || (isToday && kind === 'early' && t < nowHHMM()));
@@ -57,7 +57,7 @@ export function ChangeMyDay({ practitionerId, name, initialKind = 'late', initia
     onError: (e) => toast(errText(e), 'err'),
   });
   const existing = (cal.data?.blocks ?? []).filter((b: any) => b.kind !== 'procedure');
-  const action = kind === 'late' ? (affected.length ? `Tell ${affected.length} patient${affected.length === 1 ? '' : 's'}` : 'Save') : kind === 'break' ? `Break until ${fmtTime(toHHMM(Math.min(toMin(isToday && nowHHMM() > (first ?? '') ? nowHHMM() : first ?? '00:00') + mins, toMin(last ?? '23:59'))))}`
+  const action = notWorking ? 'Not working that day' : kind === 'late' ? (affected.length ? `Tell ${affected.length} patient${affected.length === 1 ? '' : 's'}` : 'Save') : kind === 'break' ? `Break until ${fmtTime(toHHMM(Math.min(toMin(isToday && nowHHMM() > (first ?? '') ? nowHHMM() : first ?? '00:00') + mins, toMin(last ?? '23:59'))))}`
     : kind === 'early' ? `Leave at ${fmtTime(t)}${affected.length && handling === 'move' ? ` · move ${affected.filter((a) => a.to).length}` : ''}` : kind === 'extra' ? `Open ${fmtTime(t)}–${fmtTime(toHHMM(toMin(t) + mins))}` : kind === 'away' ? `Not coming ${isToday ? 'today' : dayLabel(day)}` : 'Stop new bookings';
   const sample = affected[0];
 
@@ -95,7 +95,7 @@ export function ChangeMyDay({ practitionerId, name, initialKind = 'late', initia
             {kind !== 'late' && <div><div className="mb-1.5 text-[13.5px] text-muted">What happens to the {told} booked?</div>
               <div className="flex flex-wrap gap-1.5" role="radiogroup" aria-label="What happens to them">{HANDLING.map(([k, l]) => <button key={k} role="radio" aria-checked={handling === k} className={`toggle-opt ${handling === k ? 'on' : ''}`} onClick={() => setHandling(k)}>{l}</button>)}</div></div>}
             <div className="text-[13px] text-muted">{handling === 'call' && kind !== 'late' ? `The front desk calls ${told} patient${told === 1 ? '' : 's'}` : `${told} patient${told === 1 ? '' : 's'} get${told === 1 ? 's' : ''} a WhatsApp`} · <button type="button" className="font-medium text-clay hover:underline" aria-expanded={details} onClick={() => setDetails(!details)}>{details ? 'Hide' : 'See who and the message'}</button></div>
-            {here.length > 0 && <div className="rounded-[8px] bg-amber-soft px-3 py-2 text-[13px] text-amber">{here.map((a) => a.name).join(', ')} {here.length === 1 ? 'is' : 'are'} already here (booked {fmtTime(here[0].time)}). {here.length === 1 ? 'They stay' : 'They stay'} in the queue and {here.length === 1 ? 'is' : 'are'} not moved or messaged; the front desk can move {here.length === 1 ? 'them' : 'them'} if needed.</div>}
+            {here.length > 0 && <div className="rounded-[8px] bg-amber-soft px-3 py-2 text-[13px] text-amber">{here.map((a) => a.name).join(', ')} {here.length === 1 ? 'is' : 'are'} already here (booked {fmtTime(here[0].time)}). {here.length === 1 ? 'They stay' : 'They stay'} in the queue and are not moved or messaged; the front desk can move them if needed.</div>}
             {details && <>
               <div className="max-h-48 overflow-y-auto rounded-[8px] border border-line">{affected.map((a) => (
                 <div key={a.id} className="flex items-center gap-3 border-t border-line px-3 py-1.5 text-[13px] first:border-t-0">

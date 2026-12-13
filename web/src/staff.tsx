@@ -50,7 +50,7 @@ export function StaffTab({ cfg, onSaved }: { cfg: any; onSaved: () => void }) {
         <button type="button" className="btn btn-primary ml-auto" onClick={add}><Icon name="plus" />Add person</button>
       </div>
       <div className="card !p-0 overflow-x-auto">
-        {users.isLoading ? <div className="p-4"><Skeleton rows={5} /></div> : rows.length === 0 ? <Empty icon="users" title={show === 'inactive' ? 'Nobody is inactive' : 'Nobody here yet'} /> : (
+        {users.isLoading ? <div className="p-4"><Skeleton rows={5} /></div> : rows.length === 0 ? <Empty icon="users" title={show === 'inactive' ? 'No one is inactive' : 'No one here yet'} /> : (
           <table className="table min-w-[720px]">
             <thead><tr><th className="pl-4">Name</th><th>Roles</th><th>Consults</th><th>Sign-in</th></tr></thead>
             <tbody>{rows.map((x) => (

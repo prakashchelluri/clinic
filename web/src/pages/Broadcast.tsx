@@ -58,7 +58,7 @@ export function BroadcastDialog({ onClose, onSent }: { onClose: () => void; onSe
               <button className="text-xs underline" onClick={() => setChecked(new Set([...checked, ...shown.map((r) => r.id)]))}>Tick these {shown.length}</button><button className="text-xs underline" onClick={() => { const n = new Set(checked); shown.forEach((r) => n.delete(r.id)); setChecked(n); }}>Untick these {shown.length}</button></div>
             <input className="input !py-2 mb-2" aria-label="Search recipients" placeholder="Search name, phone or ID" value={find} onChange={(e) => setFind(e.target.value)} />
             <div className="card-flat max-h-64 overflow-y-auto">
-              {pre.isLoading ? <div className="p-3"><Skeleton rows={3} /></div> : shown.length === 0 ? <div className="p-4 text-sm text-muted">{all.length === 0 ? 'Nobody matches this group.' : 'No match.'}</div> : shown.slice(0, 300).map((r) => (
+              {pre.isLoading ? <div className="p-3"><Skeleton rows={3} /></div> : shown.length === 0 ? <div className="p-4 text-sm text-muted">{all.length === 0 ? 'No patient matches this group.' : 'No match.'}</div> : shown.slice(0, 300).map((r) => (
                 <label key={r.id} className="row cursor-pointer text-sm"><input type="checkbox" className="h-4 w-4 accent-clay" checked={checked.has(r.id)} onChange={() => toggle(r.id)} /><span className={`min-w-0 flex-1 truncate ${checked.has(r.id) ? '' : 'text-muted'}`}><b className="font-medium">{r.fullName}</b> <span className="text-xs text-muted">{r.phone} · {r.patientNo}</span></span></label>))}
               {shown.length > 300 && <div className="p-2 text-center text-xs text-muted">Showing the first 300. Use search to narrow the list.</div>}
             </div>
