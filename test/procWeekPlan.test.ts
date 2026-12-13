@@ -43,7 +43,9 @@ test('week plan: draft, send, approve, change after sending, send back, own move
   const a = await course('Week Plan One', '9848012201');
   const b = await course('Week Plan Two', '9848012202');
   assert.equal(a.rec.done, 0, 'pending schedules know how many sittings are done');
-  const mon = addDays(weekOf(today()), 7); // next Monday
+  // Next Monday. On a Sunday (or Monday-eve after the reminder hour) its day-before reminder is already past and is rightly not planned, so the test uses a Monday further out.
+  const next = addDays(weekOf(today()), 7);
+  const mon = addDays(next, -1) === today() ? addDays(next, 21) : next; // well clear of the weeks the other test here uses
   const pending = (id: string) => withTenant(a.p.tenantId, SYS, (tx) => tx.select().from(message).where(eq(message.procedureSessionId, id))).then((m) => m.filter((x) => x.status === 'pending'));
 
   // placed by the coordinator for next week: a draft for Dr. Main, nobody told yet
