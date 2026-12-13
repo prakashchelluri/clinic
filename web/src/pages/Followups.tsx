@@ -156,7 +156,7 @@ export function Calls() {
       <PageHeader title="Calls" />
       <DataTable
         id="calls2" exportName={`calls-${from}${week ? `-${to}` : ''}`} rows={rows} rowKey={(r) => r.key} columns={columns}
-        loading={q.isLoading} error={q.error} onRetry={() => q.refetch()} empty={{ title: old ? 'No old calls' : 'Nobody to call', hint: week ? 'Nothing is due this week.' : 'Nothing is due on this day.' }}
+        loading={q.isLoading} error={q.error} onRetry={() => q.refetch()} empty={{ title: old ? 'No old calls' : 'No calls due', hint: week ? 'Nothing is due this week.' : 'Nothing is due on this day.' }}
         filters={filters} toolbar={bar} onRow={(r) => { setStart(undefined); setOpen(r.key); }} selected={open}
         search={{ placeholder: 'Search by name, phone or patient ID', text: (r) => [r.patient.fullName, r.patient.phone, r.patient.patientNo] }}
         sort={{ key: 'due' }}

@@ -4,7 +4,7 @@ import { useNavigate, useParams, useOutletContext, useSearchParams } from 'react
 import { get, patch, post, qc, ApiError, errText } from '../api';
 import { can } from '../App';
 import { LayoutTemplate, Save, Eraser, History as HistoryIcon, CalendarDays, HeartPulse, ClipboardList, Activity, Stethoscope, ScanSearch, Pill, MessageSquareText, FlaskConical, TestTubes, CalendarClock, Syringe, NotebookPen, ArrowRightLeft, Camera, FolderOpen, PenLine, FileText, type LucideIcon } from 'lucide-react';
-import { BackButton, Chip, Drawer, Empty, Floating, Icon, Modal, MoreMenu, Skeleton, Tabs, fmtDate, money, toast, NumInput, ask } from '../ui';
+import { BackButton, Chip, Drawer, Empty, Floating, fmtTime, Icon, Modal, MoreMenu, Skeleton, Tabs, fmtDate, money, toast, NumInput, ask } from '../ui';
 import { type Pkg, fullPrice } from '../packages';
 import { openPrint } from '../printPreview';
 import { EncounterModal, UploadButton, asList, joinList } from '../encounterDetail';
@@ -404,7 +404,7 @@ export function Encounter() {
     onMutate: () => edits.current,
     onSuccess: (_e, { complete, back }, sentAt) => {
       if (!restore) try { localStorage.removeItem(localKey); } catch { /* private mode */ } // still offered back: the copy stays until the doctor picks
-      if (complete) { setErrors([]); setShowMissing(false); setSigning(false); } if (sentAt === edits.current) dirty.current = false; setSaveFailed(false); setSavedAt(new Date().toLocaleTimeString('en-IN', { hour: '2-digit', minute: '2-digit' }));
+      if (complete) { setErrors([]); setShowMissing(false); setSigning(false); } if (sentAt === edits.current) dirty.current = false; setSaveFailed(false); setSavedAt(fmtTime(new Date().toISOString()));
       ['queue', 'frontdesk', 'timeline'].forEach((k) => qc.invalidateQueries({ queryKey: [k] }));
       qc.invalidateQueries({ queryKey: ['print', id] }); // print never shows what was there before this save
       if (complete && held) { toast('Consultation completed'); openPrint({ title: 'Results sheet', rx: id, mode: 'results' }); nav('/today', { viewTransition: true }); }
@@ -935,7 +935,7 @@ export function Encounter() {
   const privNote = typeof data.notes?.private === 'string' ? data.notes.private.trim() : '';
   const leftKeys = ['vitals', 'history', 'notes', 'reports', 'canvas'].filter((k) => (['reports', 'canvas', 'notes'].includes(k) ? isDoctor : true) && (['reports', 'canvas'].includes(k) || order.includes(k)));
   const notSaved = <span className="rounded-[7px] bg-amber-soft px-2 py-0.5 text-xs font-semibold text-amber" role="alert">{saveFailed === 'kept' ? 'Not saved — kept on this computer, will send when the internet is back' : 'Not saved — your notes are still here. Try Save again.'}</span>;
-  const restoreAt = restore ? new Date(restore.at).toLocaleTimeString('en-IN', { hour: '2-digit', minute: '2-digit' }) : '';
+  const restoreAt = restore ? fmtTime(new Date(restore.at).toISOString()) : '';
   const doRestore = () => { if (!restore) return; setData(restore.data); setRx(restore.rx); setRecs(restore.recs); setRestore(null); setSaveFailed('kept'); toast(`Restored what you typed at ${restoreAt}. It saves now.`); setTimeout(() => window.dispatchEvent(new Event('app:save-now')), 50); };
   const dropRestore = () => { try { localStorage.removeItem(localKey); } catch { /* private mode */ } setRestore(null); };
   const age = ageText(p);

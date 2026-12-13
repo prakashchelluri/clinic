@@ -2,7 +2,7 @@ import { useState } from 'react';
 import { useQuery } from '@tanstack/react-query';
 import { useNavigate } from 'react-router';
 import { get } from '../api';
-import { Avatar, Chip, Empty, Icon, Num, PageHeader, Section, Skeleton, Stat, money, fmtDate, Filter } from '../ui';
+import { Avatar, Chip, Empty, Icon, Num, PageHeader, Section, Skeleton, Stat, money, fmtDate, fmtTime, Filter } from '../ui';
 
 const minsSince = (iso: string) => Math.max(0, Math.round((Date.now() - new Date(iso).getTime()) / 60000));
 const ago = (iso: string) => { const m = minsSince(iso); return m < 1 ? 'just now' : m < 60 ? `${m} min ago` : m < 1440 ? `${Math.round(m / 60)} h ago` : fmtDate(iso); };
@@ -37,7 +37,7 @@ export function Overview() {
       <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
         <Stat label="Patients today" value={<Num value={d.today.visits} />} sub={diff ? <span className={diff > 0 ? 'text-sage' : 'text-muted'}>{diff > 0 ? '+' : ''}{diff} vs the same day last week</span> : 'same as last week'} />
         <Stat label="Collected today" value={<Num value={d.today.collectedPaise} format={money} />} sub={d.today.byMethod.length ? d.today.byMethod.map((m: any) => `${m.method} ${money(m.totalPaise)}`).join(' · ') : 'no payments yet'} delay={40} />
-        <Stat label="Waiting now" value={<Num value={d.today.waiting} />} tone={d.today.longestWaitMin > 30 ? 'clay' : ''} sub={d.today.waiting ? `Longest ${d.today.longestWaitMin} min` : 'Nobody waiting'} delay={80} />
+        <Stat label="Waiting now" value={<Num value={d.today.waiting} />} tone={d.today.longestWaitMin > 30 ? 'clay' : ''} sub={d.today.waiting ? `Longest ${d.today.longestWaitMin} min` : 'No patients waiting'} delay={80} />
         <Stat label="Procedures today" value={<><Num value={d.rooms.filter((r: any) => r.state === 'completed').length} /><span className="text-[15px] text-muted"> / {d.rooms.length}</span></>} sub={d.rooms.length ? 'done so far' : 'nothing scheduled'} delay={120} />
       </div>
 
@@ -60,7 +60,7 @@ export function Overview() {
 
       <div className="mt-4 grid grid-cols-1 gap-4 lg:grid-cols-2">
         <Section title="Waiting now" aside={<span className="text-xs text-muted">By arrival</span>} delay={200}>
-          {d.waiting.length === 0 ? <Empty icon="clock" title="Nobody waiting" /> : d.waiting.map((w: any, i: number) => (
+          {d.waiting.length === 0 ? <Empty icon="clock" title="No patients waiting" /> : d.waiting.map((w: any, i: number) => (
             <div key={w.id} className="flex h-10 items-center gap-3 border-t border-line px-4 text-[13px] first:border-t-0">
               <Avatar name={w.name} size="h-7 w-7 text-[10px]" />
               <span className="min-w-0 flex-1 truncate font-medium">{w.name}<span className="ml-2 font-normal text-muted">{w.opNumber}{w.doctor ? ` · ${w.doctor}` : ''}</span></span>
@@ -71,7 +71,7 @@ export function Overview() {
         <Section title="Today in the rooms" aside={<span className="text-xs text-muted">{d.rooms.filter((r: any) => r.state === 'completed').length} of {d.rooms.length} done</span>} delay={240}>
           {d.rooms.length === 0 ? <Empty icon="stetho" title="Nothing scheduled" /> : d.rooms.map((r: any) => (
             <div key={r.id} className="flex h-10 items-center gap-3 border-t border-line px-4 text-[13px] first:border-t-0">
-              <span className="w-12 tabular-nums text-muted">{r.startTime}</span>
+              <span className="w-12 tabular-nums text-muted">{fmtTime(r.startTime)}</span>
               <span className="min-w-0 flex-1 truncate font-medium">{r.procedure ?? 'Procedure'} · {r.patient}<span className="ml-2 font-normal text-muted">{r.room ?? 'no room'}{r.doctor ? ` · ${r.doctor}` : ''}</span></span>
               <Chip tone={r.state === 'completed' ? 'sage' : r.state === 'in_progress' ? 'amber' : ''}>{r.state.replace('_', ' ')}</Chip>
             </div>))}

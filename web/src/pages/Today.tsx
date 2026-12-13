@@ -4,7 +4,7 @@ import { useNavigate, useOutletContext, useSearchParams } from 'react-router';
 import { get, post, qc, today, errText } from '../api';
 import { chime, makeOnceWatcher } from '../chime';
 import { can } from '../App';
-import { Avatar, Chip, Drawer, Icon, Skeleton, toast, fmtDate } from '../ui';
+import { Avatar, Chip, Drawer, Icon, Skeleton, toast, fmtDate, fmtTime } from '../ui';
 import { BookForm } from './Booking';
 import { ChangeMyDay, DAY_CHANGES, type ChangeKind } from '../dayChange';
 import { joinList } from '../encounterDetail';
@@ -20,7 +20,7 @@ import '../frontdesk.css';
 const minsSince = (iso: string) => Math.max(0, Math.round((Date.now() - new Date(iso).getTime()) / 60000));
 /** a wait as people say it: 12m, 3h 51m */
 const dur = (m: number) => (m < 60 ? `${m}m` : `${Math.floor(m / 60)}h ${m % 60}m`);
-const hhmm = (iso: string) => new Date(iso).toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit', timeZone: 'Asia/Kolkata' });
+const hhmm = (iso: string) => fmtTime(iso);
 const nowHHMM = () => new Intl.DateTimeFormat('en-GB', { timeZone: 'Asia/Kolkata', hour: '2-digit', minute: '2-digit', hour12: false }).format(new Date());
 const addDay = (d: string, n: number) => { const x = new Date(d + 'T00:00:00Z'); x.setUTCDate(x.getUTCDate() + n); return x.toISOString().slice(0, 10); };
 /** "10:00–13:00, 16:00–20:00" from back-to-back windows. */
@@ -143,7 +143,7 @@ export function Today() {
               </div>); })}
             <div className="flex items-center gap-2 px-4 pb-1.5 pt-3 text-[12.5px] font-semibold text-muted">Waiting{waiting.length ? ` · ${waiting.length}` : ''}
               {withJunior.length > 0 && <span className="ml-auto font-normal">{withJunior.length} with the junior doctor</span>}</div>
-            {waiting.length === 0 && <div className="px-4 pb-4 text-sm text-muted">{screening === 'required' && unscreened.length ? `${unscreened.length} waiting for screening.` : 'Nobody waiting for you.'}</div>}
+            {waiting.length === 0 && <div className="px-4 pb-4 text-sm text-muted">{screening === 'required' && unscreened.length ? `${unscreened.length} waiting for screening.` : 'No patients waiting for you.'}</div>}
             {waiting.slice(0, 6).map((v, i) => { const m = minsSince(v.arrivedAt); const first = i === 0;
               const sub = [v.opNumber, complaintOf(v) || (first ? (nextTl.isLoading ? '…' : lastVisitOf(nextTl.data) ? `Last: ${lastVisitOf(nextTl.data)}` : 'First visit') : v.category)].filter(Boolean).join(' · ');
               return (
@@ -166,7 +166,7 @@ export function Today() {
               {asksN > 0 && <DiscountAsks />}
               {toApprove > 0 && <Attn title={`${toApprove} procedure session${toApprove === 1 ? '' : 's'} to approve`} sub={`From the coordinator${approvals.data?.weeks?.length ? ` · week of ${new Date(approvals.data.weeks[0] + 'T00:00:00Z').toLocaleDateString('en-IN', { day: 'numeric', month: 'short', timeZone: 'UTC' })}` : ''}`} action="Review" onClick={() => setReviewing(true)} />}
               {drafts.map((v: any) => <Attn key={v.id} title={v.patient.fullName} sub={`Arrived ${hhmm(v.arrivedAt)} · note not finished`} action="Finish" onClick={() => open.mutate(v.id)} />)}
-              {noDoc.map((p: any) => <Attn key={p.id} title={p.patient.fullName} sub={`${p.procedure ?? 'Procedure'} ${p.startTime} has no doctor`} action={doc ? 'Take it' : 'Open'} onClick={() => doc ? take.mutate(p.id) : nav(`/worklist?tab=today&day=${today()}`)} />)}
+              {noDoc.map((p: any) => <Attn key={p.id} title={p.patient.fullName} sub={`${p.procedure ?? 'Procedure'} ${fmtTime(p.startTime)} has no doctor`} action={doc ? 'Take it' : 'Open'} onClick={() => doc ? take.mutate(p.id) : nav(`/worklist?tab=today&day=${today()}`)} />)}
               {overdue.length > 0 && <Attn title={`${overdue.length} follow-up${overdue.length === 1 ? '' : 's'} overdue`} sub="On the desk's Calls list" action="See" onClick={() => nav('/calls')} />}
               {stopped.map((x: any) => <Attn key={x.id} title={`${x.name} was stopped`} sub={`New internet address ${x.ip}: at the clinic? allow it`} action="Open" onClick={() => nav('/settings?tab=privacy')} />)}</>}
           </section>
@@ -177,7 +177,7 @@ export function Today() {
         const btn = !ok ? null : ['waiting', 'screened'].includes(v.status) ? 'Start consultation' : v.status === 'in_consult' ? 'Back to the prescription' : v.status === 'done' && v.encounterStatus === 'draft' ? 'Finish the note' : null;
         return <JourneyPanel key={v.id} v={v} screening={screening} inLine={waiting.findIndex((x) => x.id === v.id) + 1} canDesk={false} arrangeSlot={null} canSend={() => ({ ok: false, why: '' })} onSendIn={() => {}} onClose={() => setPicked(null)}
           action={btn && <button className="btn btn-primary justify-center" disabled={busy} onClick={go}>{btn}</button>} />; })()}
-      {booking && <Drawer title="Book" subtitle={`${booking.day === today() ? 'Today' : new Date(booking.day + 'T00:00:00').toLocaleDateString('en-IN', { weekday: 'short', day: 'numeric', month: 'short' })} · ${booking.startTime}–${booking.endTime}${(d.doctors ?? []).find((x: any) => x.id === booking.practitionerId) ? ` · ${(d.doctors ?? []).find((x: any) => x.id === booking.practitionerId).name}` : ''}`} onClose={() => setBooking(null)} width="max-w-md">
+      {booking && <Drawer title="Book" subtitle={`${booking.day === today() ? 'Today' : new Date(booking.day + 'T00:00:00').toLocaleDateString('en-IN', { weekday: 'short', day: 'numeric', month: 'short' })} · ${fmtTime(booking.startTime)}–${fmtTime(booking.endTime)}${(d.doctors ?? []).find((x: any) => x.id === booking.practitionerId) ? ` · ${(d.doctors ?? []).find((x: any) => x.id === booking.practitionerId).name}` : ''}`} onClose={() => setBooking(null)} width="max-w-md">
         <BookForm session={booking} arriveEarly={cfg?.tenant?.settings?.scheduling?.arriveEarlyMinutes ?? 30} onDone={() => { ['calendar', 'frontdesk'].forEach((k) => qc.invalidateQueries({ queryKey: [k] })); setBooking(null); }} /></Drawer>}
       {apptId && <AppointmentDrawer id={apptId} cfg={cfg} canWrite={can(perms, 'appointment.write')} onClose={() => setApptId(null)}
         onArrive={can(perms, 'visit.write') ? (a) => { setApptId(null); setArrive({ patientId: a.patient.id ?? a.patientId, appointmentId: a.id, name: a.patient.fullName }); } : undefined} />}

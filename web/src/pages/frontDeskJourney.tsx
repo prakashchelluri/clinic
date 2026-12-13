@@ -6,13 +6,13 @@ import { can } from '../App';
 import { TakePayment } from '../takePayment';
 import { openPrint } from '../printPreview';
 import { FlagChips } from '../flags';
-import { Chip, Drawer, Floating, Icon, Num, money } from '../ui';
+import { Chip, Drawer, Floating, Icon, Num, money, fmtTime } from '../ui';
 import { ReportDialog, type Order } from './TestReports';
 import '../frontdesk.css';
 
 /** The front desk as each patient's journey: Check-in → Initial screening → Doctor → Tests & procedures → Reports → Done. */
 
-const hhmm = (iso: string) => new Date(iso).toLocaleTimeString('en-IN', { hour: '2-digit', minute: '2-digit' });
+const hhmm = (iso: string) => fmtTime(iso);
 const minsSince = (iso: string) => Math.max(0, Math.round((Date.now() - new Date(iso).getTime()) / 60000));
 const live = (r: any) => r.status !== 'cancelled';
 const openRecs = (v: any) => (v.recommendations ?? []).filter((r: any) => r.status === 'open');

@@ -316,16 +316,16 @@ export function schedulingRoutes(app: FastifyInstance) {
     const affectedIds = b.kind === 'late' ? ws.filter((w) => w.endTime > now).map((w) => w.id) : affectedWindows;
     const appts = affectedIds.length ? await tx.select({ id: appointment.id, status: appointment.status, sessionId: appointment.sessionId, name: patient.fullName, phone: patient.phone, patientId: patient.id })
       .from(appointment).innerJoin(patient, eq(patient.id, appointment.patientId))
-      .where(and(eq(appointment.tenantId, t), inArray(appointment.sessionId, affectedIds), inArray(appointment.status, b.kind === 'late' ? ['booked', 'confirmed', 'arrived'] : [...OPEN_STATUSES]))) : [];
+      .where(and(eq(appointment.tenantId, t), inArray(appointment.sessionId, affectedIds), inArray(appointment.status, b.kind === 'late' ? ['booked', 'confirmed', 'arrived'] : [...OPEN_STATUSES, 'arrived']))) : [];
     const wOf = new Map(ws.map((w) => [w.id, w]));
     // Next free place for the same doctor, from the next day on, filled in order so two patients never take the last place twice.
     let pool: any[] | null = null;
     const proposals = new Map<string, any>();
-    if (b.kind !== 'late' && appts.length && b.handling === 'move') {
+    if (b.kind !== 'late' && appts.some((x) => x.status !== 'arrived') && b.handling === 'move') {
       pool = await freePlaces(tx, t, addDays(b.day, 1), 14, b.practitionerId);
       // Evening patients go to an evening place and morning to morning where one is free; otherwise the earliest.
       const half = (hhmm: string) => hhmm < '14:00';
-      for (const a of [...appts].sort((x, y) => wOf.get(x.sessionId)!.startTime.localeCompare(wOf.get(y.sessionId)!.startTime))) {
+      for (const a of appts.filter((x) => x.status !== 'arrived').sort((x, y) => wOf.get(x.sessionId)!.startTime.localeCompare(wOf.get(y.sessionId)!.startTime))) {
         const at = wOf.get(a.sessionId)!.startTime;
         const p = pool.find((x) => x.free > 0 && half(x.startTime) === half(at)) ?? pool.find((x) => x.free > 0); if (!p) continue; p.free--; proposals.set(a.id, p);
       }
@@ -343,6 +343,7 @@ export function schedulingRoutes(app: FastifyInstance) {
     }
     let moved = 0;
     for (const a of affected) {
+      if (a.status === 'arrived' && b.kind !== 'late') continue; // already here: listed, but not moved and not messaged
       if (b.kind === 'late') { await queueMessage(tx, t, a.id, 'late', origin, { extra: { reason: `${lateMins} minutes`, minutes: String(lateMins) } }); continue; }
       if (b.handling === 'move' && a.to) {
         await tx.update(appointment).set({ sessionId: a.to.sessionId }).where(eq(appointment.id, a.id));

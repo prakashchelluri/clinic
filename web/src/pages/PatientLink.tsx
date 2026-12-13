@@ -2,7 +2,7 @@ import { useState } from 'react';
 import { useMutation, useQuery } from '@tanstack/react-query';
 import { useParams, useSearchParams } from 'react-router';
 import { get, post, qc, errText } from '../api';
-import { Chip, Icon, Skeleton } from '../ui';
+import { Chip, Icon, Skeleton, fmtTime } from '../ui';
 import { LANG_NAMES, WORDS, asLang, niceDate, type Lang } from '../i18n/patient';
 
 const addDays = (d: string, n: number) => { const x = new Date(d + 'T00:00:00Z'); x.setUTCDate(x.getUTCDate() + n); return x.toISOString().slice(0, 10); };
@@ -33,7 +33,7 @@ export function PatientLink() {
       {params.get('new') && v.status !== 'cancelled' && <div className="rounded-2xl bg-sage-soft px-4 py-3 text-sm text-sage anim-fade-up"><b>{w.booked}</b> {w.keepPage}</div>}
       <div className="card">
         <div className="text-sm text-muted">{w.hello(v.patient)}</div>
-        <div className="mt-1 text-[26px] font-semibold leading-tight">{niceDate(v.day, lang)} · {v.startTime}</div>
+        <div className="mt-1 text-[26px] font-semibold leading-tight">{niceDate(v.day, lang)} · {fmtTime(v.startTime)}</div>
         <div className="mt-1 text-[15px]">{v.visitType ?? w.visit}{v.doctor ? w.withDoctor(v.doctor) : ''}</div>
         {!['cancelled', 'no_show'].includes(v.status) && <div className="mt-3 rounded-xl bg-paper px-3 py-2.5 text-sm">{w.arriveBy(v.arriveBy)}</div>}
         <div className="mt-3"><Chip tone={TONE[v.status] ?? ''}>{w.status[v.status] ?? v.status}</Chip></div>
@@ -69,7 +69,7 @@ function MoveSlots({ base, day, lang, busy, onPick, onBack }: { base: string; da
   const [sel, setSel] = useState<null | { id: string; day: string; startTime: string }>(null);
   if (sel) return (
     <div className="card space-y-3 anim-fade-up" role="status">
-      <div className="text-[15px]">{w.moveTo} <b>{niceDate(sel.day, lang)}, {sel.startTime}</b>?</div>
+      <div className="text-[15px]">{w.moveTo} <b>{niceDate(sel.day, lang)}, {fmtTime(sel.startTime)}</b>?</div>
       <div className="text-sm text-muted">{w.oldGivenUp}</div>
       <div className="flex gap-2"><button className="btn btn-primary !py-3 flex-1 justify-center" disabled={busy} onClick={() => onPick(sel.id)}><Icon name="check" />{w.move}</button><button className="btn btn-ghost !py-3" onClick={() => setSel(null)}>{w.cancel}</button></div>
     </div>
@@ -78,7 +78,7 @@ function MoveSlots({ base, day, lang, busy, onPick, onBack }: { base: string; da
     <div className="card space-y-3 anim-fade-up">
       <div className="flex items-center"><b>{w.pickNew}</b><span className="ml-auto flex gap-1"><button className="btn btn-ghost btn-icon" aria-label={w.earlier} disabled={from <= todayIst} onClick={() => setFrom(addDays(from, -7) < todayIst ? todayIst : addDays(from, -7))}><Icon name="chevL" /></button><button className="btn btn-ghost btn-icon" aria-label={w.later} onClick={() => setFrom(addDays(from, 7))}><Icon name="chevR" /></button></span></div>
       {q.isLoading ? <Skeleton rows={3} /> : q.isError ? <div className="text-sm text-rose">{errText(q.error)}</div> : days.length === 0 ? <div className="text-sm text-muted">{w.noTimes}</div> : days.map((d) => (
-        <div key={d.day}><div className="mb-1 text-xs font-semibold text-muted">{niceDate(d.day, lang)}</div><div className="grid grid-cols-3 gap-2">{d.slots.map((s: any) => <button key={s.id} disabled={busy} onClick={() => setSel({ id: s.id, day: d.day, startTime: s.startTime })} className="tap rounded-xl bg-surface py-2.5 text-sm font-semibold hover:ring-1 hover:ring-ink">{s.startTime}</button>)}</div></div>
+        <div key={d.day}><div className="mb-1 text-xs font-semibold text-muted">{niceDate(d.day, lang)}</div><div className="grid grid-cols-3 gap-2">{d.slots.map((s: any) => <button key={s.id} disabled={busy} onClick={() => setSel({ id: s.id, day: d.day, startTime: s.startTime })} className="tap rounded-xl bg-surface py-2.5 text-sm font-semibold hover:ring-1 hover:ring-ink">{fmtTime(s.startTime)}</button>)}</div></div>
       ))}
       <button className="btn btn-ghost btn-sm" onClick={onBack}>{w.back}</button>
     </div>

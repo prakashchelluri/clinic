@@ -144,6 +144,7 @@ export function BookForm({ session, arriveEarly, onDone, initialPatient, noCheck
   const countN = Number(count);
   const repeatBad = repeat && (!Number.isInteger(countN) || countN < 2 || countN > 26);
   const phoneBad = !patientId && phone !== '' && !/^\d{10}$/.test(phone);
+  const phoneMissing = !patientId && !/^\d{10}$/.test(newPhone); // a new patient always needs a mobile number
   const [pFlags, setPFlags] = useState<any>(null);
   const pickP = (p: any) => { setPatientId(p.id); setName(p.fullName); setPFlags(p.flags); setNewOk(false); setErr(null); setAnother(false); };
   const [another, setAnother] = useState(false); // the patient has a visit on another day and the desk chose "Book another visit"
@@ -185,7 +186,7 @@ export function BookForm({ session, arriveEarly, onDone, initialPatient, noCheck
             {typedName ? <div className="input !bg-paper text-muted">New patient: {typedName}</div>
               : <input aria-label="New patient name" className="input" maxLength={100} placeholder="New patient: name" value={name} onChange={(e) => setName(e.target.value)} />}
             {typedPhone ? <div className="input !bg-paper text-muted">{typedPhone}</div>
-              : <input aria-label="New patient mobile" inputMode="tel" className={`input ${phoneBad ? '!border-rose' : ''}`} maxLength={20} placeholder="Mobile (10 digits)" value={phone} onChange={(e) => { setPhone(normPhone(e.target.value)); setNewOk(false); }} />}
+              : <input aria-label="New patient mobile" inputMode="tel" className={`input ${phoneBad ? '!border-rose' : ''}`} maxLength={20} placeholder="Mobile number (required, 10 digits)" value={phone} onChange={(e) => { setPhone(normPhone(e.target.value)); setNewOk(false); }} />}
           </div>}
       {!patientId && family.length > 0 && <OnNumber list={family} newOk={newOk} onPick={pickP} onNew={() => setNewOk(true)} />}
       {phoneBad && <div className="text-xs text-rose -mt-1">Mobile must be 10 digits.</div>}
@@ -202,7 +203,7 @@ export function BookForm({ session, arriveEarly, onDone, initialPatient, noCheck
         {hasVisit && err?.id && <button className="btn anim-fade-in" disabled={moveHere.isPending} onClick={() => moveHere.mutate()}><Icon name="calendar" />Move that visit to this time</button>}
         {err?.code === 'ALREADY_BOOKED'
           ? <button className="btn btn-primary anim-fade-in" disabled={book.isPending} onClick={() => { setAnother(true); book.mutate({ another: true }); }}><Icon name="plus" />Book another visit</button>
-          : <button className="btn btn-primary" disabled={book.isPending || err?.code === 'BOOKED_THAT_DAY' || (!patientId && (newName.length < 2 || needChoice || searchErr || checking)) || phoneBad || repeatBad} onClick={() => book.mutate({})}><Icon name="check" />{needChoice ? 'Pick a patient or “Someone new”' : 'Book'}</button>}
+          : <button className="btn btn-primary" disabled={book.isPending || err?.code === 'BOOKED_THAT_DAY' || (!patientId && (newName.length < 2 || needChoice || searchErr || checking)) || phoneBad || phoneMissing || repeatBad} onClick={() => book.mutate({})}><Icon name="check" />{needChoice ? 'Pick a patient or “Someone new”' : 'Book'}</button>}
       </div>
     </div>
   );

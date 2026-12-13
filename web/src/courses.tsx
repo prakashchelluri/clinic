@@ -3,7 +3,7 @@ import { useMutation, useQuery } from '@tanstack/react-query';
 import { useOutletContext } from 'react-router';
 import { get, post, qc, errText, NO_WHATSAPP } from './api';
 import { can } from './App';
-import { Drawer, Chip, Icon, MoneyInput, Section, money, toPaise, toast } from './ui';
+import { fmtTime, Drawer, Chip, Icon, MoneyInput, Section, money, toPaise, toast } from './ui';
 import { TakePayment } from './takePayment';
 import { openPrint } from './printPreview';
 import { ScheduleModal } from './pages/Worklist';
@@ -28,7 +28,7 @@ function Standing({ c, booked, action }: { c: any; booked?: { day?: string } | n
         {c.validUntil && <div className={`text-[13px] ${c.expired ? 'text-rose' : 'text-muted'}`}>{c.expired ? `Expired on ${day(c.validUntil)}: sessions not done can only be refunded` : `Valid till ${day(c.validUntil)}`}</div>}</Row>
       <Row label="Agreed">By the patient on {day(c.createdAt)}<div className="text-[13px] text-muted">{c.agreedBy ? `Recorded by ${c.agreedBy}` : ''}</div></Row>
       <Row label="Invoice">{c.invoiced ? <>On an invoice · {paid > 0 ? <b>{money(paid)} paid</b> : 'nothing paid yet'}<span className="text-muted"> · {money(c.stillToPayPaise)} still to pay</span>{c.uninvoicedPaise > 0 && <div className="text-[13px] text-muted">{money(c.uninvoicedPaise)} for sessions added since: invoiced with Generate invoice, or when the next session is done</div>}</> : <span className="text-muted">Not invoiced yet: Generate invoice bills the whole treatment once, or it is invoiced when the first session is done</span>}</Row>
-      <Row label="Sessions"><div className="flex flex-wrap items-center gap-2"><span>{c.doneSittings} of {c.sittings} done<span className="text-muted"> · {booked?.day ? `session ${(booked as any).sittingNo ?? c.doneSittings + 1} booked on ${day(booked.day)}${(booked as any).startTime ? ` ${(booked as any).startTime}` : ''}` : 'next not booked yet'}</span></span><span className="ml-auto" />{action}</div></Row>
+      <Row label="Sessions"><div className="flex flex-wrap items-center gap-2"><span>{c.doneSittings} of {c.sittings} done<span className="text-muted"> · {booked?.day ? `session ${(booked as any).sittingNo ?? c.doneSittings + 1} booked on ${day(booked.day)}${(booked as any).startTime ? ` ${fmtTime((booked as any).startTime)}` : ''}` : 'next not booked yet'}</span></span><span className="ml-auto" />{action}</div></Row>
     </div>
   );
 }

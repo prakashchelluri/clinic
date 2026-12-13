@@ -31,7 +31,7 @@ const toMin = (t: string) => { const [h, m] = t.split(':').map(Number); return h
 const nowMin = () => { const d = new Date(); return d.getHours() * 60 + d.getMinutes(); };
 const minsSince = (iso: string) => Math.max(0, Math.round((Date.now() - new Date(iso).getTime()) / 60000));
 const shiftDay = (d: string, n: number) => { const x = new Date(d + 'T00:00:00Z'); x.setUTCDate(x.getUTCDate() + n); return x.toISOString().slice(0, 10); };
-const hhmm = (iso: string) => new Date(iso).toLocaleTimeString('en-IN', { hour: '2-digit', minute: '2-digit' });
+const hhmm = (iso: string) => fmtTime(iso);
 
 type Tab = 'now' | 'intake' | 'waiting' |'scheduled' | 'doctor' | 'checkout' | 'reports' | 'completed' | 'all' | 'needs' | 'history';
 
@@ -165,7 +165,7 @@ export function FrontDesk() {
   const N = { group: 'To do', rows: [...late.map((a): Row => ({ type: 'appt', a })), ...withDue.map((v): Row => ({ type: 'done', v }))] };
   const I = { group: 'With the junior doctor', rows: W.rows.filter((r) => r.v.status === 'intake') };
   const groups = ({ now: [], intake: [I], waiting: [W], scheduled: [S], doctor: [D], completed: [C], needs: [N], checkout: [], reports: [], all: [W, D, S, C], history: [] } as Record<Tab, { group: string; rows: Row[] }[]>)[tab].filter((g) => g.rows.length);
-  const emptyText: Record<Tab, string> = { now: '', intake: 'Nobody with the junior doctor', waiting: 'Nobody waiting', scheduled: 'Everyone booked has arrived', doctor: 'Consultation room is free', completed: 'Nothing completed yet', checkout: 'Nothing pending after the doctor', reports: 'No reports are being waited for', all: 'Nothing on this day', needs: 'All clear', history: '' };
+  const emptyText: Record<Tab, string> = { now: '', intake: 'No patients with the junior doctor', waiting: 'No patients waiting', scheduled: 'Everyone booked has arrived', doctor: 'Consultation room is free', completed: 'Nothing completed yet', checkout: 'Nothing pending after the doctor', reports: 'No reports are being waited for', all: 'Nothing on this day', needs: 'All clear', history: '' };
 
   const who = (p: any, vid?: string) => <>{vid && canDesk ? <button type="button" className="text-[14px] font-bold hover:underline" title="Show the journey" onClick={() => setPickV(vid)}>{p.fullName}</button> : <b className="text-[14px]">{p.fullName}</b>}<FlagChips flags={p.flags} /><span className="text-muted">{[p.ageYears, p.sex].filter(Boolean).join(' ')}</span></>;
   const meta = (xs: (string | null | undefined | false)[]) => xs.filter(Boolean).join(' · ');
@@ -272,12 +272,12 @@ export function FrontDesk() {
         sub={meta([v.patient.patientNo, v.details?.calledAt && `${v.details.calledBy === 'desk' ? 'sent in' : 'called by doctor'} ${hhmm(v.details.calledAt)}`, v.details?.complaint])}
         actions={<>{isClinical && <button className="btn btn-sm" onClick={() => openEncounter.mutate(v.id)}>Open</button>}{canDesk && <MoreMenu items={[{ label: 'Profile', onClick: () => nav(`/patients/${v.patient.id}`) }]} />}</>} />); }
     if (r.type === 'appt') { const a = r.a; const isLate = isToday && toMin(a.window.endTime) < nowMin(); return (
-      <Row key={a.id} token={<span className="flex items-center gap-2">{pick(a.id)}{a.window.startTime}</span>} tokenCls={`${isLate ? 'text-rose' : ''} ${sel ? '!w-[108px]' : ''}`} cls={isLate ? 'bg-rose-soft/30' : ''}
+      <Row key={a.id} token={<span className="flex items-center gap-2">{pick(a.id)}{fmtTime(a.window.startTime)}</span>} tokenCls={`${isLate ? 'text-rose' : ''} ${sel ? '!w-[108px]' : ''}`} cls={isLate ? 'bg-rose-soft/30' : ''}
         top={<>{who(a.patient)}{isLate ? <Chip tone="rose">not arrived</Chip> : a.status === 'confirmed' ? <Chip tone="sage">confirmed</Chip> : <Chip>booked</Chip>}<Chip>{docName(a.window.practitionerId)}</Chip></>}
         sub={meta([a.patient.patientNo, a.patient.phone, a.patient.locality, a.service, a.note])}
         actions={<>{canDesk && isToday && <button className="btn btn-sm btn-primary" onClick={() => setArrive({ patientId: a.patientId, appointmentId: a.id, name: a.patient.fullName })}>Check in</button>}{canDesk && <MoreMenu items={[{ label: 'Mark no show', danger: true, onClick: () => markNoShow(a) }]} />}</>} />); }
     if (r.type === 'noshow') { const a = r.a; return (
-      <Row key={a.id} token={a.window.startTime} cls="opacity-70"
+      <Row key={a.id} token={fmtTime(a.window.startTime)} cls="opacity-70"
         top={<>{who(a.patient)}<Chip tone="rose">No-show</Chip><Chip>{docName(a.window.practitionerId)}</Chip></>}
         sub={meta([a.patient.phone, 'did not arrive'])}
         actions={canDesk && <button className="btn btn-sm" onClick={() => nav(`/dashboard?book=1&patient=${a.patientId}&pname=${encodeURIComponent(a.patient.fullName)}`)}>Rebook</button>} />); }
@@ -596,7 +596,7 @@ export function ArrivalSheet({ init, cfg, perms, todayAppts, waitingByDoctor, on
   const MODE: Record<string, string> = { cash: 'cash', upi: 'UPI', card: 'card', bank: 'bank' };
   const modes = [...new Set(pays.filter((_, i) => amtOf(i) > 0).map((x) => MODE[x.method]))].join(' + ');
   const dc = useQuery({ queryKey: ['dayclose', 'status'], queryFn: () => get('/dayclose') }); const closedToday = !!(dc.data as any)?.closed; // no money can be taken once the day is closed
-  const blocker = closedToday && fee > 0 ? 'Today has been closed: no fee can be taken. Pick a free visit type, or check in after the day is reopened.' : !practitionerId && dayWs.data ? 'No doctor is working now' : practitionerId && !working(practitionerId) ? 'Pick a doctor who is working now' : !chosen ? 'Pick a visit type' : newP && flagDraftBad(newFlags) ? 'Say why the patient is to be handled carefully' : badVital ? badVital : isFirst && !first.sex ? 'Pick male, female or other' : isFirst && !first.ageYears && !first.dob ? 'Enter age or date of birth' : newP && newP.fullName.trim().length < 2 ? 'Enter the patient\'s name (at least 2 letters)' : newP && newP.phone && newP.phone.length !== 10 ? 'Phone needs 10 digits' : taking && collect <= 0 ? 'Enter the amount collected' : taking && collect > fee ? `That is more than the ${money(fee)} fee` : short && !partOk ? 'Tick to take less than the fee' : '';
+  const blocker = closedToday && fee > 0 ? 'Today has been closed: no fee can be taken. Pick a free visit type, or check in after the day is reopened.' : !practitionerId && dayWs.data ? 'No doctor is working now' : practitionerId && !working(practitionerId) ? 'Pick a doctor who is working now' : !chosen ? 'Pick a visit type' : newP && flagDraftBad(newFlags) ? 'Say why the patient is to be handled carefully' : badVital ? badVital : isFirst && !first.sex ? 'Pick male, female or other' : isFirst && !first.ageYears && !first.dob ? 'Enter age or date of birth' : newP && newP.fullName.trim().length < 2 ? 'Enter the patient\'s name (at least 2 letters)' : newP && newP.phone.length !== 10 ? 'Enter the 10-digit mobile number' : taking && collect <= 0 ? 'Enter the amount collected' : taking && collect > fee ? `That is more than the ${money(fee)} fee` : short && !partOk ? 'Tick to take less than the fee' : '';
   const facts = sug.data?.facts;
   const doctorName = (id?: string) => cfg?.practitioners.find((x: any) => x.id === id)?.name;
   const cats: any[] = cfg?.historyCategories ?? [];
@@ -617,7 +617,7 @@ export function ArrivalSheet({ init, cfg, perms, todayAppts, waitingByDoctor, on
               <button key={a.id} className="row w-full text-left" onClick={() => setPatientId(a.patientId)}><Avatar name={a.patient.fullName} />
                 <div className="flex-1 min-w-0"><div className="flex flex-wrap items-center gap-1.5 text-sm font-medium">{a.patient.fullName}{passed && <Chip tone="amber">Hour passed</Chip>}<FlagChips flags={a.patient.flags} /></div>
                   <div className="text-xs text-muted">{[a.patient.patientNo, a.patient.phone, cfg?.practitioners?.find((x: any) => x.id === a.window.practitionerId)?.name, a.service].filter(Boolean).join(' · ')}</div></div>
-                <Chip>{a.window.startTime}–{a.window.endTime}</Chip><Icon name="chevR" className="text-muted" /></button>); })}</>)
+                <Chip>{fmtTime(a.window.startTime)}–{fmtTime(a.window.endTime)}</Chip><Icon name="chevR" className="text-muted" /></button>); })}</>)
           : search.isLoading ? <Skeleton rows={2} /> : (search.data ?? []).length === 0 ? <div className="p-4 text-sm text-muted">No match. Register below.</div> :
             search.data.map((x: any) => <button key={x.id} className="row w-full text-left" onClick={() => setPatientId(x.id)}><Avatar name={x.fullName} /><div className="flex-1 min-w-0"><div className="flex flex-wrap items-center gap-1.5 text-sm font-medium">{x.fullName} <span className="text-muted font-normal text-xs">{x.ageYears ? `${x.ageYears}` : ''} {x.sex ?? ''}</span><FlagChips flags={x.flags} /></div><div className="text-xs text-muted">{x.patientNo} · {x.phone ?? 'no phone'} · {x.locality ?? ''}</div></div><Icon name="chevR" className="text-muted" /></button>)}
         </div>
@@ -634,10 +634,10 @@ export function ArrivalSheet({ init, cfg, perms, todayAppts, waitingByDoctor, on
 
             {/* 1 · who */}
             {newP ? (
-              <Sec n={1} title="New patient" hint="Name and phone; the rest is asked below.">
+              <Sec n={1} title="New patient" hint="Name and mobile number; the rest is asked below.">
                 <div className="grid items-end gap-3 sm:grid-cols-[minmax(0,1fr)_190px_auto]">
                   <div><Label htmlFor="np-name" required>Full name</Label><input id="np-name" autoFocus className="input" maxLength={100} value={newP.fullName} onChange={(e) => { setDup(null); setNewP({ ...newP, fullName: e.target.value }); }} /></div>
-                  <div><Label htmlFor="np-phone">Phone</Label><input id="np-phone" className="input" inputMode="numeric" placeholder="10 digits" aria-invalid={!!phoneProblem(newP.phone)} value={newP.phone} onChange={(e) => { setDup(null); setNewP({ ...newP, phone: cleanPhone(e.target.value) }); }} />{phoneProblem(newP.phone) && <div className="mt-1 text-xs text-rose">{phoneProblem(newP.phone)}</div>}</div>
+                  <div><Label htmlFor="np-phone" required>Mobile number</Label><input id="np-phone" className="input" inputMode="numeric" placeholder="10 digits" aria-invalid={!!phoneProblem(newP.phone)} value={newP.phone} onChange={(e) => { setDup(null); setNewP({ ...newP, phone: cleanPhone(e.target.value) }); }} />{phoneProblem(newP.phone) && <div className="mt-1 text-xs text-rose">{phoneProblem(newP.phone)}</div>}</div>
                   <button className="btn btn-ghost" onClick={() => setNewP(null)}>Back to search</button>
                 </div>
                 <FlagPick value={newFlags} onChange={setNewFlags} />
@@ -649,7 +649,7 @@ export function ArrivalSheet({ init, cfg, perms, todayAppts, waitingByDoctor, on
                 <div className="min-w-0 flex-1">
                   <div className="flex flex-wrap items-center gap-2"><b className="text-[19px] font-extrabold leading-tight">{p?.fullName ?? init.name}</b><FlagChips flags={p?.flags} />
                     {tl.data && (tl.data.visits.length ? <span className={`${badge} bg-sage-soft text-sage`}>Returning · visit {tl.data.visits.length + 1}</span> : <span className={`${badge} bg-amber-soft text-amber`}>First visit</span>)}
-                    {appt && <span className={`${badge} bg-sky-soft text-sky`}>Booked {appt.window?.startTime}{doctorName(appt.window?.practitionerId) ? ` · ${doctorName(appt.window?.practitionerId)}` : ''}</span>}</div>
+                    {appt && <span className={`${badge} bg-sky-soft text-sky`}>Booked {appt.window?.startTime ? fmtTime(appt.window.startTime) : ''}{doctorName(appt.window?.practitionerId) ? ` · ${doctorName(appt.window?.practitionerId)}` : ''}</span>}</div>
                   <div className="mt-0.5 text-[13px] text-muted">{p ? [p.patientNo, p.phone ?? 'no phone', !isFirst && p.ageYears ? `${p.ageYears} ${p.sex ?? ''}` : null, p.locality].filter(Boolean).join(' · ') : 'loading…'}</div>
                   {openPlans.length > 0 && <div className="mt-1 text-[12.5px] text-ink-2">Open plan: {openPlans.map((r: any) => r.kind === 'procedure' ? 'procedure' : r.kind === 'followup' ? `review ${r.dueOn ? fmtDate(r.dueOn) : ''}` : `test ${r.notes}`).join(', ')}</div>}
                 </div>

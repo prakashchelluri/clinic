@@ -96,7 +96,7 @@ export function BroadcastDialog({ onClose, onSent }: { onClose: () => void; onSe
   );
 }
 
-const when = (d: string) => new Date(d).toLocaleString('en-IN', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit', hour12: false, timeZone: 'Asia/Kolkata' });
+const when = (d: string) => new Date(d).toLocaleString('en-IN', { day: 'numeric', month: 'short', hour: 'numeric', minute: '2-digit', hour12: true, timeZone: 'Asia/Kolkata' });
 
 /** Every bulk message that went out (or was recorded in demo), newest first. */
 export function SentMessages() {

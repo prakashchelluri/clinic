@@ -5,7 +5,7 @@ import { Link, useNavigate, useOutletContext, useParams } from 'react-router';
 import { useMutation, useQuery } from '@tanstack/react-query';
 import { get, patch, post, put, qc, today, errText, useConfig } from '../api';
 import { can } from '../App';
-import { BackButton, Chip, Icon, Skeleton, ask, toast, fmtDate, money } from '../ui';
+import { BackButton, Chip, Icon, Skeleton, ask, toast, fmtDate, fmtTime, money } from '../ui';
 import { ConsentDialog, ConsentChip, ConsentNote, confirmDone } from '../procDrawer';
 import { PhotoCapture, usePhotos } from '../photos';
 import { FieldInput, missingRequired, showValue, spanOf, type FormField, type FormSchema } from '../procForm';
@@ -83,7 +83,7 @@ export function ProcSessionPage() {
         <BackButton to={`/patients/${p.id}?sec=plans`} />
         <div className="min-w-0 flex-1">
           <h1 className="text-[17px] font-semibold"><Link to={`/patients/${p.id}`} className="hover:underline">{p.fullName}</Link> <span className="text-[13px] font-normal text-muted">· {[p.patientNo, [p.ageYears, p.sex].filter(Boolean).join(' ')].filter(Boolean).join(' · ')}</span></h1>
-          <p className="text-[12.5px] text-muted">{label}{s.room ? ` · ${s.room}` : ''}{s.doctor ? ` · ${s.doctor}` : ''} · {s.day === today() ? 'Today' : fmtDate(s.day)} {s.startTime}</p>
+          <p className="text-[12.5px] text-muted">{label}{s.room ? ` · ${s.room}` : ''}{s.doctor ? ` · ${s.doctor}` : ''} · {s.day === today() ? 'Today' : fmtDate(s.day)} {fmtTime(s.startTime)}</p>
         </div>
         {p.allergies && <Chip tone="rose">Allergy: {p.allergies}</Chip>}
         <Chip tone={stTone}>{stLabel}</Chip>

@@ -57,7 +57,7 @@ export function AppointmentDrawer({ id, cfg, canWrite, onClose, onArrive }: { id
             </div>
           </div>
           <div className="glass !rounded-[10px] p-4">
-            <div className="flex items-baseline justify-between gap-2"><b>{dayLabel(a.window.day)} · {a.window.startTime}–{a.window.endTime}</b><span className="text-xs text-muted">arrive by {minus(a.window.startTime, arriveEarly)}</span></div>
+            <div className="flex items-baseline justify-between gap-2"><b>{dayLabel(a.window.day)} · {fmtTime(a.window.startTime)}–{fmtTime(a.window.endTime)}</b><span className="text-xs text-muted">arrive by {fmtTime(minus(a.window.startTime, arriveEarly))}</span></div>
             <div className="mt-1 flex items-center gap-2 text-sm text-muted">{a.service && <i className="h-2.5 w-2.5 rounded-[3px]" style={{ background: a.service.color }} />}{a.service?.name ?? 'No visit type'} · {a.window.doctor ?? 'Any doctor'}</div>
             {a.series && <div className="mt-1 flex items-center gap-1.5 text-sm text-muted"><Icon name="repeat" className="h-3.5 w-3.5" />Repeat visit {a.series.index} of {a.series.total}</div>}
             {a.note && <div className="mt-2 rounded-xl bg-paper px-3 py-2 text-sm">“{a.note}”</div>}

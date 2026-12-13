@@ -190,3 +190,22 @@ test('hours ending 00:00 mean till midnight; an end before the start is refused'
   const ws = (await R('GET', `/sessions?day=${day}&practitionerId=${second.id}`)).json();
   assert.equal(ws.length, 8); assert.equal(ws[ws.length - 1].endTime, '23:59');
 });
+
+test('leaving early lists someone already checked in, but does not move or message them', async () => {
+  const R = as(await login('reception@demo.clinic')); const D2 = as(await login('doctor2@demo.clinic'));
+  const cfg = (await R('GET', '/config')).json(); const second = cfg.practitioners.find((p: any) => p.name.includes('Second'));
+  let day = ''; let ws: any[] = [];
+  for (let i = 3; i < 14 && !day; i++) { const d = addDays(new Date().toISOString().slice(0, 10), i); const c = (await R('GET', `/calendar?day=${d}&practitionerId=${second.id}`)).json(); if (c.windows.length >= 2) { day = d; ws = c.windows; } }
+  const lastW = ws[ws.length - 1];
+  const p = (await R('POST', '/patients', { fullName: 'Already Here Patient', phone: '9876500021' })).json();
+  const a = (await R('POST', '/appointments', { sessionId: lastW.id, patientId: p.id })).json();
+  await db.update(S.appointment).set({ status: 'arrived' }).where(eq(S.appointment.id, a.id));
+  const pv = (await D2('POST', '/calendar/day-change', { practitionerId: second.id, day, kind: 'early', time: lastW.startTime, preview: true })).json();
+  const row = pv.affected.find((x: any) => x.id === a.id);
+  assert.ok(row, 'the checked-in patient is listed, not hidden');
+  assert.equal(row.status, 'arrived'); assert.equal(row.to, null, 'and is given no new place');
+  const done = (await D2('POST', '/calendar/day-change', { practitionerId: second.id, day, kind: 'early', time: lastW.startTime })).json();
+  assert.equal((await db.select().from(S.appointment).where(eq(S.appointment.id, a.id)))[0].sessionId, lastW.id, 'not moved');
+  assert.equal((await db.select().from(S.message).where(eq(S.message.appointmentId, a.id))).filter((m: any) => m.kind === 'moved' || m.kind === 'reschedule').length, 0, 'not messaged');
+  await D2('DELETE', `/calendar/blocks/${done.block.id}`);
+});

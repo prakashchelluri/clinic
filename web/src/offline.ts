@@ -41,7 +41,7 @@ export function clearOfflineCache() {
 
 /** null when online; otherwise the time the shown data was loaded ("10:42"), or '' when nothing was. */
 export function useOffline(): string | null {
-  return useSyncExternalStore((cb) => { subs.add(cb); return () => { subs.delete(cb); }; }, () => (navigator.onLine && reachable ? null : lastOk ? new Date(lastOk).toLocaleTimeString('en-IN', { hour: '2-digit', minute: '2-digit', hour12: false }) : ''), () => null);
+  return useSyncExternalStore((cb) => { subs.add(cb); return () => { subs.delete(cb); }; }, () => (navigator.onLine && reachable ? null : lastOk ? new Date(lastOk).toLocaleTimeString('en-IN', { hour: 'numeric', minute: '2-digit', hour12: true }) : ''), () => null);
 }
 
 export const OFFLINE_MSG = 'No internet connection. Anything you just changed was not saved; try again when it is back.';

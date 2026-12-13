@@ -16,7 +16,7 @@ const en = {
   pickNew: 'Pick a new time', earlier: 'Earlier', later: 'Later', noTimes: 'No free times in these days. Try later days.', back: 'Back',
   status: { booked: 'booked', confirmed: 'confirmed', arrived: 'checked in', cancelled: 'cancelled', no_show: 'missed' } as Record<string, string>,
   // waiting-room TV
-  now: 'Now', next: 'Next', waiting: 'Waiting', nobody: 'Nobody is waiting right now.', withJunior: 'With the junior doctor',
+  now: 'Now', next: 'Next', waiting: 'Waiting', nobody: 'No patients waiting right now.', withJunior: 'With the junior doctor',
   waitForToken: 'Please wait for your token. Reception will send you in.',
   tapSound: 'Tap to turn on sound', chimeHint: 'A chime plays when a new token is called.',
 };

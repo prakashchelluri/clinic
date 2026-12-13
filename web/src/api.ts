@@ -1,5 +1,5 @@
 import { MutationCache, QueryClient, useQuery } from '@tanstack/react-query';
-import { toast } from './ui';
+import { toast, fmtTime } from './ui';
 import { OFFLINE_MSG, clearOfflineCache, markReachable, startOfflineCache } from './offline';
 
 // Writes are never held back and replayed later (networkMode 'always'): offline they fail at once and say so.
@@ -113,8 +113,8 @@ export function errText(e: any): string {
   if (code === 'ROOM_BUSY' && b.clash?.[0]) return `The room is booked ${b.clash[0].startTime}–${b.clash[0].endTime} (${b.clash[0].who}). Pick another time or room.`;
   if (code === 'BAD_RANGE') return 'The end time must be after the start time.';
   if (code === 'WITH_JUNIOR') return 'With the junior doctor right now; send them in after the screening.';
-  if (code === 'ALREADY_BOOKED' && b.day) return `This patient already has a visit on ${new Date(b.day + 'T00:00:00').toLocaleDateString('en-IN', { weekday: 'short', day: 'numeric', month: 'short' })}, ${b.startTime}–${b.endTime}${b.doctor ? ` with ${b.doctor}` : ''}${b.others > 1 ? ` (and ${b.others - 1} more)` : ''}. Book another visit, or move that one to this time?`;
-  if (code === 'BOOKED_THAT_DAY' && b.day) return `This patient already has a visit that day, ${b.startTime}–${b.endTime}${b.doctor ? ` with ${b.doctor}` : ''}. One visit a day: move that one, or pick another day.`;
+  if (code === 'ALREADY_BOOKED' && b.day) return `This patient already has a visit on ${new Date(b.day + 'T00:00:00').toLocaleDateString('en-IN', { weekday: 'short', day: 'numeric', month: 'short' })}, ${fmtTime(b.startTime)}–${fmtTime(b.endTime)}${b.doctor ? ` with ${b.doctor}` : ''}${b.others > 1 ? ` (and ${b.others - 1} more)` : ''}. Book another visit, or move that one to this time?`;
+  if (code === 'BOOKED_THAT_DAY' && b.day) return `This patient already has a visit that day, ${fmtTime(b.startTime)}–${fmtTime(b.endTime)}${b.doctor ? ` with ${b.doctor}` : ''}. One visit a day: move that one, or pick another day.`;
   if (code === 'IN_VISIT') return `This patient is being seen today${b.opNumber ? ` (token ${b.opNumber})` : ''}. Book the next visit after this one is finished.`;
   if (code === 'DOCTOR_NOT_WORKING') return b.lastEnd ? `This doctor's hours are over for today (until ${b.lastEnd}). Pick a doctor who is still working.` : 'This doctor is not working today. Pick a doctor who is.';
   if (code === 'ALREADY_CHECKED_IN') return `Already checked in today${b.opNumber ? ` (token ${b.opNumber})` : ''}.`;

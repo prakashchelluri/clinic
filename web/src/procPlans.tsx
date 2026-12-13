@@ -4,7 +4,7 @@ import { useQuery } from '@tanstack/react-query';
 import { get } from './api';
 import { valuesLine } from './procForm';
 import { can } from './App';
-import { Chip, Icon, fmtDate, money } from './ui';
+import { Chip, Icon, fmtDate, fmtTime, money } from './ui';
 import { ProcedureDrawer } from './procDrawer';
 import { CancelPlanDialog, EditPlanDrawer } from './planEdit';
 import { sessionsOf } from './procedureSettings';
@@ -56,7 +56,7 @@ export function ProcedurePlans({ patientId, patientName, plans, sessions, course
               <div className="flex min-w-0 flex-1 flex-wrap items-center gap-x-3 gap-y-1 rounded-[10px] border border-line bg-surface px-4 py-2.5">
                 <div className="min-w-0 flex-1"><div className="text-[14px] font-medium">{defOf(r, k)?.name ?? `Session ${k}`}{defOf(r, k)?.note && <span className="ml-2 text-xs font-normal text-muted">{defOf(r, k)!.note}</span>}</div>
                   {s?.state === 'completed' && <SessionValues planId={r.id} sessionId={s.id} />}
-                  <div className="text-xs text-muted">{s ? `${fmtDate(s.day)}${s.startTime ? `, ${s.startTime}` : ''}${s.doctor ? ` · ${s.doctor}` : ''}${s.autoBooked && s.state === 'confirmed' && !s.patientConfirmedAt ? ' · booked by the plan, not confirmed yet' : ''}` : r.status === 'cancelled' ? 'Not done' : 'Not booked yet'}</div></div>
+                  <div className="text-xs text-muted">{s ? `${fmtDate(s.day)}${s.startTime ? `, ${fmtTime(s.startTime)}` : ''}${s.doctor ? ` · ${s.doctor}` : ''}${s.autoBooked && s.state === 'confirmed' && !s.patientConfirmedAt ? ' · booked by the plan, not confirmed yet' : ''}` : r.status === 'cancelled' ? 'Not done' : 'Not booked yet'}</div></div>
                 {s?.notes && <span title={s.notes} aria-label={`Note: ${s.notes}`} className="text-muted"><Icon name="edit" className="h-3.5 w-3.5" /></span>}
                 {s && <Chip tone={tone as any}>{label}</Chip>}
                 {s && ['confirmed', 'in_progress', 'completed'].includes(s.state) && <button type="button" className={`btn btn-sm ${s.state === 'in_progress' ? 'btn-primary' : ''}`} onClick={() => nav(`/procedure-sessions/${s.id}`)}><Icon name="list" className="h-3.5 w-3.5" />Open form</button>}

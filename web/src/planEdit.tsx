@@ -3,7 +3,7 @@ import { useMutation } from '@tanstack/react-query';
 import { useOutletContext } from 'react-router';
 import { api, post, errText, qc } from './api';
 import { can } from './App';
-import { Drawer, Icon, Modal, NumInput, money, toast } from './ui';
+import { fmtTime, Drawer, Icon, Modal, NumInput, money, toast } from './ui';
 
 const refresh = () => ['timeline', 'courses', 'worklist', 'calendar', 'psessions', 'procedure-plans'].forEach((k) => qc.invalidateQueries({ queryKey: [k] }));
 const addMonthsTo = (n: number) => { const d = new Date(); d.setMonth(d.getMonth() + n); return d.toLocaleDateString('en-CA', { timeZone: 'Asia/Kolkata' }); };
@@ -111,7 +111,7 @@ export function CancelPlanDialog({ plans, sessions, courses, procName, onClose }
   return (
     <Modal title={`Cancel the ${pk ? `${pk.name} package` : procName(plans[0])}?`} onClose={onClose} width="max-w-lg">
       <div className="space-y-3 text-sm">
-        <p>{done} of {all} sessions are done; the {all - done} not done stop.{booked.length ? <> {booked.length === 1 ? 'The booking' : 'The bookings'} on {booked.map((s) => `${new Date(s.day + 'T00:00').toLocaleDateString('en-IN', { day: 'numeric', month: 'short' })}${s.startTime ? ` at ${s.startTime}` : ''} (${s.proc}, session ${s.sittingNo})`).join(', ')} {booked.length === 1 ? 'is' : 'are'} cancelled.</> : null}</p>
+        <p>{done} of {all} sessions are done; the {all - done} not done stop.{booked.length ? <> {booked.length === 1 ? 'The booking' : 'The bookings'} on {booked.map((s) => `${new Date(s.day + 'T00:00').toLocaleDateString('en-IN', { day: 'numeric', month: 'short' })}${s.startTime ? ` at ${fmtTime(s.startTime)}` : ''} (${s.proc}, session ${s.sittingNo})`).join(', ')} {booked.length === 1 ? 'is' : 'are'} cancelled.</> : null}</p>
         {pk && <div className="grid grid-cols-[1fr_auto] gap-x-3 gap-y-0.5 text-[13px]">{plans.map((r) => <Fragment key={r.id}><span>{procName(r)}</span><span className="text-muted">{live(r).filter((x) => x.state === 'completed').length} of {r.sittings ?? 1} done</span></Fragment>)}</div>}
         {cs.length > 0 && <div className="grid grid-cols-[1fr_auto] gap-x-3 gap-y-1 rounded-lg bg-paper-2 px-3 py-2.5"><span>Paid</span><b>{money(paid)}</b><span>For sessions not done: to the advance</span><b className="text-sage">{money(back)}</b></div>}
         <div><label className="label" htmlFor="cp-why">Reason</label><input id="cp-why" className="input" maxLength={200} placeholder="e.g. Patient moving to another city" value={why} onChange={(e) => setWhy(e.target.value)} /></div>

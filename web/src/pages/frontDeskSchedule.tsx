@@ -73,7 +73,7 @@ export function DaySchedule({ today, visitsToday, doctors, rooms, selectedId, ki
     onSuccess: (r: any, { appt, to }: any) => { ['calendar', 'frontdesk', 'queue'].forEach((k) => qc.invalidateQueries({ queryKey: [k] })); toast(`${appt.name} moved to ${fmtTime(to.startTime)}. ${told(r?.whatsapp)}`); },
     onError: (e: any, vars: any) => {
       if (e instanceof ApiError && e.body?.code === 'WINDOW_FULL' && canOverbook && !vars.overbook && !e.body?.extraTaken) {
-        ask({ title: `${vars.to.startTime} is full`, body: `Move ${vars.appt.name} into it as one extra? Only one extra is allowed in an hour.`, confirmLabel: 'Add one extra (over the limit)', cancelLabel: 'Leave it' }).then((r) => { if (r) move.mutate({ ...vars, overbook: true }); });
+        ask({ title: `${fmtTime(vars.to.startTime)} is full`, body: `Move ${vars.appt.name} into it as one extra? Only one extra is allowed in an hour.`, confirmLabel: 'Add one extra (over the limit)', cancelLabel: 'Leave it' }).then((r) => { if (r) move.mutate({ ...vars, overbook: true }); });
         return;
       }
       toast(errText(e), 'err');
@@ -192,8 +192,8 @@ export function DaySchedule({ today, visitsToday, doctors, rooms, selectedId, ki
   const inRow = (p: any, r: { start: string; end: string }) => (list ? rowOf(p.startTime) === r : p.startTime < r.end && p.endTime > r.start);
   const share = (p: any, r: { start: string; end: string }): [number, number] => { const a = toMin(r.start), len = toMin(r.end) - a || 60; const s = Math.max(toMin(p.startTime), a), e = Math.min(toMin(p.endTime), toMin(r.end));
     return [(s - a) / len, Math.max(0.15, (e - s) / len)]; };
-  const sitChip = (p: any, c: Col, r?: { start: string; end: string }): ChipP => { const base = SITTING[p.state] ?? 'booked'; const k: Kind = base === 'booked' && gone(c.day, rowOf(p.startTime)?.end ?? p.startTime) ? 'late' : base; return { id: p.id, k, proc: true, name: p.patient, sub: p.procedure ?? 'Procedure', tag: '', info: [`${p.startTime}–${p.endTime}`, p.room].filter(Boolean).join(' · '), who: p.doctor ?? '', at: r && !list ? share(p, r) : undefined, onClick: () => setProcId(p.id) }; };
-  const bookChip = (b: any, c: Col, r?: { start: string; end: string }): ChipP => ({ id: b.id, k: 'booked', book: true, name: b.purpose ?? b.note ?? 'Booked', sub: b.patient ?? (b.purpose ? b.note : undefined) ?? undefined, tag: '', info: `${b.startTime}–${b.endTime}`, who: '', at: r && !list ? share(b, r) : undefined,
+  const sitChip = (p: any, c: Col, r?: { start: string; end: string }): ChipP => { const base = SITTING[p.state] ?? 'booked'; const k: Kind = base === 'booked' && gone(c.day, rowOf(p.startTime)?.end ?? p.startTime) ? 'late' : base; return { id: p.id, k, proc: true, name: p.patient, sub: p.procedure ?? 'Procedure', tag: '', info: [`${fmtTime(p.startTime)}–${fmtTime(p.endTime)}`, p.room].filter(Boolean).join(' · '), who: p.doctor ?? '', at: r && !list ? share(p, r) : undefined, onClick: () => setProcId(p.id) }; };
+  const bookChip = (b: any, c: Col, r?: { start: string; end: string }): ChipP => ({ id: b.id, k: 'booked', book: true, name: b.purpose ?? b.note ?? 'Booked', sub: b.patient ?? (b.purpose ? b.note : undefined) ?? undefined, tag: '', info: `${fmtTime(b.startTime)}–${fmtTime(b.endTime)}`, who: '', at: r && !list ? share(b, r) : undefined,
     onClick: () => setRoomAt({ at: { roomId: b.roomId, day: c.day, startTime: b.startTime, endTime: b.endTime }, booking: b }) });
   // the key as a filter: Procedure narrows to procedures; the statuses add up (Completed + Didn't come shows both)
   const keyOk = (x: ChipP) => { if (!keyF.size) return true; if (x.book) return false; const st = KEY.filter((y) => y.id !== 'proc' && keyF.has(y.id)); return (!keyF.has('proc') || !!x.proc) && (!st.length || st.some((y) => y.match(x))); };
@@ -210,7 +210,7 @@ export function DaySchedule({ today, visitsToday, doctors, rooms, selectedId, ki
   if (list) {
     const items = cols.flatMap((c) => rows.flatMap((r) => cell(c, r).chips.map((p) => ({ ...p, day: c.day, r }))));
     if (!week) items.sort((a, b) => a.r.start.localeCompare(b.r.start)); // a day reads by the hour across doctors; a week reads day by day
-    return sheet(!items.length ? <div className="py-10 text-center text-muted">Nobody booked {week ? 'this week' : isToday ? 'today' : 'on this day'}.</div> : (
+    return sheet(!items.length ? <div className="py-10 text-center text-muted">No patients booked {week ? 'this week' : isToday ? 'today' : 'on this day'}.</div> : (
       <div className="overflow-x-auto"><table className="fd-table">
         <thead><tr>{week && <th>Day</th>}<th>Time</th><th>Patient</th><th>With</th><th>Status</th></tr></thead>
         <tbody>{items.map((p) => (
