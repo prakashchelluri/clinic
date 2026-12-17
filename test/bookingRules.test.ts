@@ -32,7 +32,7 @@ test('booking: not into a time that is over, not into an hour the doctor is away
   const owner = await as('owner@demo.clinic'); const desk = await as('reception@demo.clinic');
   const cfg = (await owner('GET', '/config')).body;
   const doc = cfg.practitioners[0].id; const branchId = cfg.branches[0].id;
-  const reg = async (fullName: string) => (await desk('POST', '/patients?force=1', { fullName })).body.id as string;
+  const reg = async (fullName: string) => (await desk('POST', '/patients?force=1', { fullName, phone: '9000010004' })).body.id as string;
 
   // a time that is over: yesterday's hour, even for the owner with overbooking
   const yday = addDays(today(), -1);
@@ -79,7 +79,7 @@ test('check-in: only to a doctor who still has hours today', async () => {
   const cfg = (await owner('GET', '/config')).body;
   const [a, b] = cfg.practitioners; const branchId = cfg.branches[0].id; const cat = cfg.feeCategories[0];
   const pay = cat.amountPaise > 0 ? { method: 'cash', amountPaise: cat.amountPaise } : undefined;
-  const checkIn = async (name: string, practitionerId: string) => desk('POST', '/visits', { patientId: (await desk('POST', '/patients?force=1', { fullName: name })).body.id, feeCategoryCode: cat.code, practitionerId, details: {}, idempotencyKey: `${name}-${Date.now()}`, payment: pay });
+  const checkIn = async (name: string, practitionerId: string) => desk('POST', '/visits', { patientId: (await desk('POST', '/patients?force=1', { fullName: name, phone: '9000010005' })).body.id, feeCategoryCode: cat.code, practitionerId, details: {}, idempotencyKey: `${name}-${Date.now()}`, payment: pay });
   // doctor A works all day today; doctor B is on leave all day
   await owner('POST', '/sessions', { branchId, practitionerId: a.id, day: today(), startTime: '00:00', endTime: '23:59', capacity: 50 });
   await owner('POST', '/sessions', { branchId, practitionerId: b.id, day: today(), startTime: '00:00', endTime: '23:59', capacity: 50 });
@@ -95,7 +95,7 @@ test('a review leaves the lists once a visit is booked, a call says booked, or t
   const pay = cat.amountPaise > 0 ? { method: 'cash', amountPaise: cat.amountPaise } : undefined;
   // a consultation that ends with "review in 14 days"
   const seen = async (name: string) => {
-    const id = (await desk('POST', '/patients?force=1', { fullName: name })).body.id as string;
+    const id = (await desk('POST', '/patients?force=1', { fullName: name, phone: '9000010006' })).body.id as string;
     const v = await desk('POST', '/visits', { patientId: id, feeCategoryCode: cat.code, details: {}, idempotencyKey: `${name}-${Date.now()}`, payment: pay });
     const enc = (await owner('POST', `/visits/${v.body.id}/encounter`)).body;
     const done = await owner('PATCH', `/encounters/${enc.id}`, { data: { complaint: { chief_complaint: 'acne', site: ['Face'] }, assessment: { diagnosis: 'Acne', severity: 'Mild' } }, recommendations: [{ kind: 'followup', intervalDays: 14 }], complete: true });
@@ -127,7 +127,7 @@ test('a full hour takes one extra booking per doctor, no more', async () => {
   const cfg = (await owner('GET', '/config')).body;
   const doc = cfg.practitioners[0].id; const branchId = cfg.branches[0].id;
   const s = (await owner('POST', '/sessions', { branchId, practitionerId: doc, day: addDays(today(), 9), startTime: '09:00', endTime: '10:00', capacity: 1 })).body;
-  const reg = async (fullName: string) => (await desk('POST', '/patients?force=1', { fullName })).body.id as string;
+  const reg = async (fullName: string) => (await desk('POST', '/patients?force=1', { fullName, phone: '9000010007' })).body.id as string;
   const [a, b, c] = [await reg('Extra A'), await reg('Extra B'), await reg('Extra C')];
   assert.equal((await desk('POST', '/appointments', { sessionId: s.id, patientId: a })).status, 200);
   assert.equal((await desk('POST', '/appointments', { sessionId: s.id, patientId: b })).body.code, 'WINDOW_FULL');

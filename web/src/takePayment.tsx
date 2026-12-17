@@ -75,7 +75,7 @@ function DiscountBox({ v, unit, onV, onUnit, label, disabled, maxPaise }: { v: s
  * up to four payment modes; part payment leaves the rest due. Prices come from the price list: a reduction is a discount,
  * and above the clinic limit (or from someone without the discount permission) it waits for an approver.
  */
-export function TakePayment({ patientId, patientName, ahead, onlyBill, onClose }: { patientId: string; patientName: string; ahead?: { recommendationId: string }; onlyBill?: string; onClose: () => void }) {
+export function TakePayment({ patientId, patientName, ahead, onlyBill, tickTests, onClose }: { patientId: string; patientName: string; ahead?: { recommendationId: string }; onlyBill?: string; tickTests?: boolean; onClose: () => void }) {
   const { cfg, perms } = useOutletContext<any>();
   const t = useQuery({ queryKey: ['timeline', patientId], queryFn: () => get(`/patients/${patientId}/timeline`) });
   const cs = useQuery({ queryKey: ['courses', patientId], queryFn: () => get(`/courses?patientId=${patientId}`) });
@@ -85,12 +85,12 @@ export function TakePayment({ patientId, patientName, ahead, onlyBill, onClose }
   const ready = t.data && cs.data && asks.data && adv.data && bl.data; const gstOn = !!cfg?.tenant?.settings?.gstin;
   return (
     <Modal title={onlyBill ? "Collect payment" : "Generate Invoice"} subtitle={`${patientName} · prices from the clinic price list${gstOn ? ', GST included' : ''}`} onClose={onClose} width="max-w-6xl">
-      {!ready ? <div className="text-sm text-muted">Loading…</div> : <BillForm patientId={patientId} patientName={patientName} ahead={ahead} onlyBill={onlyBill} invoiceNo={Object.fromEntries((bl.data?.bills ?? []).map((b: any) => [b.id, b.invoiceNo]))} tl={t.data} courses={cs.data} asks={asks.data} advPaise={adv.data.balancePaise} dayClosed={!!adv.data.dayClosed} cfg={cfg} perms={perms} onClose={onClose} />}
+      {!ready ? <div className="text-sm text-muted">Loading…</div> : <BillForm patientId={patientId} patientName={patientName} ahead={ahead} onlyBill={onlyBill} tickTests={tickTests} invoiceNo={Object.fromEntries((bl.data?.bills ?? []).map((b: any) => [b.id, b.invoiceNo]))} tl={t.data} courses={cs.data} asks={asks.data} advPaise={adv.data.balancePaise} dayClosed={!!adv.data.dayClosed} cfg={cfg} perms={perms} onClose={onClose} />}
     </Modal>
   );
 }
 
-function BillForm({ patientId, patientName, ahead, onlyBill, invoiceNo, tl, courses, asks, advPaise, dayClosed, cfg, perms, onClose }: { patientId: string; patientName: string; ahead?: { recommendationId: string }; onlyBill?: string; invoiceNo: Record<string, string>; tl: any; courses: any[]; asks: any[]; advPaise: number; dayClosed: boolean; cfg: any; perms: string[]; onClose: () => void }) {
+function BillForm({ patientId, patientName, ahead, onlyBill, tickTests, invoiceNo, tl, courses, asks, advPaise, dayClosed, cfg, perms, onClose }: { patientId: string; patientName: string; ahead?: { recommendationId: string }; onlyBill?: string; tickTests?: boolean; invoiceNo: Record<string, string>; tl: any; courses: any[]; asks: any[]; advPaise: number; dayClosed: boolean; cfg: any; perms: string[]; onClose: () => void }) {
   const gstOn = !!cfg?.tenant?.settings?.gstin; // a clinic not registered for GST shows no tax
   const waiting = useMemo(() => { const m = new Map<string, number>(); for (const a of asks.filter((x) => x.status === 'pending')) for (const l of a.lines) m.set(l.chargeId ?? l.courseId, (m.get(l.chargeId ?? l.courseId) ?? 0) + l.offPaise); return m; }, [asks]);
   const paidOn = (id: string) => tl.payments.filter((p: any) => p.chargeId === id).reduce((s: number, p: any) => s + p.amountPaise, 0);
@@ -129,11 +129,11 @@ function BillForm({ patientId, patientName, ahead, onlyBill, invoiceNo, tl, cour
     }).filter(Boolean);
     // tests the doctor ordered that have a price and are not billed yet: listed unticked, like treatments
     const ordered: Line[] = onlyBill ? [] : [...new Set<string>(tl.recommendations.filter((r: any) => r.kind === 'investigation' && r.notes && r.status !== 'cancelled').map((r: any) => String(r.notes)))]
-      .flatMap((n) => { const k = Object.keys(testPrices).find((x) => x.toLowerCase() === n.toLowerCase()); return k && !testBilled(k) ? [{ key: `x:${k}`, kind: 'test' as const, id: k, what: `Test: ${k}`, sub: 'ordered by the doctor, from the test price list', unitPaise: testPrices[k], qty: 1, maxQty: 1, on: false, dv: '', unit: 'pct' as Unit, prior: 0, taxBp: 0 }] : []; });
+      .flatMap((n) => { const k = Object.keys(testPrices).find((x) => x.toLowerCase() === n.toLowerCase()); return k && !testBilled(k) ? [{ key: `x:${k}`, kind: 'test' as const, id: k, what: `Test: ${k}`, sub: 'ordered by the doctor, from the test price list', unitPaise: testPrices[k], qty: 1, maxQty: 1, on: !!tickTests, dv: '', unit: 'pct' as Unit, prior: 0, taxBp: 0 }] : []; });
     const a = ahead ? withPackage(ahead.recommendationId) : [];
     // the doctor's treatments not invoiced yet are listed, unticked: tick what goes on this invoice
     const rest = onlyBill ? [] : plans.filter((r) => !a.some((l) => l.id === r.id)).map((r) => treatLine(r.id, false)).filter(Boolean) as Line[];
-    return a.length ? [...due.map((l) => ({ ...l, on: false })), ...a, ...rest, ...ordered] : onlyBill ? [...due.filter((l) => l.on), ...due.filter((l) => !l.on)] : [...due, ...rest, ...ordered];
+    return a.length || (tickTests && ordered.length) ? [...due.map((l) => ({ ...l, on: false })), ...a, ...rest, ...ordered] : onlyBill ? [...due.filter((l) => l.on), ...due.filter((l) => !l.on)] : [...due, ...rest, ...ordered];
   });
   const [xv, setXv] = useState(''); const [xUnit, setXUnit] = useState<Unit>('pct'); const [why, setWhy] = useState('');
   const [parts, setParts] = useState<Part[]>([{ method: 'upi', amount: '', reference: '', lender: '' }]);
@@ -177,7 +177,7 @@ function BillForm({ patientId, patientName, ahead, onlyBill, invoiceNo, tl, cour
   const anyNew = on.some((l) => l.kind !== 'charge');
   const problem = !on.length && total <= 0 ? 'Tick or add an item, or type an amount to take as advance'
     : !anyNew && off === 0 && total <= 0 ? 'Nothing to save: these are already on invoices. Take money, add an item, or give a discount'
-    : parts.some((p, i) => !later && !allAdv && (p.method === 'upi' || p.method === 'card') && amt(p, i) > 0 && !p.reference.trim()) ? 'Type the UPI or card reference'
+    : parts.some((p, i) => !later && !allAdv && (p.method === 'upi' || p.method === 'card') && amt(p, i) > 0 && !p.reference.trim()) ? 'Type the UPI transaction ID or card approval number'
     : tooBig ? `The discount is the whole of ${tooBig.what}`
     : extraTooBig() ? 'The discount on the bill is too big: every item must still cost something'
     : off > 0 && why.trim().length < 3 ? 'Say why there is a discount'
@@ -297,7 +297,7 @@ function BillForm({ patientId, patientName, ahead, onlyBill, invoiceNo, tl, cour
               <MoneyInput value={p.amount} label={`Amount by ${MODE_NAME[p.method] ?? p.method}`} placeholder={i === 0 && parts.length === 1 ? String(toPay / 100) : '0'} onChange={(v) => setPart(i, { amount: v })} />
               {parts.length > 1 ? <button type="button" className="btn btn-ghost btn-sm !px-1.5" aria-label="Remove this payment" onClick={() => setParts(parts.filter((_, j) => j !== i))}><Icon name="x" className="h-3.5 w-3.5" /></button> : <span />}
             </div>
-            {p.method !== 'cash' && p.method !== 'advance' && <input className="input" maxLength={60} aria-label={p.method === 'emi' ? 'Approval code' : 'Reference'} placeholder={p.method === 'emi' ? 'Approval code' : p.method === 'upi' ? 'UPI ref, last 4 digits' : 'Reference'} value={p.reference} onChange={(e) => setPart(i, { reference: e.target.value })} />}
+            {p.method !== 'cash' && p.method !== 'advance' && <input className="input" maxLength={60} aria-label={p.method === 'emi' ? 'Approval code' : p.method === 'upi' ? 'UPI transaction ID' : 'Reference'} placeholder={p.method === 'emi' ? 'Approval code' : p.method === 'upi' ? 'UPI transaction ID' : 'Reference'} value={p.reference} onChange={(e) => setPart(i, { reference: e.target.value })} />}
             {p.method === 'emi' && <input className="input" maxLength={60} aria-label="Lender" placeholder="Lender, for example Bajaj Finserv" value={p.lender} onChange={(e) => setPart(i, { lender: e.target.value })} />}
           </div>))}
           <div className="flex flex-wrap items-center justify-between gap-2">

@@ -30,7 +30,7 @@ after(async () => { await app.close(); });
 test('no answer twice: the review stays on the list, same due day, 2 attempts, and in the menu count', async () => {
   const owner = await as('owner@demo.clinic'); const desk = await as('reception@demo.clinic');
   const cfg = (await owner('GET', '/config')).body; const tenantId = cfg.tenant.id; const cat = cfg.feeCategories[0];
-  const pid = (await desk('POST', '/patients?force=1', { fullName: 'No Answer Twice' })).body.id as string;
+  const pid = (await desk('POST', '/patients?force=1', { fullName: 'No Answer Twice', phone: '9000010009' })).body.id as string;
   const v = (await desk('POST', '/visits', { patientId: pid, feeCategoryCode: cat.code, details: {}, idempotencyKey: `na-${Date.now()}`, payment: cat.amountPaise > 0 ? { method: 'cash', amountPaise: cat.amountPaise } : undefined })).body;
   const enc = (await owner('POST', `/visits/${v.id}/encounter`)).body;
   const [rec] = await db.insert(recommendation).values({ tenantId, patientId: pid, encounterId: enc.id, kind: 'followup', dueOn: today() }).returning();

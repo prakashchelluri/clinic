@@ -1,7 +1,7 @@
 import type { FastifyInstance } from 'fastify';
 import { z } from 'zod';
 import { and, eq, sql, gte, lt, lte, desc, isNull, inArray, notInArray } from 'drizzle-orm';
-import { bill, charge, course, discountAsk, payment, expense, visit, feeCategory, patient, tenant, appUser } from '../db/schema.js';
+import { bill, charge, course, discountAsk, payment, expense, visit, feeCategory, patient, tenant, appUser, message } from '../db/schema.js';
 import { route } from '../lib/route.js';
 import { emit, sent, todayIn, addDays, nextNumber } from '../lib/core.js';
 import { HttpError, can } from '../lib/auth.js';
@@ -202,6 +202,21 @@ export function billingRoutes(app: FastifyInstance) {
       }, new Map<string, any>()).values()], totalPaise: rows.reduce((s, r) => s + r.p.amountPaise, 0),
       // a receipt is proof of money taken (or, RF-, given back); the tax is on the invoice, at the GSTIN it was issued with
       voucher: String((req.params as any).no).startsWith('RF-') };
+  });
+
+  route(app, 'post', '/receipts/:no/send', 'payment.record', async (req, tx) => {
+    const t = req.ctx.tenantId; const no = String((req.params as any).no);
+    const rows = await tx.select({ paise: payment.amountPaise, p: patient }).from(payment).innerJoin(patient, eq(patient.id, payment.patientId)).where(and(eq(payment.tenantId, t), eq(payment.receiptNo, no)));
+    if (!rows.length) throw new HttpError(404, 'NOT_FOUND');
+    const p = rows[0].p;
+    if (!p.phone) throw new HttpError(400, 'NO_PHONE');
+    if (p.noWhatsapp) throw new HttpError(409, 'OPTED_OUT');
+    const ten = await tx.select().from(tenant).where(eq(tenant.id, t)).then((r) => r[0]);
+    const total = rows.reduce((s, r) => s + r.paise, 0);
+    await tx.insert(message).values({ tenantId: t, patientId: p.id, kind: 'receipt', channel: 'whatsapp', toPhone: p.phone, params: { receipt: no },
+      body: `${ten?.name ?? 'Clinic'} · Receipt ${no}: ₹${(total / 100).toLocaleString('en-IN')} received. Thank you.`, status: 'pending' });
+    await emit(tx, req.ctx, 'receipt.sent', 'patient', p.id, { receipt: no });
+    return { ok: true };
   });
 
   route(app, 'post', '/charges', 'config.write', async (req, tx) => { // a charge with a typed price: settings only (the desk bills from the price list)

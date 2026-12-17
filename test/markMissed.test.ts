@@ -35,7 +35,7 @@ test('a passed booking with no visit is marked did not come; one the patient cam
   const yday = addDays(today(), -1);
   const past = (await owner('POST', '/sessions', { branchId, practitionerId: doc, day: yday, startTime: '10:00', endTime: '11:00', capacity: 5 })).body;
   const now = (await owner('POST', '/sessions', { branchId, practitionerId: doc, day: today(), startTime: '00:00', endTime: '23:59', capacity: 5 })).body;
-  const reg = async (fullName: string) => (await desk('POST', '/patients?force=1', { fullName })).body.id as string;
+  const reg = async (fullName: string) => (await desk('POST', '/patients?force=1', { fullName, phone: '9000010010' })).body.id as string;
   const [away, came, later] = [await reg('Missed Yesterday'), await reg('Came Yesterday'), await reg('Booked Today')];
   // bookings into a time that is over are refused by the API, so they are written as the past would have left them
   const [a1, a2, a3] = await db.insert(appointment).values([

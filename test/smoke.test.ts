@@ -47,7 +47,7 @@ test('full OP slice', async () => {
     const r = await reception('POST', '/appointments', { sessionId: win.id, newPatient: { fullName: `P${i}`, phone: '9000000000' } });
     assert.equal(r.status, 200);
   }
-  const full = await reception('POST', '/appointments', { sessionId: win.id, newPatient: { fullName: 'Late Caller' } });
+  const full = await reception('POST', '/appointments', { sessionId: win.id, newPatient: { fullName: 'Late Caller', phone: '9000010012' } });
   assert.equal(full.status, 409); assert.equal(full.body.code, 'WINDOW_FULL'); assert.ok(full.body.alternatives.length > 0);
 
   // 4. family members share a phone and stay separate

@@ -191,7 +191,7 @@ export function visitRoutes(app: FastifyInstance) {
     const vids = visits.map((x) => x.v.id);
     const encIds = visits.map((x) => x.encounterId).filter(Boolean) as string[];
     const recs = encIds.length ? await tx.select({ r: recommendation, procedure: procedureCatalog.name }).from(recommendation).leftJoin(procedureCatalog, eq(procedureCatalog.id, recommendation.procedureId)).where(and(eq(recommendation.tenantId, t), sql`${recommendation.encounterId} in ${encIds}`)) : [];
-    const rxRows = encIds.length ? await tx.select({ encounterId: prescriptionItem.encounterId, n: sql<number>`count(*)::int` }).from(prescriptionItem).where(and(eq(prescriptionItem.tenantId, t), sql`${prescriptionItem.encounterId} in ${encIds}`)).groupBy(prescriptionItem.encounterId) : [];
+    const rxRows = encIds.length ? await tx.select({ encounterId: prescriptionItem.encounterId, n: sql<number>`count(*)::int`, inj: sql<number>`(count(*) filter (where ${prescriptionItem.name} ilike 'inj%' or ${prescriptionItem.name} ilike '%injection%'))::int` }).from(prescriptionItem).where(and(eq(prescriptionItem.tenantId, t), sql`${prescriptionItem.encounterId} in ${encIds}`)).groupBy(prescriptionItem.encounterId) : [];
     const dueRows = vids.length ? await tx.select().from(charge).where(and(eq(charge.tenantId, t), eq(charge.status, 'due'), sql`${charge.visitId} in ${vids}`)) : [];
     // what is already paid on each due charge (a part payment at check-in), so the desk collects only the rest
     const partPaid = dueRows.length ? await tx.select({ id: payment.chargeId, n: sql<number>`coalesce(sum(${payment.amountPaise}),0)::int` }).from(payment).where(and(eq(payment.tenantId, t), inArray(payment.chargeId, dueRows.map((c) => c.id)))).groupBy(payment.chargeId) : [];
@@ -203,7 +203,7 @@ export function visitRoutes(app: FastifyInstance) {
       day,
       appointments: appts.map((x) => ({ ...x.a, patient: x.p, window: x.w })),
       visits: visits.map((x) => ({ ...x.v, patient: x.p, category: x.cat, doctor: x.doctor, encounterId: x.encounterId, encounterStatus: x.encounterStatus, completedAt: x.completedAt,
-        rxCount: rxRows.find((r) => r.encounterId === x.encounterId)?.n ?? 0, recommendations: recs.filter((r) => r.r.encounterId === x.encounterId).map((r) => ({ ...r.r, procedure: r.procedure })), due: can(req.perms, 'fees.see') ? dues.filter((d) => d.visitId === x.v.id) : [] })),
+        rxCount: rxRows.find((r) => r.encounterId === x.encounterId)?.n ?? 0, rxInjections: rxRows.find((r) => r.encounterId === x.encounterId)?.inj ?? 0, recommendations: recs.filter((r) => r.r.encounterId === x.encounterId).map((r) => ({ ...r.r, procedure: r.procedure })), due: can(req.perms, 'fees.see') ? dues.filter((d) => d.visitId === x.v.id) : [] })),
       payments: can(req.perms, 'report.daily') || can(req.perms, 'finance.read') ? pays : [],
       doctors: docs.map((d) => ({ id: d.id, name: d.name, from: windows.find((w) => w.practitionerId === d.id)?.startTime ?? null, until: [...windows].reverse().find((w) => w.practitionerId === d.id)?.endTime ?? null })),
     };

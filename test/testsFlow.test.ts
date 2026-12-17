@@ -36,7 +36,7 @@ test('reports: sent to the doctor, reviewed in the consultation (Keep open / Com
   const pay = cat.amountPaise > 0 ? { method: 'cash', amountPaise: cat.amountPaise } : undefined;
   // a consultation that orders tests and is held open for them
   const consult = async (name: string, tests: string[]) => {
-    const pid = (await desk('POST', '/patients?force=1', { fullName: name })).body.id as string;
+    const pid = (await desk('POST', '/patients?force=1', { fullName: name, phone: '9000010013' })).body.id as string;
     const v = await desk('POST', '/visits', { patientId: pid, feeCategoryCode: cat.code, details: {}, idempotencyKey: `${name}-${Date.now()}`, payment: pay });
     assert.equal(v.status, 200, JSON.stringify(v.body));
     const enc = (await doc('POST', `/visits/${v.body.id}/encounter`)).body.id as string;

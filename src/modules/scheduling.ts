@@ -406,7 +406,7 @@ export function schedulingRoutes(app: FastifyInstance) {
       .then((rows) => rows.map((r) => ({ ...r.a, patient: r.p, window: r.s, service: r.svc?.name ? r.svc : null })));
   });
 
-  const ApptIn = z.object({ sessionId: z.string().uuid(), patientId: z.string().uuid().optional(), newPatient: z.object({ fullName: z.string().trim().min(2).max(100), phone: z.preprocess((v) => (typeof v === 'string' ? normPhone(v) || undefined : v), z.string().regex(/^\d{10}$/).optional()) }).optional(),
+  const ApptIn = z.object({ sessionId: z.string().uuid(), patientId: z.string().uuid().optional(), newPatient: z.object({ fullName: z.string().trim().min(2).max(100), phone: z.preprocess((v) => (typeof v === 'string' ? normPhone(v) || undefined : v), z.string().regex(/^\d{10}$/)) }).optional(),
     serviceId: z.string().uuid().nullable().optional(), note: z.string().trim().max(500).optional(), source: z.enum(['phone', 'walk_in', 'online', 'repeat']).default('phone'), overbook: z.boolean().default(false), idempotencyKey: z.string().max(100).optional(),
     repeat: z.object({ everyWeeks: z.number().int().min(1).max(12), count: z.number().int().min(2).max(26) }).optional(), notify: z.boolean().default(true),
     another: z.boolean().default(false) }); // the patient already has a visit on another day and the desk chose "Book another visit"

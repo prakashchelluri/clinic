@@ -12,7 +12,7 @@ import { lineMoney } from '../lib/money.js';
 
 const PatientIn = z.object({
   fullName: z.string().trim().min(2).max(100),
-  phone: z.string().regex(/^\d{10}$/).optional().nullable(),
+  phone: z.string().regex(/^\d{10}$/).optional().nullable(), // required when registering (POST below); older records may have none
   sex: z.enum(['M', 'F', 'O']).optional().nullable(),
   ageYears: z.number().int().min(0).max(120).optional().nullable(),
   dob: z.string().regex(/^\d{4}-\d{2}-\d{2}$/).refine((d) => d >= '1900-01-01' && d <= new Date().toISOString().slice(0, 10), 'DOB_RANGE').optional().nullable(),
@@ -128,6 +128,7 @@ export function patientRoutes(app: FastifyInstance) {
     const body = PatientIn.parse(req.body);
     const flagsIn = FlagsIn.optional().parse((req.body as any)?.flags);
     const t = req.ctx.tenantId;
+    if (!body.phone) throw new HttpError(400, 'PHONE_REQUIRED');
     // Duplicate warning (not a block): same phone and a similar name, or the same name with the same age or date of birth
     if (!(req.query as any).force) {
       const matches = await likelyDuplicates(tx, t, body);

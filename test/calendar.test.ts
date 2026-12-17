@@ -57,7 +57,7 @@ test('week range, names in windows, move with capacity check', async () => {
   assert.equal(after2.body.windows.find((w: any) => w.id === b.id).appointments[0].name, 'Drag Me');
 
   // fill window a, then moving into it is refused
-  for (let i = 0; i < a.effectiveCapacity; i++) assert.equal((await reception('POST', '/appointments', { sessionId: a.id, newPatient: { fullName: `Filler ${i}` } })).status, 200);
+  for (let i = 0; i < a.effectiveCapacity; i++) assert.equal((await reception('POST', '/appointments', { sessionId: a.id, newPatient: { fullName: `Filler ${i}`, phone: '9000010008' } })).status, 200);
   const full = await reception('PATCH', `/appointments/${book.body.id}`, { sessionId: a.id });
   assert.equal(full.status, 409); assert.equal(full.body.code, 'WINDOW_FULL');
 

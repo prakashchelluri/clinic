@@ -140,7 +140,7 @@ export function BookForm({ session, arriveEarly, onDone, initialPatient, noCheck
   const hits: any[] = search.data ?? []; const family: any[] = onNum.data ?? [];
   const searchErr = !patientId && (search.isError || onNum.isError);
   const checking = !patientId && (search.isFetching || onNum.isFetching);
-  const needChoice = !patientId && !newOk && (hits.length > 0 || family.length > 0);
+  const needChoice = !patientId && !newOk && (family.length > 0 || (!!typedPhone && hits.length > 0)); // only the same number (a family) forces a choice; a shared name never blocks
   const countN = Number(count);
   const repeatBad = repeat && (!Number.isInteger(countN) || countN < 2 || countN > 26);
   const phoneBad = !patientId && phone !== '' && !/^\d{10}$/.test(phone);
@@ -179,8 +179,8 @@ export function BookForm({ session, arriveEarly, onDone, initialPatient, noCheck
       )}
       <div className="relative"><Icon name="search" className="h-4 w-4 absolute left-3.5 top-1/2 -translate-y-1/2 text-muted" /><input autoFocus aria-label="Phone number or name" className="input !pl-10" maxLength={60} placeholder="Phone number or name" value={q} onChange={(e) => { setQ(e.target.value); setPatientId(undefined); setNewOk(false); setErr(null); setAnother(false); }} /></div>
       {searchErr && <div className="rounded-xl bg-rose-soft px-3 py-2 text-sm text-rose" role="alert">{SEARCH_FAILED}</div>}
-      {!patientId && hits.length > 0 && <div className="card-flat overflow-hidden max-h-44 overflow-y-auto anim-fade-up">{hits.map((p: any) => <button key={p.id} className="row w-full text-left" onClick={() => pickP(p)}><Avatar name={p.fullName} size="h-7 w-7 text-[10px]" /><span className="flex-1 text-sm">{whoLine(p)} <FlagChips flags={p.flags} /> <span className="text-muted text-xs">{[p.phone, p.patientNo].filter(Boolean).join(' · ')}</span></span><Icon name="chevR" className="text-muted h-4 w-4" /></button>)}
-        <button type="button" aria-pressed={newOk} className={`row w-full text-left text-sm font-semibold ${newOk ? 'bg-sage-soft text-sage' : ''}`} onClick={() => setNewOk(true)}><Icon name="plus" className="h-4 w-4" />{typedPhone ? 'Someone new on this number' : 'Someone new (not in this list)'}</button></div>}
+      {!patientId && qn.length >= 3 && !searchErr && <div className="card-flat overflow-hidden max-h-44 overflow-y-auto anim-fade-up">{hits.length > 0 && <div className="px-4 pb-1 pt-2 text-xs font-semibold text-muted">Existing patients ({hits.length})</div>}{hits.map((p: any) => <button key={p.id} className="row w-full text-left" onClick={() => pickP(p)}><Avatar name={p.fullName} size="h-7 w-7 text-[10px]" /><span className="flex-1 text-sm">{whoLine(p)} <FlagChips flags={p.flags} /> <span className="text-muted text-xs">{[p.phone, p.patientNo].filter(Boolean).join(' · ')}</span></span><Icon name="chevR" className="text-muted h-4 w-4" /></button>)}
+        <button type="button" aria-pressed={newOk} className={`row w-full text-left text-sm font-semibold ${newOk ? 'bg-sage-soft text-sage' : ''}`} onClick={() => setNewOk(true)}><Icon name="plus" className="h-4 w-4" />{typedPhone ? 'Register someone new on this number' : `Register new patient “${q.trim()}”`}</button></div>}
       {patientId ? <div className="flex items-center gap-2 text-sm bg-sage-soft text-sage rounded-xl px-3 py-2 anim-fade-in"><Icon name="check" className="h-4 w-4" />Booking for <b>{name}</b><FlagChips flags={pFlags} /><button className="btn btn-ghost btn-sm ml-auto" onClick={() => { setPatientId(undefined); setErr(null); setAnother(false); }}>Change</button></div>
         : !searchErr && <div className="grid gap-2 sm:grid-cols-[1fr_160px]">
             {typedName ? <div className="input !bg-paper text-muted">New patient: {typedName}</div>
@@ -203,7 +203,7 @@ export function BookForm({ session, arriveEarly, onDone, initialPatient, noCheck
         {hasVisit && err?.id && <button className="btn anim-fade-in" disabled={moveHere.isPending} onClick={() => moveHere.mutate()}><Icon name="calendar" />Move that visit to this time</button>}
         {err?.code === 'ALREADY_BOOKED'
           ? <button className="btn btn-primary anim-fade-in" disabled={book.isPending} onClick={() => { setAnother(true); book.mutate({ another: true }); }}><Icon name="plus" />Book another visit</button>
-          : <button className="btn btn-primary" disabled={book.isPending || err?.code === 'BOOKED_THAT_DAY' || (!patientId && (newName.length < 2 || needChoice || searchErr || checking)) || phoneBad || phoneMissing || repeatBad} onClick={() => book.mutate({})}><Icon name="check" />{needChoice ? 'Pick a patient or “Someone new”' : 'Book'}</button>}
+          : <button className="btn btn-primary" disabled={book.isPending || err?.code === 'BOOKED_THAT_DAY' || (!patientId && (newName.length < 2 || needChoice || searchErr || checking)) || phoneBad || phoneMissing || repeatBad} onClick={() => book.mutate({})}><Icon name="check" />{needChoice ? 'Pick a patient or register new' : 'Book'}</button>}
       </div>
     </div>
   );

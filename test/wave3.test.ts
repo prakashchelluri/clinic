@@ -33,7 +33,7 @@ test('flags need a reason and the right person; the desk sees them; guardian and
 
   // the desk sets every flag, at registration too; Handle carefully still needs a reason and keeps who set it
   assert.equal((await reception('POST', '/patients?force=1', { fullName: 'Careful Wave3', flags: { careful: { note: ' ' } } })).status, 400, 'no reason at registration either');
-  const careful = await reception('POST', '/patients?force=1', { fullName: 'Careful Wave3', flags: { careful: { note: 'sensitive diagnosis' } } });
+  const careful = await reception('POST', '/patients?force=1', { fullName: 'Careful Wave3', phone: '9000010014', flags: { careful: { note: 'sensitive diagnosis' } } });
   assert.equal(careful.status, 200);
   assert.equal(careful.body.flags.careful.note, 'sensitive diagnosis');
   assert.ok(careful.body.flags.careful.by, 'who set it is kept');

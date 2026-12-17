@@ -2,7 +2,7 @@ import { useEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { useQuery, useMutation } from '@tanstack/react-query';
 import { useNavigate, useOutletContext, useSearchParams } from 'react-router';
-import { get, post, patch, qc, uuid, ApiError, today, errText, listOut, dialable } from '../api';
+import { get, post, patch, qc, uuid, ApiError, today, errText, listOut, dialable, useConfig } from '../api';
 import { openPrint } from '../printPreview';
 import { ScheduleModal } from './Worklist';
 import { can } from '../App';
@@ -521,8 +521,9 @@ export function ArrivalSheet({ init, cfg, perms, todayAppts, waitingByDoctor, on
   const [draft, setDraft] = useState<Complaint>({ text: '', duration: '' });
   const comp = useTemplates('complaint');
   // the fee can be split across modes (₹100 cash + ₹100 card); a blank amount on the first line means "the rest of the fee"
-  const [pays, setPays] = useState<{ method: string; amount: string; ref: string }[]>([{ method: 'cash', amount: '', ref: '' }]);
+  const [pays, setPays] = useState<{ method: string; amount: string | null; ref: string }[]>([{ method: 'cash', amount: null, ref: '' }]); // null = the rest of the fee, shown in the box
   const setPay = (i: number, x: Partial<{ method: string; amount: string; ref: string }>) => setPays(pays.map((p, j) => (j === i ? { ...p, ...x } : p)));
+  const [done, setDone] = useState<null | { opNumber: string | number; receiptNo: string }>(null); // checked in: the receipt stays on screen
   const [partOk, setPartOk] = useState(false); // ticked: taking less than the fee on purpose, the rest stays due
   const [visitKey] = useState(uuid); // one check-in, one key: a retry after a timeout cannot check in twice
   // A consultation still open for this patient's tests: ask "back with reports?" so the doctor reopens it instead of starting afresh
@@ -575,7 +576,7 @@ export function ArrivalSheet({ init, cfg, perms, todayAppts, waitingByDoctor, on
         details: { ...vitals, ...(bmi ? { bmi } : {}), locality: locality || p?.locality, complaints, complaint: reports ? `Back with reports: ${reports.tests}` : complaints.map((c) => c.text).join(', '), ...(reports ? { reportsEncounterId: reports.encounterId } : {}) },
         payments: taking ? pays.map((x, i) => ({ method: x.method, amountPaise: amtOf(i), reference: x.method !== 'cash' && x.ref.trim() ? x.ref.trim() : undefined })).filter((x) => x.amountPaise > 0) : undefined, allowReview: allowReview.current ? { reason: allowReview.current } : undefined, idempotencyKey: visitKey });
     },
-    onSuccess: (v: any) => { toast(`Checked in · token ${v.opNumber}${v.receiptNo ? ` · receipt ${v.receiptNo}` : ''}`, 'ok', v.receiptNo ? { label: 'Print receipt', run: () => printReceipt(v.receiptNo) } : undefined); onClose(); },
+    onSuccess: (v: any) => { ['frontdesk', 'calendar', 'queue', 'appointments'].forEach((k) => qc.invalidateQueries({ queryKey: [k] })); if (v.receiptNo) setDone(v); else { toast(`Checked in · token ${v.opNumber}`); onClose(); } },
     onError: async (e: any) => {
       if (e instanceof ApiError && e.body.code === 'POSSIBLE_DUPLICATE') setDup(e.body.existing);
       else if (e instanceof ApiError && e.body.code === 'REVIEW_LIMIT') {
@@ -588,15 +589,16 @@ export function ArrivalSheet({ init, cfg, perms, todayAppts, waitingByDoctor, on
   useEffect(() => { if (forceNew) { submit.mutate(); setForceNew(false); } }, [forceNew]);
   const step = !patientId && !newP ? 1 : 2;
   const badVital = vitalList.map((f) => vitalProblem(f, vit[f.key] ?? '')).find(Boolean);
-  const typed = (i: number) => (pays[i].amount === '' ? 0 : toPaise(pays[i].amount));
-  const amtOf = (i: number) => (i === 0 && pays[0].amount === '' ? Math.max(0, fee - pays.slice(1).reduce((s, _, j) => s + typed(j + 1), 0)) : typed(i));
+  const MODE: Record<string, string> = { cash: 'cash', upi: 'UPI', card: 'card', bank: 'bank' };
+  const typed = (i: number) => (pays[i].amount ? toPaise(pays[i].amount!) : 0);
+  const amtOf = (i: number) => (i === 0 && pays[0].amount === null ? Math.max(0, fee - pays.slice(1).reduce((s, _, j) => s + typed(j + 1), 0)) : typed(i));
   const collect = pays.reduce((s, _, i) => s + amtOf(i), 0);
   const taking = fee > 0 && !waive; const short = taking && collect > 0 && collect < fee;
+  const noRef = taking ? pays.find((x, i) => (x.method === 'upi' || x.method === 'card') && amtOf(i) > 0 && !x.ref.trim()) : undefined;
   useEffect(() => setPartOk(false), [collect, fee]);
-  const MODE: Record<string, string> = { cash: 'cash', upi: 'UPI', card: 'card', bank: 'bank' };
   const modes = [...new Set(pays.filter((_, i) => amtOf(i) > 0).map((x) => MODE[x.method]))].join(' + ');
   const dc = useQuery({ queryKey: ['dayclose', 'status'], queryFn: () => get('/dayclose') }); const closedToday = !!(dc.data as any)?.closed; // no money can be taken once the day is closed
-  const blocker = closedToday && fee > 0 ? 'Today has been closed: no fee can be taken. Pick a free visit type, or check in after the day is reopened.' : !practitionerId && dayWs.data ? 'No doctor is working now' : practitionerId && !working(practitionerId) ? 'Pick a doctor who is working now' : !chosen ? 'Pick a visit type' : newP && flagDraftBad(newFlags) ? 'Say why the patient is to be handled carefully' : badVital ? badVital : isFirst && !first.sex ? 'Pick male, female or other' : isFirst && !first.ageYears && !first.dob ? 'Enter age or date of birth' : newP && newP.fullName.trim().length < 2 ? 'Enter the patient\'s name (at least 2 letters)' : newP && newP.phone.length !== 10 ? 'Enter the 10-digit mobile number' : taking && collect <= 0 ? 'Enter the amount collected' : taking && collect > fee ? `That is more than the ${money(fee)} fee` : short && !partOk ? 'Tick to take less than the fee' : '';
+  const blocker = closedToday && fee > 0 ? 'Today has been closed: no fee can be taken. Pick a free visit type, or check in after the day is reopened.' : !practitionerId && dayWs.data ? 'No doctor is working now' : practitionerId && !working(practitionerId) ? 'Pick a doctor who is working now' : !chosen ? 'Pick a visit type' : newP && flagDraftBad(newFlags) ? 'Say why the patient is to be handled carefully' : badVital ? badVital : isFirst && !first.sex ? 'Pick male, female or other' : isFirst && !first.ageYears && !first.dob ? 'Enter age or date of birth' : newP && newP.fullName.trim().length < 2 ? 'Enter the patient\'s name (at least 2 letters)' : newP && newP.phone.length !== 10 ? 'Enter the 10-digit mobile number' : noRef ? (noRef.method === 'upi' ? 'Type the UPI transaction ID' : 'Type the card approval number') : taking && collect <= 0 ? 'Enter the amount collected' : taking && collect > fee ? `That is more than the ${money(fee)} fee` : short && !partOk ? 'Tick to take less than the fee' : '';
   const facts = sug.data?.facts;
   const doctorName = (id?: string) => cfg?.practitioners.find((x: any) => x.id === id)?.name;
   const cats: any[] = cfg?.historyCategories ?? [];
@@ -606,6 +608,16 @@ export function ArrivalSheet({ init, cfg, perms, todayAppts, waitingByDoctor, on
   const badge = 'inline-flex h-6 items-center whitespace-nowrap rounded-[7px] px-2 text-[11.5px] font-bold';
 
   const booked = [...todayAppts].sort((a, b) => a.window.startTime.localeCompare(b.window.startTime)); // today's bookings not yet checked in, by hour
+  const sendReceipt = async () => { try { await post(`/receipts/${done!.receiptNo}/send`, {}); toast('Receipt sent on WhatsApp'); } catch (e) { toast(moneyErr(e), 'err'); } };
+  if (done) return (
+    <Modal title={`Checked in · token ${done.opNumber}`} subtitle={`Receipt ${done.receiptNo}`} onClose={onClose} width="max-w-md">
+      <div className="flex flex-col gap-2">
+        <button autoFocus type="button" className="btn btn-primary justify-center" onClick={() => printReceipt(done.receiptNo)}><Icon name="print" />Print receipt</button>
+        <button type="button" className="btn justify-center" onClick={sendReceipt}>Send on WhatsApp</button>
+        <button type="button" className="btn btn-ghost justify-center" onClick={onClose}>Done</button>
+      </div>
+    </Modal>
+  );
   if (step === 1) return (
     <Modal title="Who has arrived?" subtitle={booked.length ? 'Pick a booking, or search by phone, name or patient ID' : 'Phone, name or patient ID'} onClose={onClose} width="max-w-2xl">
       <div className="anim-fade-up">
@@ -618,10 +630,10 @@ export function ArrivalSheet({ init, cfg, perms, todayAppts, waitingByDoctor, on
                 <div className="flex-1 min-w-0"><div className="flex flex-wrap items-center gap-1.5 text-sm font-medium">{a.patient.fullName}{passed && <Chip tone="amber">Hour passed</Chip>}<FlagChips flags={a.patient.flags} /></div>
                   <div className="text-xs text-muted">{[a.patient.patientNo, a.patient.phone, cfg?.practitioners?.find((x: any) => x.id === a.window.practitionerId)?.name, a.service].filter(Boolean).join(' · ')}</div></div>
                 <Chip>{fmtTime(a.window.startTime)}–{fmtTime(a.window.endTime)}</Chip><Icon name="chevR" className="text-muted" /></button>); })}</>)
-          : search.isLoading ? <Skeleton rows={2} /> : (search.data ?? []).length === 0 ? <div className="p-4 text-sm text-muted">No match. Register below.</div> :
-            search.data.map((x: any) => <button key={x.id} className="row w-full text-left" onClick={() => setPatientId(x.id)}><Avatar name={x.fullName} /><div className="flex-1 min-w-0"><div className="flex flex-wrap items-center gap-1.5 text-sm font-medium">{x.fullName} <span className="text-muted font-normal text-xs">{x.ageYears ? `${x.ageYears}` : ''} {x.sex ?? ''}</span><FlagChips flags={x.flags} /></div><div className="text-xs text-muted">{x.patientNo} · {x.phone ?? 'no phone'} · {x.locality ?? ''}</div></div><Icon name="chevR" className="text-muted" /></button>)}
+          : search.isLoading ? <Skeleton rows={2} /> : (search.data ?? []).length === 0 ? <div className="p-4 text-sm text-muted">No existing patient matches.</div> :
+            <><div className="px-4 pb-1 pt-3 text-xs font-semibold text-muted">Existing patients ({search.data.length})</div>{search.data.map((x: any) => <button key={x.id} className="row w-full text-left" onClick={() => setPatientId(x.id)}><Avatar name={x.fullName} /><div className="flex-1 min-w-0"><div className="flex flex-wrap items-center gap-1.5 text-sm font-medium">{x.fullName} <span className="text-muted font-normal text-xs">{x.ageYears ? `${x.ageYears}` : ''} {x.sex ?? ''}</span><FlagChips flags={x.flags} /></div><div className="text-xs text-muted">{x.patientNo} · {x.phone ?? 'no phone'} · {x.locality ?? ''}</div></div><Icon name="chevR" className="text-muted" /></button>)}</>}
         </div>
-        <button className="btn mt-3" onClick={() => { setFirst(NO_FIRST); setNewFlags(NO_FLAGS); setNewP({ fullName: /^\d+$/.test(q) ? '' : q, phone: /^\d+$/.test(q) ? q : '' }); }}><Icon name="plus" />New patient</button>
+        <button className="btn mt-3" onClick={() => { setFirst(NO_FIRST); setNewFlags(NO_FLAGS); setNewP({ fullName: /^\d+$/.test(q) ? '' : q, phone: /^\d+$/.test(q) ? q : '' }); }}><Icon name="plus" />{q.trim() ? `Register new patient “${q.trim()}”` : 'Register new patient'}</button>
       </div>
     </Modal>
   );
@@ -635,9 +647,9 @@ export function ArrivalSheet({ init, cfg, perms, todayAppts, waitingByDoctor, on
             {/* 1 · who */}
             {newP ? (
               <Sec n={1} title="New patient" hint="Name and mobile number; the rest is asked below.">
-                <div className="grid items-end gap-3 sm:grid-cols-[minmax(0,1fr)_190px_auto]">
-                  <div><Label htmlFor="np-name" required>Full name</Label><input id="np-name" autoFocus className="input" maxLength={100} value={newP.fullName} onChange={(e) => { setDup(null); setNewP({ ...newP, fullName: e.target.value }); }} /></div>
-                  <div><Label htmlFor="np-phone" required>Mobile number</Label><input id="np-phone" className="input" inputMode="numeric" placeholder="10 digits" aria-invalid={!!phoneProblem(newP.phone)} value={newP.phone} onChange={(e) => { setDup(null); setNewP({ ...newP, phone: cleanPhone(e.target.value) }); }} />{phoneProblem(newP.phone) && <div className="mt-1 text-xs text-rose">{phoneProblem(newP.phone)}</div>}</div>
+                <div className="grid items-end gap-3 sm:grid-cols-[190px_minmax(0,1fr)_auto]">
+                  <div><Label htmlFor="np-phone" required>Mobile number</Label><input id="np-phone" autoFocus={newP.phone.length !== 10} className="input" inputMode="numeric" placeholder="10 digits" aria-invalid={!!phoneProblem(newP.phone)} value={newP.phone} onChange={(e) => { setDup(null); setNewP({ ...newP, phone: cleanPhone(e.target.value) }); }} />{phoneProblem(newP.phone) && <div className="mt-1 text-xs text-rose">{phoneProblem(newP.phone)}</div>}</div>
+                  <div><Label htmlFor="np-name" required>Full name</Label><input id="np-name" autoFocus={newP.phone.length === 10} className="input" maxLength={100} value={newP.fullName} onChange={(e) => { setDup(null); setNewP({ ...newP, fullName: e.target.value }); }} /></div>
                   <button className="btn btn-ghost" onClick={() => setNewP(null)}>Back to search</button>
                 </div>
                 <FlagPick value={newFlags} onChange={setNewFlags} />
@@ -738,12 +750,13 @@ export function ArrivalSheet({ init, cfg, perms, todayAppts, waitingByDoctor, on
                 <div key={i} className={`flex flex-col gap-1.5 ${i ? 'border-t border-line pt-2.5' : ''}`}>
                   <div className="flex items-center gap-1.5"><Seg full label={`Payment ${i + 1} method`} value={x.method} options={[['cash', 'Cash'], ['upi', 'UPI'], ['card', 'Card'], ['bank', 'Bank']]} onChange={(m) => setPay(i, { method: m })} />
                     {pays.length > 1 && <button type="button" className="btn btn-ghost btn-icon shrink-0" aria-label={`Remove payment ${i + 1}`} onClick={() => setPays(pays.filter((_, j) => j !== i))}><Icon name="x" className="h-4 w-4" /></button>}</div>
-                  <div className="flex gap-1.5">
-                    {x.method !== 'cash' && <input className="input min-w-0 flex-1 !py-1.5 text-[13px]" aria-label={`Payment ${i + 1} reference`} maxLength={60} placeholder={x.method === 'upi' ? 'UPI ref no.' : x.method === 'card' ? 'Card / approval no.' : 'Bank ref no.'} value={x.ref} onChange={(e) => setPay(i, { ref: e.target.value })} />}
-                    <MoneyInput label={`Payment ${i + 1} amount`} className={x.method === 'cash' ? 'flex-1' : 'w-28'} placeholder={String(amtOf(i) / 100)} value={x.amount} onChange={(v) => setPay(i, { amount: v })} />
+                  <div className="grid grid-cols-[minmax(0,1fr)_minmax(0,1.4fr)] gap-1.5">
+                    <div><span className="label !text-[11.5px]">Amount</span><MoneyInput label={`Payment ${i + 1} amount`} value={x.amount ?? String(amtOf(i) / 100)} onChange={(v) => setPay(i, { amount: v })} /></div>
+                    {x.method !== 'cash' && <div><span className="label !text-[11.5px]">{x.method === 'upi' ? 'UPI transaction ID *' : x.method === 'card' ? 'Card approval no. *' : 'Bank reference'}</span><input className="input min-w-0" aria-label={`Payment ${i + 1} reference`} maxLength={60} value={x.ref} onChange={(e) => setPay(i, { ref: e.target.value })} /></div>}
                   </div>
                 </div>))}
-              {pays.length < 4 && <button type="button" className="self-start text-[13px] font-semibold text-clay hover:underline" onClick={() => setPays([...pays, { method: pays.some((x) => x.method === 'cash') ? 'card' : 'cash', amount: '', ref: '' }])}>+ Split across another mode</button>}
+              {pays.length < 4 && <button type="button" className="self-start text-[13px] font-semibold text-clay hover:underline" onClick={() => setPays([...pays.map((x, i) => ({ ...x, amount: x.amount ?? String(amtOf(i) / 100) })), { method: pays.some((x) => x.method === 'cash') ? 'upi' : 'cash', amount: fee > collect ? String((fee - collect) / 100) : '', ref: '' }])}>+ Split across another mode</button>}
+              {pays.length > 1 && <p className={`text-[12.5px] font-semibold ${collect === fee ? 'text-sage' : 'text-amber'}`}>{pays.map((x, i) => `${money(amtOf(i))} ${MODE[x.method]}`).join(' + ')} = {money(collect)} of {money(fee)}</p>}
             </div>}
             <div className="flex items-center justify-between gap-3 border-t border-dashed border-line-2 pt-3.5">
               <span className="text-[12.5px] font-semibold text-ink-2">{fee === 0 ? `Nothing to collect for ${catRow?.name?.split(' (')[0] ?? 'this visit'}` : waive ? 'No fee · back with reports' : 'Collect now'}</span>
@@ -777,6 +790,9 @@ const plansRefresh = () => ['frontdesk', 'worklist', 'bookings', 'psessions', 'p
 function CheckoutList({ visits, canDesk, canForce, bare = false }: { visits: any[]; canDesk: boolean; canForce: boolean; bare?: boolean }) {
   const nav = useNavigate();
   const [sched, setSched] = useState<{ rec: any; patient: any } | null>(null); const [course, setCourse] = useState<{ rec: any; patient: any } | null>(null);
+  const [billing, setBilling] = useState<any>(null); // the patient whose advised tests are being billed
+  const testPrices: Record<string, number> = useConfig().data?.tenant?.settings?.labTestPrices ?? {};
+  const priceOf = (n: string) => testPrices[Object.keys(testPrices).find((k) => k.toLowerCase() === n.toLowerCase()) ?? ''];
   const upd = useMutation({ mutationFn: ({ id, ...b }: any) => patch(`/worklist/${id}`, b), onSuccess: plansRefresh, onError: (e) => toast(errText(e), 'err') });
   const act = (ids: string[], status: string, outcome: string, note?: string) => Promise.all(ids.map((id) => upd.mutateAsync({ id, status, contact: { outcome, note } })));
   const decline = async (ids: string[], what: string) => { const a = await ask({ title: `Patient declined ${what}?`, body: 'It leaves the pending list and stays in the patient record.', confirmLabel: 'Declined', cancelLabel: 'Keep', field: { label: 'Reason', maxLength: 200 } }); if (a) await act(ids, 'cancelled', 'Declined', a.value || undefined); };
@@ -813,8 +829,10 @@ function CheckoutList({ visits, canDesk, canForce, bare = false }: { visits: any
           <div key={v.id} className={bare ? '' : 'card !p-4'}>
             <div className={`flex flex-wrap items-center gap-2 ${bare ? 'hidden' : ''}`}><b className="text-[16px]">{v.patient.fullName}</b><FlagChips flags={v.patient.flags} /><span className="text-xs text-muted">{v.opNumber} · seen {v.completedAt ? hhmm(v.completedAt) : ''}{v.doctor ? ` by ${v.doctor}` : ''}{v.patient.phone ? ` · ${v.patient.phone}` : ''}</span><span className="ml-auto" />{open.length ? <Chip tone="amber">{open.length} open</Chip> : <Chip>ready to close</Chip>}</div>
             <div className="mt-2.5 space-y-1.5">
-              {procs.map((r) => <Item key={r.id} tag="procedure" tone="sky" title={r.procedure ?? 'Procedure'} sub={[r.sittings ? `${r.sittings} sessions planned` : null, r.amountPaise ? `${money(r.amountPaise)} custom price` : null].filter(Boolean).join(' · ') || undefined} rs={[r]} action={r.procedureId ? 'Plan' : 'Schedule'} onAction={() => r.procedureId ? setCourse({ rec: { ...r, patient: v.patient }, patient: v.patient }) : setSched({ rec: { ...r, patient: v.patient }, patient: v.patient })} />)}
-              {tests.length > 0 && <Item tag="tests" tone="clay" title={tests.map((r) => r.notes).filter(Boolean).join(', ') || 'Tests'} sub="Explain to the patient" rs={tests} action="Explained" onAction={() => act(tests.filter((r) => r.status === 'open').map((r) => r.id), 'contacted', 'Explained').then(() => toast('Marked: tests explained', 'info'))} />}
+              {procs.map((r) => <Item key={r.id} tag={/inject/i.test(r.procedure ?? '') ? 'Injection: procedure' : 'procedure'} tone="sky" title={r.procedure ?? 'Procedure'} sub={[r.sittings ? `${r.sittings} sessions planned` : null, r.amountPaise ? `${money(r.amountPaise)} custom price` : null].filter(Boolean).join(' · ') || undefined} rs={[r]} action={r.procedureId ? 'Plan' : 'Schedule'} onAction={() => r.procedureId ? setCourse({ rec: { ...r, patient: v.patient }, patient: v.patient }) : setSched({ rec: { ...r, patient: v.patient }, patient: v.patient })} />)}
+              {v.rxInjections > 0 && <div className="rounded-2xl bg-surface/70 px-3 py-2 text-sm"><Chip tone="sky">Injection: pay at pharmacy</Chip></div>}
+              {tests.length > 0 && <Item tag="tests" tone="clay" title={tests.map((r) => r.notes).filter(Boolean).join(', ') || 'Tests'} sub={['Explain to the patient', ...tests.filter((r) => r.status !== 'cancelled' && r.notes && !priceOf(r.notes)).map((r) => `No price set for ${r.notes}`)].join(' · ')}
+                extra={(() => { const sum = tests.filter((r) => r.status !== 'cancelled' && r.notes).reduce((s, r) => s + (priceOf(r.notes) ?? 0), 0); return sum ? <button type="button" className="btn btn-sm" onClick={() => setBilling(v.patient)}>Generate bill · {money(sum)}</button> : null; })()} rs={tests} action="Explained" onAction={() => act(tests.filter((r) => r.status === 'open').map((r) => r.id), 'contacted', 'Explained').then(() => toast('Marked: tests explained', 'info'))} />}
               {fus.map((r) => <Item key={r.id} tag="follow-up" tone="amber" title={r.dueOn ? `Review around ${fmtDate(r.dueOn)}` : 'Review'} rs={[r]} action="Book visit" onAction={() => nav(`?book=1&patient=${v.patient.id}&pname=${encodeURIComponent(v.patient.fullName)}&rec=${r.id}${r.dueOn ? `&day=${r.dueOn}` : ''}${v.practitionerId ? `&doc=${v.practitionerId}` : ''}`)} />)}
               {waitingRep && <div className="flex items-center gap-2 rounded-2xl bg-surface/70 px-3 py-2.5 text-sm"><Chip tone="amber">reports</Chip><span className="min-w-0 flex-1"><b>{got} of {tst.length} received</b><span className="text-muted"> · carries on in Awaiting reports, it does not hold up closing</span></span></div>}
             </div>
@@ -826,6 +844,7 @@ function CheckoutList({ visits, canDesk, canForce, bare = false }: { visits: any
       })}
       {course && <CourseDialog rec={course.rec} patientId={course.patient.id} patientName={course.patient.fullName} onClose={() => setCourse(null)} />}
       {sched && <ScheduleModal rec={sched.rec} onClose={() => { setSched(null); plansRefresh(); }} />}
+      {billing && <TakePayment patientId={billing.id} patientName={billing.fullName} tickTests onClose={() => { setBilling(null); plansRefresh(); }} />}
     </div>
   );
 }

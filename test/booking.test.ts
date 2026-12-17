@@ -60,9 +60,9 @@ test('booking with a visit type, repeat series, confirm, cancel the rest of the 
   assert.equal(r.status, 200, JSON.stringify(r.body));
   assert.equal(r.body.series.created.length + r.body.series.skipped.length, 3);
   assert.ok(r.body.publicToken.length >= 20);
-  assert.equal((await reception('POST', '/appointments', { sessionId: w.id, serviceId: '00000000-0000-0000-0000-000000000000', newPatient: { fullName: 'Nobody' } })).body.code, 'SERVICE_NOT_FOUND');
-  assert.equal((await reception('POST', '/appointments', { sessionId: w.id, newPatient: { fullName: 'Repeat bad' }, repeat: { everyWeeks: 0, count: 3 } })).status, 400);
-  assert.equal((await reception('POST', '/appointments', { sessionId: w.id, newPatient: { fullName: 'Repeat bad' }, repeat: { everyWeeks: 1, count: 99 } })).status, 400);
+  assert.equal((await reception('POST', '/appointments', { sessionId: w.id, serviceId: '00000000-0000-0000-0000-000000000000', newPatient: { fullName: 'Nobody', phone: '9000010001' } })).body.code, 'SERVICE_NOT_FOUND');
+  assert.equal((await reception('POST', '/appointments', { sessionId: w.id, newPatient: { fullName: 'Repeat bad', phone: '9000010002' }, repeat: { everyWeeks: 0, count: 3 } })).status, 400);
+  assert.equal((await reception('POST', '/appointments', { sessionId: w.id, newPatient: { fullName: 'Repeat bad', phone: '9000010003' }, repeat: { everyWeeks: 1, count: 99 } })).status, 400);
 
   const detail = await reception('GET', `/appointments/${r.body.id}`);
   assert.equal(detail.status, 200);
