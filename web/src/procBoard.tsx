@@ -86,7 +86,7 @@ export function CourseList() {
       <div className="text-[12.5px] text-muted">{f === 'all' ? 'Overdue: a session was missed or its date has passed. Procedures not yet booked are on Follow-ups.' : MEANS[f]}</div>
       <div className="card !p-0 overflow-x-auto">
         <table className="w-full text-sm">
-          <thead><tr className="bg-surface-2 text-left text-[11px] font-bold uppercase tracking-wider text-muted"><th className="px-4 py-2.5">Patient</th><th className="px-4">Procedure</th><th className="px-4">Progress</th><th className="px-4">Next session</th>{showMoney && <th className="px-4">Payment</th>}<th className="px-4">Doctor</th><th className="px-4"><span className="sr-only">Next step</span></th></tr></thead>
+          <thead><tr className="bg-surface-2 text-left text-[11px] font-bold uppercase tracking-wider text-muted"><th className="px-4 py-2.5">Patient</th><th className="px-4">Procedure</th><th className="px-4">Progress</th><th className="px-4">Next session</th>{showMoney && <th className="px-4">Payment</th>}<th className="px-4">Done by</th><th className="px-4"><span className="sr-only">Next step</span></th></tr></thead>
           <tbody>
             {rows.map((p) => { const s = standing(p); const m = moneyLine(p);
               return (

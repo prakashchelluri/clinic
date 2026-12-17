@@ -522,7 +522,7 @@ export function ArrivalSheet({ init, cfg, perms, todayAppts, waitingByDoctor, on
   const comp = useTemplates('complaint');
   // the fee can be split across modes (₹100 cash + ₹100 card); a blank amount on the first line means "the rest of the fee"
   const [pays, setPays] = useState<{ method: string; amount: string | null; ref: string }[]>([{ method: 'cash', amount: null, ref: '' }]); // null = the rest of the fee, shown in the box
-  const setPay = (i: number, x: Partial<{ method: string; amount: string; ref: string }>) => setPays(pays.map((p, j) => (j === i ? { ...p, ...x } : p)));
+  const setPay = (i: number, x: Partial<{ method: string; amount: string; ref: string }>) => setPays(pays.map((p, j) => (j === i ? { ...p, ...x } : x.amount !== undefined && i === 0 && pays.length === 2 ? { ...p, amount: String(Math.max(0, fee - toPaise(x.amount)) / 100) } : p))); // two modes: the second takes what is left
   const [done, setDone] = useState<null | { opNumber: string | number; receiptNo: string }>(null); // checked in: the receipt stays on screen
   const [partOk, setPartOk] = useState(false); // ticked: taking less than the fee on purpose, the rest stays due
   const [visitKey] = useState(uuid); // one check-in, one key: a retry after a timeout cannot check in twice
