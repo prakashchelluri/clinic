@@ -77,8 +77,8 @@ export async function ensureDaySessions(tx: Tx, t: string, day: string) {
 
 /**
  * Windows for a day with allocated counts and *effective* capacity.
- * A block (break, leave, procedure) on the window's doctor removes a proportional share of places:
- * 7 places/hour with a 30-minute procedure → 4 (rounded). This is the rule reception described.
+ * A block (break, leave) on the window's doctor removes a proportional share of places. A procedure session does NOT:
+ * the clinic marks it on the window and leaves the places open (never block, only show).
  */
 export async function windowsForDay(tx: Tx, t: string, day: string, practitionerId?: string | null, ensure = true) {
   if (ensure) await ensureDaySessions(tx, t, day);
@@ -90,11 +90,13 @@ export async function windowsForDay(tx: Tx, t: string, day: string, practitioner
     tx.select().from(calendarBlock).where(and(eq(calendarBlock.tenantId, t), eq(calendarBlock.day, day)))]);
   return rows.map((r) => {
     const s = r.s; const sS = toMin(s.startTime), sE = toMin(s.endTime); const len = Math.max(1, sE - sS);
-    const hits = blocks.filter((b) => b.practitionerId && b.practitionerId === s.practitionerId).map((b) => ({ ...b, minutes: overlapMin(sS, sE, toMin(b.startTime), toMin(b.endTime)) })).filter((b) => b.minutes > 0);
+    const mine = blocks.filter((b) => b.practitionerId && b.practitionerId === s.practitionerId).map((b) => ({ ...b, minutes: overlapMin(sS, sE, toMin(b.startTime), toMin(b.endTime)) })).filter((b) => b.minutes > 0);
+    const hits = mine.filter((b) => b.kind !== 'procedure');
     const blocked = Math.min(len, hits.reduce((m, b) => m + b.minutes, 0));
     const effective = Math.max(0, Math.round(s.capacity * (1 - blocked / len)));
     return { ...s, allocated: r.allocated, effectiveCapacity: effective, free: effective - r.allocated,
-      reductions: hits.map((b) => ({ kind: b.kind, note: b.note, startTime: b.startTime, endTime: b.endTime, minutes: b.minutes })) };
+      reductions: hits.map((b) => ({ kind: b.kind, note: b.note, startTime: b.startTime, endTime: b.endTime, minutes: b.minutes })),
+      procedures: mine.filter((b) => b.kind === 'procedure').map((b) => ({ note: b.note, startTime: b.startTime, endTime: b.endTime })) };
   });
 }
 

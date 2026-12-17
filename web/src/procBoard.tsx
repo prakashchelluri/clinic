@@ -13,7 +13,7 @@ export const LoadError = ({ onRetry }: { onRetry: () => void }) => (
   <div className="card flex flex-wrap items-center gap-3 text-sm" role="alert"><span className="text-rose font-medium">Couldn't load. Check the internet connection.</span><button className="btn btn-sm ml-auto" onClick={onRetry}>Retry</button></div>
 );
 /** Clash kinds from the server, in plain words. */
-const CLASH: Record<string, string> = { room: 'Room in use', doctor: 'Doctor busy', room_blocked: 'Room closed', break: 'Doctor on break', leave: 'Doctor on leave', other: 'Doctor not available' };
+const CLASH: Record<string, string> = { room: 'Room in use', doctor: 'Doctor busy', room_blocked: 'Room closed', break: 'Doctor on break', leave: 'Doctor on leave', other: 'Doctor not available', patient: 'This patient already has a session' };
 export const clashLabel = (k: string) => CLASH[k] ?? k;
 
 type Stage = 'behind' | 'due' | 'booked' | 'advised' | 'finished';

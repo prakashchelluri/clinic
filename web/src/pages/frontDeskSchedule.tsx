@@ -273,19 +273,16 @@ export function DaySchedule({ today, visitsToday, doctors, rooms, selectedId, ki
               const one = wsAt.length === 1 || sameHour ? [...wsAt].sort((a, b) => b.free - a.free)[0] : null;
               const shut = wsAt.every((w) => w.effectiveCapacity === 0 && w.reductions?.length);
               const canDrop = !!onBook && !!one && !past && !shut;
-              // the doctor's own procedure in this hour sits in the grid like any booking
+              // the doctor's procedure sessions in this hour are marked beside the OP places (they never close the hour)
               const red = shut ? wsAt[0].reductions[0] : null;
-              // the doctor's procedure hour: the sitting booked in it, with its patient and its own status (done, didn't come …); only a bare block when no sitting is found
-              const sit = red?.kind === 'procedure' ? (days!.find((D: any) => D.day === c.day)?.procedures ?? []).find((p: any) => p.practitionerId === wsAt[0].practitionerId && inRow(p, r)) : null;
-              const block: ChipP | null = red?.kind !== 'procedure' || kindF === 'consult' || (sit && chips.some((x) => x.id === sit.id)) ? null
-                : sit ? sitChip(sit, c, r) : { id: `proc${key}`, k: 'booked', proc: true, name: red.note ?? 'Procedure', tag: '', who: docNameOf(wsAt[0].practitionerId), onClick: () => nav(`/worklist?day=${c.day}`) };
-              const all: ChipP[] = block && keyOk(block) ? [block, ...chips] : chips;
+              const sits: ChipP[] = kindF === 'consult' ? [] : (days!.find((D: any) => D.day === c.day)?.procedures ?? []).filter((p: any) => inRow(p, r) && wsAt.some((w) => w.practitionerId === p.practitionerId) && !chips.some((x) => x.id === p.id)).map((p: any) => sitChip(p, c, r));
+              const all: ChipP[] = [...sits.filter(keyOk), ...chips];
               const free = showFree && kindF !== 'proc' && !shut && !past && one && onBook ? Math.max(0, one.free) : 0;
               return (
                 <div key={key} className={`fd-hc ${nowC} ${one && over === one.id ? 'drop' : ''} ${past && !all.length ? 'off' : ''}`}
                   onDragOver={canDrop ? (e) => { if (e.dataTransfer.types.includes('application/x-appt')) { e.preventDefault(); setOver(one!.id); } } : undefined}
                   onDragLeave={() => setOver(null)} onDrop={canDrop ? (e) => drop(e, one) : undefined}>
-                  {red && red.kind !== 'procedure' && <span className="fd-hcap">{red.note ?? 'Closed'}</span>}
+                  {red && <span className="fd-hcap">{red.note ?? 'Closed'}</span>}
                   {all.length + free > 0 && <div className="fd-hchips">
                     {all.map((p) => <Chip key={p.id} {...p} />)}
                     {Array.from({ length: free }, (_, j) => <button key={j} type="button" className="fd-pc fd-free" title={`Book ${hourLabel(r.start, r.end)}`} aria-label={`Book ${hourLabel(r.start, r.end)}`} onClick={() => onBook!({ ...one, day: c.day })}><span aria-hidden>+</span><span className="fd-bk">Book</span></button>)}
