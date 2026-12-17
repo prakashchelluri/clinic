@@ -4,7 +4,10 @@
     {
       "name": "cubott-whatsapp",
       "runtimeExecutable": "cmd",
-      "runtimeArgs": ["/c", "cd /d ..\\clinic-whatsapp && npx tsx --env-file=.env src/server.ts"],
+      "runtimeArgs": [
+        "/c",
+        "cd /d ..\\clinic-whatsapp && npx tsx --env-file=.env src/server.ts"
+      ],
       "port": 3130,
       "autoPort": false,
       "env": {
@@ -234,6 +237,21 @@
         "PGLITE_DIR": "./data/pglite-audit2",
         "PORT": "3160",
         "UPLOAD_DIR": "./data/uploads-audit2"
+      }
+    },
+    {
+      "name": "cubott-staff",
+      "runtimeExecutable": "npx",
+      "runtimeArgs": [
+        "tsx",
+        "src/server.ts"
+      ],
+      "port": 3170,
+      "autoPort": false,
+      "env": {
+        "PGLITE_DIR": "./data/pglite-staff",
+        "PORT": "3170",
+        "UPLOAD_DIR": "./data/uploads-staff"
       }
     }
   ]

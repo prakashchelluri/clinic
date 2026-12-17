@@ -37,7 +37,7 @@ function useShown(): [Record<string, any>, (k: string, on: boolean | string) => 
 }
 
 type ChipP = { id: string; k: Kind; next?: boolean; tok?: string; name: string; tag: string; who: string; warn?: boolean; sel?: boolean; proc?: boolean; /** the procedure's name, after the patient */ sub?: string; /** more for the tooltip: the service, the time and room */ info?: string; /** a procedure's part of the hour: where it starts and how much it takes, 0–1 */ at?: [number, number]; /** a room booked for something else (meeting, cleaning …) */ book?: boolean; onClick: () => void; drag?: (e: DragEvent) => void };
-type Col = { key: string; head: React.ReactNode; day: string; ws: any[]; /** null: that day's check-ins are not loaded, the bookings carry the status */ visits: any[] | null; sits: any[]; room?: boolean; /** a room column's bookings that are not procedures */ books?: any[] };
+type Col = { key: string; head: React.ReactNode; day: string; ws: any[]; /** null: that day's check-ins are not loaded, the bookings carry the status */ visits: any[] | null; sits: any[]; room?: boolean; tech?: boolean; /** a room column's bookings that are not procedures */ books?: any[] };
 
 /** The one calendar on the Dashboard, for the desk and for doctors. Today is a column per doctor (and per room when asked for), Week is a column
  *  per day; both are the same grid, a row per booking hour, and `list` shows the same people as table rows under the same bar.
@@ -149,7 +149,9 @@ export function DaySchedule({ today, visitsToday, doctors, rooms, selectedId, ki
       .map((r) => ({ key: r.id, room: true, day, head: <b>{r.name}</b>, ws: [], visits: [], sits: procs.filter((p) => (p.roomId ?? '__none') === r.id), books: roomBooks(D, r.id) }));
     const inRoomCol = new Set(roomCols.map((c) => c.key));
     cols = [...onDocs.map((d): Col => ({ key: d.id, day, head: <b>{d.name}</b>, ws: D.windows.filter((w: any) => w.practitionerId === d.id), visits: visits.filter((v) => v.practitionerId === d.id),
-      sits: procsInDoc ? procs.filter((p) => p.practitionerId === d.id && !inRoomCol.has(p.roomId ?? '__none')) : [] })), ...roomCols];
+      sits: procsInDoc ? procs.filter((p) => p.practitionerId === d.id && !inRoomCol.has(p.roomId ?? '__none')) : [] })),
+      // a technician gets a column on the days they have sessions, so those are never invisible
+      ...(cfg?.technicians ?? []).map((t: any): Col => ({ key: t.id, day, head: <b>{t.name}</b>, tech: true, ws: [], visits: [], sits: procsInDoc ? procs.filter((p) => p.practitionerId === t.id && !inRoomCol.has(p.roomId ?? '__none')) : [] })).filter((c: Col) => c.sits.length), ...roomCols];
   }
   if (!cols.length) return sheet(<div className="py-10 text-center text-muted">Pick a doctor or room in Show to see the {week ? 'week' : 'day'}.</div>);
 
@@ -237,7 +239,7 @@ export function DaySchedule({ today, visitsToday, doctors, rooms, selectedId, ki
   const compact = (i: number, r: { start: string; end: string }) => calm && anchor >= 0 && i > anchor + 2 && !opened.has(r.start) && chipsAt(r).some((y) => y.k !== 'cancelled');
   const freeAt = (r: { start: string }, only?: Col) => (only ? [only] : cols).reduce((n, c) => { const ws = c.ws.filter((w) => w.startTime === r.start); return n + (ws.length === 1 && !(ws[0].effectiveCapacity === 0 && ws[0].reductions?.length) ? Math.max(0, ws[0].free) : 0); }, 0);
   const lineOf = (r: { start: string; end: string }, c: Col) => { const x = cell(c, r).chips.filter((y) => y.k !== 'cancelled'); const pr = x.filter((y) => y.proc).length; const b = x.length - pr; const f = kindF === 'proc' || c.room ? 0 : freeAt(r, c);
-    return [b && `${b} booked`, pr && `${pr} procedure${pr === 1 ? '' : 's'}`, f && `${f} free`].filter(Boolean).join(' · ') || (c.room ? 'Free' : c.ws.some((w) => w.startTime === r.start) ? 'Full' : 'Not in'); };
+    return [b && `${b} booked`, pr && `${pr} procedure${pr === 1 ? '' : 's'}`, f && `${f} free`].filter(Boolean).join(' · ') || (c.room || c.tech ? 'Free' : c.ws.some((w) => w.startTime === r.start) ? 'Full' : 'Not in'); };
   /** a room's hour: a line of time, each booking as wide as its time, the free time between them one + each; an overlap drops to a second line */
   const roomCell = (c: Col, r: { start: string; end: string }, key: string, nowC: string, chips: ChipP[]) => { const rid = week ? weekRoom : c.key; const canBook = !!onBook && cfg && rid !== '__none' && !gone(c.day, r.end);
                 const a0 = toMin(r.start), L = toMin(r.end) - a0 || 60; const lanes: number[] = [];
@@ -267,7 +269,7 @@ export function DaySchedule({ today, visitsToday, doctors, rooms, selectedId, ki
               const { wsAt, chips } = cell(c, r); const nowC = i === nowRow && c.day === today ? 'now' : ''; const key = c.key + r.start;
               const names = chips.length > 0 && <div className="fd-hchips">{chips.map((p) => <Chip key={p.id} {...p} />)}</div>;
               if (c.room) return roomCell(c, r, key, nowC, chips);
-              if (!wsAt.length) return <div key={key} className={`fd-hc ${chips.length ? '' : 'off'} ${nowC}`}>{names || (c.ws.length ? '' : 'Not in')}</div>;
+              if (!wsAt.length) return <div key={key} className={`fd-hc ${chips.length ? '' : 'off'} ${nowC}`}>{names || (c.ws.length || c.tech ? '' : 'Not in')}</div>;
               // "+ Book" and drop need one doctor's hour; two windows of the same doctor and hour (never meant to happen) book into the freer one
               const past = gone(c.day, r.end); const sameHour = wsAt.every((w) => w.practitionerId === wsAt[0].practitionerId && w.startTime === wsAt[0].startTime && w.endTime === wsAt[0].endTime);
               const one = wsAt.length === 1 || sameHour ? [...wsAt].sort((a, b) => b.free - a.free)[0] : null;

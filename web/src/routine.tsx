@@ -19,7 +19,7 @@ export function routineSummary(r?: Routine | null) {
 }
 
 /** Weekday rows with hour chips. Set once; windows for every day are generated from it. */
-export function RoutineEditor({ value, onChange }: { value: Routine; onChange: (r: Routine) => void }) {
+export function RoutineEditor({ value, onChange, noCapacity }: { value: Routine; onChange: (r: Routine) => void; noCapacity?: boolean }) {
   const set = (d: string, ranges: [string, string][]) => onChange({ ...value, days: { ...value.days, [d]: ranges } });
   const toggle = (d: string) => set(d, value.days[d]?.length ? [] : [['10:00', '13:00']]);
   const monday = value.days['1'] ?? [];
@@ -49,7 +49,7 @@ export function RoutineEditor({ value, onChange }: { value: Routine; onChange: (
       </div>
       {monday.length > 0 && <button type="button" className="btn btn-sm" onClick={() => onChange({ ...value, days: Object.fromEntries(Object.keys(value.days).map((d) => [d, value.days[d]?.length ? monday : []])) })}>Copy Monday to all working days</button>}
       <div className="grid grid-cols-2 gap-3 pt-3 border-t border-line">
-        <div><label className="label">Patients per hour</label><NumInput max={99} className="input" value={value.capacity} onChange={(e) => onChange({ ...value, capacity: Number(e.target.value), windowMinutes: 60 })} /></div>
+        {!noCapacity && <div><label className="label">Patients per hour</label><NumInput max={99} className="input" value={value.capacity} onChange={(e) => onChange({ ...value, capacity: Number(e.target.value), windowMinutes: 60 })} /></div>}
       </div>
     </div>
   );

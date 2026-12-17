@@ -31,7 +31,7 @@ const TYPE_LABEL: Record<string, string> = { proc: 'Procedure', consult: 'Consul
 /** Consultation or procedure: what the call is about */
 const isProc = (r: any) => PROC.includes(r.kind) || isConfirm(r);
 /** The reason, short: the table's one line */
-const reason = (r: any): string => (r.items?.length > 1 ? `Book ${r.items.length} procedures` : undefined) ?? ({ review: 'Review visit', missed_visit: "Didn't come", missed_sitting: "Didn't come", advised: 'Advised · patient deciding', confirm_week: 'Confirm session · a week before', confirm_day: 'Confirm session · the day before', balance: 'Payment due' } as Record<string, string>)[r.kind]
+const reason = (r: any): string => (r.items?.length > 1 ? `Book ${r.items.length} procedures` : undefined) ?? ({ review: 'Review visit', missed_visit: "Didn't come", missed_sitting: "Didn't come", advised: 'Advised', confirm_week: 'Confirm · week before', confirm_day: 'Confirm · day before', balance: 'Payment due' } as Record<string, string>)[r.kind]
   ?? (/to book/.test(r.what) ? 'Book next session' : 'Book first session');
 const refresh = () => ['followups', 'worklist', 'bookings', 'orders'].forEach((k) => qc.invalidateQueries({ queryKey: [k] }));
 
@@ -119,14 +119,13 @@ export function Calls() {
     { key: 'phone', label: 'Phone', csv: (r) => r.patient.phone, cell: (r) => r.patient.phone ? <b className="whitespace-nowrap font-bold tabular-nums">{r.patient.phone}</b> : <span className="text-muted">No phone</span> },
     { key: 'presc', label: 'Prescribed on', sort: (r) => advisedDay(r), csv: (r) => advisedDay(r), cell: (r) => <span className="whitespace-nowrap">{advisedDay(r) ? advisedDay(r) === now ? 'Today' : fmtDate(advisedDay(r)) : <span className="text-muted">—</span>}</span> },
     { key: 'reason', label: 'Reason', sort: (r) => reason(r), csv: (r) => `${reason(r)}: ${r.what}`, cell: (r) => <span title={r.what} className="whitespace-nowrap">{reason(r)}</span> },
-    { key: 'stage', label: 'Stage', sort: (r) => STAGES.findIndex(([k]) => k === r.stage), csv: (r) => STAGE_LABEL[r.stage] ?? '', cell: (r) => <span title={lastCallTip(r)} className={`whitespace-nowrap ${r.lastCall ? 'cursor-help' : ''}`}>{STAGE_LABEL[r.stage] ?? ''}{r.lastCall?.outcome === 'no_answer' ? <span className="text-muted"> · no answer</span> : null}</span> },
+    { key: 'stage', label: 'Stage', sort: (r) => STAGES.findIndex(([k]) => k === r.stage), csv: (r) => `${STAGE_LABEL[r.stage] ?? ''} · ${lastContact(r)}`, cell: (r) => <span title={lastCallTip(r)} className={`whitespace-nowrap ${r.lastCall ? 'cursor-help' : ''}`}>{STAGE_LABEL[r.stage] ?? ''}{r.lastCall?.outcome === 'no_answer' ? <span className="text-muted"> · no answer</span> : null}</span> },
     { key: 'due', label: 'Next call', fixed: true, sort: (r) => noCall(r) ? '9999' : callOn(r), csv: (r) => noCall(r) ? '' : callOn(r), cell: (r) => {
       if (noCall(r)) return <span className="text-muted">—</span>;
       const d = callOn(r); const n = days(d);
       return <span className="whitespace-nowrap"><b className="font-semibold">{n === 0 ? 'Today' : n === 1 ? 'Tomorrow' : fmtDate(d)}</b>{n < 0 && <span className="text-[12.5px] font-medium text-rose"> · {overdue(-n)}</span>}</span>;
     } },
     { key: 'agreed', label: 'Agreed date', sort: (r) => agreedDay(r), csv: (r) => agreedDay(r), cell: (r) => <span className="whitespace-nowrap">{agreedDay(r) ? `${fmtDate(agreedDay(r))}${r.sitting ? `, ${fmtTime(r.sitting.startTime)}` : ''}` : <span className="text-muted">—</span>}</span> },
-    { key: 'last', label: 'Last contact', sort: (r) => r.lastCall?.at ?? '', csv: (r) => lastContact(r), cell: (r) => <span className={`whitespace-nowrap ${r.lastCall ? '' : 'text-muted'}`}>{lastContact(r)}</span> },
     { key: 'type', label: 'Type', sort: (r) => typeOf(r), csv: (r) => TYPE_LABEL[typeOf(r)], cell: (r) => <Chip tone={typeOf(r) === 'proc' ? 'sage' : typeOf(r) === 'payment' ? 'rose' : 'clay'}>{TYPE_LABEL[typeOf(r)]}</Chip> },
     { key: 'act', label: '', fixed: true, align: 'right', className: 'dt-act', cell: (r) => (
       // one clear action: Log call opens the drawer with every outcome; the everyday ones are also in the menu
@@ -147,8 +146,8 @@ export function Calls() {
   const bar = <>
     {[['now', 'To do now'] as [string, string], ...STAGES, ['all', 'All'] as [string, string]].map(([k, l]) => <button key={k} type="button" className={`toggle-opt ${!old && stage === k ? 'on' : ''}`} aria-pressed={!old && stage === k} title={k === 'later' ? 'Slow day? Call leads' : k === 'now' ? 'Prescribed today, and calls due today or overdue' : undefined} onClick={() => { setOld(false); setStage(k); }}>{l} <b className="ml-1">{count(k)}</b></button>)}
     <span className="mx-1 h-5 w-px bg-line" aria-hidden="true" />
-    <span className="text-[12.5px] text-muted">Prescribed from</span><input type="date" aria-label="Prescribed from" className="input !w-auto !py-1" max={to || now} value={from} onChange={(e) => setFrom(e.target.value)} />
-    <span className="text-[12.5px] text-muted">to</span><input type="date" aria-label="Prescribed to" className="input !w-auto !py-1" min={from} max={now} value={to} onChange={(e) => setTo(e.target.value)} />
+    <span className="text-[12.5px] text-muted">Prescribed from</span><input type="date" aria-label="Prescribed from" className="input !w-36 !py-1" max={to || now} value={from} onChange={(e) => setFrom(e.target.value)} />
+    <span className="text-[12.5px] text-muted">to</span><input type="date" aria-label="Prescribed to" className="input !w-36 !py-1" min={from} max={now} value={to} onChange={(e) => setTo(e.target.value)} />
     {(from || to) && <button type="button" className="btn btn-sm" onClick={() => { setFrom(''); setTo(''); }}>Clear dates</button>}
   </>;
   const row = all.find((r) => r.key === open) ?? null;

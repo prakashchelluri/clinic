@@ -36,8 +36,9 @@ export function StaffTab({ cfg, onSaved }: { cfg: any; onSaved: () => void }) {
     ...pracs.filter((p) => !us.some((u) => u.practitionerId === p.id)).map((p) => ({ user: null, prac: p }))]
     .map((x) => ({ ...x, name: x.user?.name ?? x.prac.name, active: x.user ? x.user.active : x.prac.active !== false }))
     .sort((a, b) => Number(!!b.prac) - Number(!!a.prac) || a.name.localeCompare(b.name));
-  const rows = people.filter((x) => show === 'inactive' ? !x.active : x.active && (show === 'all' || !!x.prac));
-  const count = (s: Show) => people.filter((x) => s === 'inactive' ? !x.active : x.active && (s === 'all' || !!x.prac)).length;
+  const isDoc = (x: any) => !!x.prac && x.prac.kind !== 'technician';
+  const rows = people.filter((x) => show === 'inactive' ? !x.active : x.active && (show === 'all' || isDoc(x)));
+  const count = (s: Show) => people.filter((x) => s === 'inactive' ? !x.active : x.active && (s === 'all' || isDoc(x))).length;
   const open = (x: any) => setEdit({ userId: x.user?.id ?? null, pracId: x.prac?.id ?? null, name: x.name, email: x.user?.email ?? '', roles: x.user?.roles ?? [],
     consults: !!x.prac && x.prac.kind !== 'technician', tech: x.prac?.kind === 'technician', skills: x.prac?.skills ?? [], wasConsulting: !!x.prac, regNo: x.prac?.regNo ?? '', qualification: x.prac?.qualification ?? '',
     routine: x.prac?.routine ?? DEFAULT_ROUTINE, routineAt: JSON.stringify(x.prac?.routine ?? null), signIn: !!x.user, active: x.active, owner: !!x.user?.roles?.includes('owner') });
@@ -55,9 +56,9 @@ export function StaffTab({ cfg, onSaved }: { cfg: any; onSaved: () => void }) {
             <thead><tr><th className="pl-4">Name</th><th>Roles</th><th>Consults</th><th>Sign-in</th></tr></thead>
             <tbody>{rows.map((x) => (
               <tr key={x.user?.id ?? x.prac.id} className={`cursor-pointer hover:bg-surface-2 ${x.active ? '' : 'opacity-60'}`} onClick={() => open(x)}>
-                <td className="pl-4"><button type="button" className="text-left" onClick={(e) => { e.stopPropagation(); open(x); }}><b className="block font-medium">{x.name}</b>{x.prac && <span className="text-xs text-muted">{[x.prac.qualification, x.prac.regNo && `Reg. ${x.prac.regNo}`].filter(Boolean).join(' · ') || 'Doctor'}</span>}</button></td>
+                <td className="pl-4"><button type="button" className="text-left" onClick={(e) => { e.stopPropagation(); open(x); }}><b className="block font-medium">{x.name}</b>{x.prac && <span className="text-xs text-muted">{[x.prac.qualification, x.prac.regNo && `Reg. ${x.prac.regNo}`].filter(Boolean).join(' · ') || (isDoc(x) ? 'Doctor' : 'Technician')}</span>}</button></td>
                 <td><div className="flex flex-wrap gap-1">{(x.user?.roles ?? []).map((r: string) => <Chip key={r} tone={r === 'owner' ? 'clay' : ''}>{roleName(r)}</Chip>)}{!x.user && <span className="text-xs text-muted">—</span>}</div></td>
-                <td className="text-ink-2">{x.prac && x.prac.active !== false ? routineSummary(x.prac.routine) : <span className="text-muted">—</span>}</td>
+                <td className="text-ink-2">{isDoc(x) && x.prac.active !== false ? routineSummary(x.prac.routine) : <span className="text-muted">—</span>}</td>
                 <td>{!x.user ? <span className="text-xs text-muted">Does not sign in</span> : x.user.active && x.user.mustChangePassword ? <Chip tone="amber">First password not changed</Chip> : <span className="text-xs text-muted">{x.user.email}</span>}</td>
               </tr>))}</tbody>
           </table>)}
@@ -130,7 +131,7 @@ function PersonDrawer({ value, cfg, me, iAmOwner, roleList, onClose, onDone, onS
         </div>}
         {tab === 'hours' && onCalendar && <div className="space-y-3">
           <div className="flex flex-wrap items-center gap-2"><span className="text-sm text-muted mr-auto">Set the week once; every day's OP hours come from it.</span>{f.pracId && f.wasConsulting && <button type="button" className="btn btn-sm" onClick={() => setDayFor(true)}><Icon name="calendar" className="h-3.5 w-3.5" />Change one day</button>}</div>
-          <RoutineEditor value={f.routine} onChange={(r) => set('routine', r)} />
+          <RoutineEditor noCapacity={f.tech} value={f.routine} onChange={(r) => set('routine', r)} />
         </div>}
         {tab === 'signin' && <div className="space-y-3">
           {!f.userId && <label className="flex items-start gap-3 text-sm"><input type="checkbox" className="mt-0.5 accent-clay" checked={f.signIn} onChange={(e) => set('signIn', e.target.checked)} /><span><b className="block font-medium">Signs in to the app</b><span className="text-xs text-muted">The app makes a first password and shows it once after you save.</span></span></label>}
