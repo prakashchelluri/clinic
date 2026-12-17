@@ -585,12 +585,6 @@ export function procedureRoutes(app: FastifyInstance) {
     }
     // Start needs the procedure consent on file; the first Start records it on the patient (paper form filed), so later sittings don't ask
     if (body.state === 'in_progress' && cur.state !== 'in_progress' && cur.procedureId) {
-      const pr = await tx.select({ pricing: procedureCatalog.pricing }).from(procedureCatalog).where(eq(procedureCatalog.id, cur.procedureId)).then((r) => r[0]);
-      if (pr?.pricing === 'upfront') { // paid in full before it starts
-        const c = await tx.select().from(course).where(and(eq(course.tenantId, t), eq(course.recommendationId, cur.recommendationId))).then((r) => r[0]);
-        const left = c ? (await standing(tx, t, c)).stillToPayPaise : null;
-        if (left === null || left > 0) throw new HttpError(409, 'PAY_UPFRONT_FIRST', { stillToPayPaise: left });
-      }
       if ((await procedureConsent(tx, t, cur)).consentNeeded) {
         if (body.consent !== true) throw new HttpError(409, 'CONSENT_NEEDED');
         // a signature from the tablet must be a document of this same patient, in this clinic
@@ -640,6 +634,18 @@ export function procedureRoutes(app: FastifyInstance) {
     if (body.state === 'completed') await drawSitting(tx, req.ctx, ps);
     else if (cur.state === 'completed') await reverseSitting(tx, req.ctx, id, body.state === 'cancelled' ? 'Session cancelled' : `Session moved back to ${body.state.replace('_', ' ')}`);
     await emit(tx, req.ctx, `procedure_session.${body.state}`, 'procedure_session', id, { reason: body.reason, ...(body.state === 'in_progress' && body.consent !== undefined ? { consent: body.consent } : {}) });
+    // money still owed past the session the clinic wants it by: the patient is reminded and the desk is told, the session is never blocked
+    if (cur.state !== body.state && (body.state === 'in_progress' || body.state === 'completed')) {
+      const set = (await tx.select({ s: tenant.settings }).from(tenant).where(eq(tenant.id, t)).then((r) => r[0]))?.s as any; const by = Number(set?.payDueSession ?? 2);
+      const c = await tx.select().from(course).where(and(eq(course.tenantId, t), eq(course.recommendationId, ps.recommendationId))).then((r) => r[0]);
+      const owingPaise = c ? (await standing(tx, t, c)).stillToPayPaise : 0;
+      if (owingPaise > 0 && body.state === 'in_progress' && ps.sittingNo >= by) return { ...ps, owingPaise, payDueSession: by };
+      if (owingPaise > 0 && body.state === 'completed' && ps.sittingNo === Math.max(1, by - 1)) {
+        const p = await tx.select().from(patient).where(eq(patient.id, ps.patientId)).then((r) => r[0]);
+        if (p?.phone && !p.noWhatsapp) await tx.insert(message).values({ tenantId: t, patientId: p.id, kind: 'balance_due', channel: 'whatsapp', toPhone: p.phone, params: {},
+          body: `Hello ${p.fullName.split(' ')[0]}, a reminder: ₹${(owingPaise / 100).toLocaleString('en-IN')} is still to be paid on your treatment. The full amount is due by session ${by}.`, status: 'pending' });
+      }
+    }
     return ps;
   });
 

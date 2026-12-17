@@ -206,19 +206,21 @@ function ClinicTab({ cfg, onSaved }: { cfg: any; onSaved: () => void }) {
 /* ---------------- Billing & payments: GST, the UPI QR, expense categories ---------------- */
 function BillingTab({ cfg, onSaved }: { cfg: any; onSaved: () => void }) {
   const s = cfg.tenant.settings ?? {};
-  const init = { upiId: s.upiId ?? '', gstin: s.gstin ?? '' };
+  const init = { upiId: s.upiId ?? '', gstin: s.gstin ?? '', payDueSession: String(s.payDueSession ?? 2), estimateTerms: s.estimateTerms ?? '' };
   const [f, setF] = useState(init);
   const dirty = JSON.stringify(f) !== JSON.stringify(init);
   const upiBad = !!f.upiId.trim() && !/^[a-zA-Z0-9._-]{2,64}@[a-zA-Z0-9]{2,64}$/.test(f.upiId.trim());
   const gstBad = !!f.gstin.trim() && !validGstin(f.gstin.trim().toUpperCase());
-  const save = useMutation({ mutationFn: () => patch('/admin/clinic', { settings: { upiId: f.upiId.trim(), gstin: f.gstin.trim().toUpperCase() } }), onSuccess: () => { toast('Billing saved'); onSaved(); }, onError: (e: any) => toast(errText(e), 'err') });
+  const save = useMutation({ mutationFn: () => patch('/admin/clinic', { settings: { upiId: f.upiId.trim(), gstin: f.gstin.trim().toUpperCase(), payDueSession: Number(f.payDueSession), estimateTerms: f.estimateTerms.trim() } }), onSuccess: () => { toast('Billing saved'); onSaved(); }, onError: (e: any) => toast(errText(e), 'err') });
   return (
     <div className="space-y-4">
       <div className="card space-y-3">
         <div className="card-title">Tax and payments</div>
         <div><label className="label" htmlFor="cl-gstin">GSTIN (leave empty if not registered)</label><input id="cl-gstin" className={`input uppercase ${gstBad ? '!border-rose' : ''}`} maxLength={15} value={f.gstin} onChange={(e) => setF((p) => ({ ...p, gstin: e.target.value.toUpperCase().replace(/[^0-9A-Z]/g, '') }))} /><div className={`mt-1 text-xs ${gstBad ? 'text-rose' : 'text-muted'}`}>{gstBad ? (f.gstin.trim().length < 15 ? 'A GSTIN has 15 letters and numbers.' : 'This is not a valid GSTIN: check each character against the registration certificate.') : 'With a GSTIN, invoices issued from now print as a Tax Invoice with CGST and SGST per rate. Without one, as a Bill of Supply. Invoices already issued do not change.'}</div></div>
         <div><label className="label" htmlFor="cl-upi">UPI ID for payments</label><input id="cl-upi" className={`input ${upiBad ? '!border-rose' : ''}`} maxLength={130} value={f.upiId} onChange={(e) => setF((p) => ({ ...p, upiId: e.target.value.replace(/\s/g, '') }))} placeholder="clinic@okhdfc" /><div className={`mt-1 text-xs ${upiBad ? 'text-rose' : 'text-muted'}`}>{upiBad ? 'Write it as name@bank, e.g. clinic@okhdfc.' : 'The pharmacy shows a QR code with the amount filled in.'}</div></div>
-        <div className="flex justify-end gap-2"><button type="button" className="btn btn-ghost" disabled={!dirty} onClick={() => setF(init)}>Discard</button><button type="button" className="btn btn-primary" disabled={!dirty || save.isPending || upiBad || gstBad} onClick={() => save.mutate()}><Icon name="check" />Save</button></div>
+        <div><label className="label" htmlFor="cl-due">Full payment for a procedure due by session</label><input id="cl-due" className="input !w-24" inputMode="numeric" maxLength={2} value={f.payDueSession} onChange={(e) => setF((p) => ({ ...p, payDueSession: e.target.value.replace(/\D/g, '') }))} /><div className="mt-1 text-xs text-muted">The patient is reminded and the desk told when money is still owed by then. No session is ever blocked.</div></div>
+        <div><label className="label" htmlFor="cl-terms">Estimate terms</label><textarea id="cl-terms" rows={3} maxLength={1000} className="input" placeholder={`The full amount is due by session ${f.payDueSession || 2}.`} value={f.estimateTerms} onChange={(e) => setF((p) => ({ ...p, estimateTerms: e.target.value }))} /><div className="mt-1 text-xs text-muted">Printed on estimates made from now.</div></div>
+        <div className="flex justify-end gap-2"><button type="button" className="btn btn-ghost" disabled={!dirty} onClick={() => setF(init)}>Discard</button><button type="button" className="btn btn-primary" disabled={!dirty || save.isPending || upiBad || gstBad || !(Number(f.payDueSession) >= 1 && Number(f.payDueSession) <= 20)} onClick={() => save.mutate()}><Icon name="check" />Save</button></div>
       </div>
       <div className="card-title !mt-6">Expense categories</div>
       <NameListEditor title="Categories" noun="category" items={cfg.expenseCategories ?? []} max={40} maxLen={40} placeholder="e.g. Laundry" hint="What an expense can be for, in Accounts. Expenses already entered keep their category." onSave={(expenseCategories) => patch('/admin/clinic', { settings: { expenseCategories } })} onSaved={() => { qc.invalidateQueries({ queryKey: ['expenses'] }); onSaved(); }} />

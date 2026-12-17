@@ -96,16 +96,18 @@ export async function ensureCourse(tx: Tx, ctx: Ctx, recommendationId: string, s
   const proc = await tx.select().from(procedureCatalog).where(eq(procedureCatalog.id, rec.procedureId)).then((r) => r[0]);
   const sittings = rec.sittings ?? 1; const pkg = rec.package;
   const custom = rec.amountPaise != null && rec.amountPaise > 0; // the doctor's price (or the package share) beats the list
-  const total = custom ? rec.amountPaise! : stdTotal(proc, sittings);
+  // an accepted estimate is the price (its discount included: nothing more is taken off later)
+  const est = await tx.select().from(quote).where(and(eq(quote.tenantId, t), eq(quote.recommendationId, rec.id), eq(quote.status, 'agreed'), sql`${quote.acceptedAt} is not null`)).then((r) => r.find((q) => q.sittings === sittings));
+  const total = est ? est.totalPaise : custom ? rec.amountPaise! : stdTotal(proc, sittings);
   if (!total) throw new HttpError(400, 'NO_PRICE_ON_THE_PRICE_LIST');
-  const list = custom ? total : Math.max(total, stdTotal(proc, sittings));
+  const list = est || custom ? total : Math.max(total, stdTotal(proc, sittings));
   // for the accounts: where the price came from, the standard price for the same sittings, and the doctor who set their own
   const standardPaise = stdTotal(proc, sittings) || null;
   const priceBy = custom && !pkg ? await tx.select({ n: practitioner.name }).from(encounter).leftJoin(practitioner, eq(practitioner.id, encounter.practitionerId)).where(eq(encounter.id, rec.encounterId)).then((x) => x[0]?.n ?? null) : null;
   // valid till: the date set on the plan, or none when it has no expiry, or a package's months from today
   const validUntil = rec.noExpiry ? null : rec.validUntil ?? (pkg ? addMonths(todayIn(ctx.timezone), pkg.validMonths) : validTill(proc, todayIn(ctx.timezone)));
   const [row] = await tx.insert(course).values({ tenantId: t, patientId: rec.patientId, recommendationId: rec.id, procedureId: rec.procedureId, sittings, listPaise: list, totalPaise: total, agreedBy: ctx.name,
-    priceSource: pkg ? 'package' : custom ? 'doctor' : 'standard', standardPaise, priceBy, packageName: pkg?.name ?? null, packageGroup: pkg?.group ?? null, validUntil }).returning();
+    priceSource: pkg ? 'package' : est ? 'estimate' : custom ? 'doctor' : 'standard', standardPaise, priceBy, packageName: pkg?.name ?? null, packageGroup: pkg?.group ?? null, validUntil }).returning();
   await tx.update(quote).set({ status: 'agreed' }).where(and(eq(quote.tenantId, t), eq(quote.recommendationId, rec.id), eq(quote.status, 'open')));
   await emit(tx, ctx, 'course.agreed', 'course', row.id, { totalPaise: total, listPaise: list, sittings, packageId: pkg?.id ?? null, priceSource: row.priceSource, standardPaise, priceBy });
   if (pkg && siblings) {

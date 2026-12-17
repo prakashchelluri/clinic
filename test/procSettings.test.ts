@@ -46,8 +46,7 @@ test('a procedure with its sessions: upfront total, each session its own length 
   // booked with the session's own length (15 min for the patch test) unless the desk picks one
   const ps = (await owner('POST', '/procedure-sessions', { recommendationId: rec.id, day: today(), startTime: '17:00', minutes: 30, autoMinutes: true, practitionerId: doc, force: true })).body;
   assert.equal(ps.endTime, '17:15');
-  // upfront: it does not start until the whole total is paid
-  assert.equal((await owner('PATCH', `/procedure-sessions/${ps.id}`, { state: 'in_progress', consent: true })).body.code, 'PAY_UPFRONT_FIRST');
+  // one price for the course; a session is never blocked for money
   assert.equal((await owner('POST', '/bills', { patientId: pt.id, idempotencyKey: 'tattoo-upfront-1', lines: [{ recommendationId: rec.id }], parts: [{ method: 'cash', amountPaise: 900000 }] })).status, 200, 'invoiced and paid in full');
   assert.equal((await owner('PATCH', `/procedure-sessions/${ps.id}`, { state: 'in_progress', consent: true })).status, 200);
   assert.equal((await owner('PATCH', `/procedure-sessions/${ps.id}`, { state: 'completed' })).status, 200);

@@ -11,8 +11,8 @@ type Row = { name: string; minutes: string; gapDays: string; note: string; docto
 export const sessionsOf = (p: any): SessionDef[] => p?.sessions?.length ? p.sessions
   : Array.from({ length: p?.typicalSittings || 1 }, (_, i) => ({ name: `Session ${i + 1}`, minutes: p?.typicalMinutes ?? 30, gapDays: i ? 28 : 0 }));
 /** The standard price for N sessions: an upfront total when it is the full set of sessions, else the price per session × N. */
-export const stdTotal = (p: any, n: number) => p?.pricing === 'upfront' && p.totalPaise && n === sessionsOf(p).length ? p.totalPaise : (p?.pricePaise ?? 0) * n;
-export const pricingText = (p: any) => p?.pricing === 'upfront' && p.totalPaise ? `${money(p.totalPaise)} upfront` : p?.pricePaise != null ? `${money(p.pricePaise)} a session` : '—';
+export const stdTotal = (p: any, n: number) => p?.totalPaise && n === sessionsOf(p).length ? p.totalPaise : (p?.pricePaise ?? 0) * n;
+export const pricingText = (p: any) => p?.pricePaise != null || p?.totalPaise ? money(stdTotal(p, sessionsOf(p).length)) : '—';
 export const validText = (p: any) => p?.validFor ? `${p.validFor} ${p.validUnit === 'days' ? 'day' : 'month'}${p.validFor === 1 ? '' : 's'}` : 'No expiry';
 
 /** Add or edit a procedure with every one of its sessions: like the treatment form the clinic knows (Eka's "Add package"),
@@ -21,8 +21,8 @@ export const validText = (p: any) => p?.validFor ? `${p.validFor} ${p.validUnit 
 export function ProcedureForm({ value, cfg, onClose, onSaved }: { value: any; cfg: any; onClose: () => void; onSaved: () => void }) {
   const toRow = (s: SessionDef): Row => ({ name: s.name, minutes: String(s.minutes), gapDays: String(s.gapDays ?? 0), note: s.note ?? '', doctorMinutes: s.doctorMinutes ? String(s.doctorMinutes) : '' });
   const [f, setF] = useState({
-    name: value.name ?? '', practitionerId: value.practitionerId ?? '', pricing: (value.pricing ?? 'per_session') as 'upfront' | 'per_session',
-    total: value.totalPaise ? String(value.totalPaise / 100) : '', per: value.pricePaise != null ? String(value.pricePaise / 100) : '',
+    name: value.name ?? '', practitionerId: value.practitionerId ?? '',
+    total: value.totalPaise ? String(value.totalPaise / 100) : value.pricePaise != null ? String((value.pricePaise * sessionsOf(value).length) / 100) : '',
     validFor: value.validFor ? String(value.validFor) : '', validUnit: (value.validUnit ?? 'months') as 'days' | 'months', noExpiry: !value.validFor,
     bufferMinutes: String(value.bufferMinutes ?? 0), requiredCapability: value.requiredCapability ?? '', taxRateBp: value.taxRateBp ?? 0, requiresMainDoctor: !!value.requiresMainDoctor, performer: value.performer ?? 'doctor', active: value.active !== false,
     consentText: value.consentText ?? '', consentMonths: value.id && value.consentMonths == null ? '' : String(value.consentMonths ?? 12),
@@ -35,13 +35,14 @@ export function ProcedureForm({ value, cfg, onClose, onSaved }: { value: any; cf
   const delRow = (i: number) => setRows((r) => r.filter((_, j) => j !== i).map((x, j) => ({ ...x, name: /^Session \d+$/.test(x.name) ? `Session ${j + 1}` : x.name, gapDays: j === 0 ? '0' : x.gapDays })));
   const setCount = (n: number) => { if (n < 1 || n > 60) return; if (n > rows.length) for (let k = rows.length; k < n; k++) addRow(); else setRows((r) => r.slice(0, n)); };
   const caps = [...new Set<string>(cfg.rooms.flatMap((r: any) => r.capabilities))];
-  const n = rows.length; const total = toPaise(f.total); const per = toPaise(f.per);
+  const n = rows.length; const total = toPaise(f.total);
   const rowBad = (x: Row, i: number) => !x.name.trim() || !(Number(x.minutes) >= 5 && Number(x.minutes) <= 600) || (i > 0 && !(Number(x.gapDays) >= 0 && Number(x.gapDays) <= 365));
-  const bad = { name: !f.name.trim(), price: f.pricing === 'upfront' ? !(total > 0) : f.per === '' || per < 0, valid: !f.noExpiry && !(Number(f.validFor) >= 1 && Number(f.validFor) <= 60), rows: rows.some(rowBad), consent: f.consentMonths !== '' && !(Number(f.consentMonths) >= 1 && Number(f.consentMonths) <= 120) };
+  const bad = { name: !f.name.trim(), price: f.total === '' || total < 0, valid: !f.noExpiry && !(Number(f.validFor) >= 1 && Number(f.validFor) <= 60), rows: rows.some(rowBad), consent: f.consentMonths !== '' && !(Number(f.consentMonths) >= 1 && Number(f.consentMonths) <= 120) };
   const save = useMutation({
     mutationFn: () => {
-      const b = { name: f.name.trim(), practitionerId: f.practitionerId || null, pricing: f.pricing,
-        ...(f.pricing === 'upfront' ? { totalPaise: total } : { pricePaise: per, totalPaise: null }),
+      const b = { name: f.name.trim(), practitionerId: f.practitionerId || null,
+        // one price for the full course; the per-session share is kept for a session added or removed later
+        ...(total > 0 ? { pricing: 'upfront' as const, totalPaise: total } : { pricing: 'per_session' as const, pricePaise: 0, totalPaise: null }),
         validFor: f.noExpiry ? null : Number(f.validFor), validUnit: f.noExpiry ? null : f.validUnit,
         sessions: rows.map((x, i) => ({ name: x.name.trim(), minutes: Number(x.minutes), gapDays: i ? Number(x.gapDays) || 0 : 0, ...(x.note.trim() ? { note: x.note.trim() } : {}), ...(Number(x.doctorMinutes) ? { doctorMinutes: Math.min(600, Number(x.doctorMinutes)) } : {}) })),
         performer: f.performer,
@@ -50,7 +51,7 @@ export function ProcedureForm({ value, cfg, onClose, onSaved }: { value: any; cf
       return value.id ? patch(`/admin/procedures/${value.id}`, b) : post('/admin/procedures', b);
     },
     onSuccess: () => { toast(value.id ? 'Procedure saved' : 'Procedure added'); onSaved(); onClose(); },
-    onError: (e: any) => toast(e?.body?.code === 'UPFRONT_NEEDS_A_TOTAL' ? 'Upfront needs a total price.' : errText(e), 'err'),
+    onError: (e: any) => toast(errText(e), 'err'),
   });
   const th = 'px-3 py-2 text-left text-[11px] font-semibold uppercase tracking-wider text-muted';
   return (
@@ -62,10 +63,7 @@ export function ProcedureForm({ value, cfg, onClose, onSaved }: { value: any; cf
         </div>
         <div className="grid items-end gap-4 sm:grid-cols-[auto_auto_1fr_1.3fr]">
           <div><span className="label">No. of sessions</span><div className="flex items-center gap-1"><button type="button" className="btn btn-icon" aria-label="One session less" disabled={n <= 1} onClick={() => setCount(n - 1)}>−</button><span className="w-9 text-center text-[15px] font-semibold" aria-live="polite">{String(n).padStart(2, '0')}</span><button type="button" className="btn btn-icon" aria-label="One session more" disabled={n >= 60} onClick={() => setCount(n + 1)}>+</button></div></div>
-          <div><span className="label">Pricing model</span><div className="flex gap-1" role="radiogroup" aria-label="Pricing model">{([['upfront', 'Upfront'], ['per_session', 'Per session']] as const).map(([v, l]) => <button key={v} type="button" role="radio" aria-checked={f.pricing === v} className={`toggle-opt ${f.pricing === v ? 'on' : ''}`} onClick={() => set('pricing', v)}>{l}</button>)}</div></div>
-          {f.pricing === 'upfront'
-            ? <div><label className="label" htmlFor="pf-total">Total price (₹)</label><MoneyInput id="pf-total" value={f.total} onChange={(v) => set('total', v)} /><div className="mt-1 text-xs text-muted">{total > 0 ? `${money(Math.round(total / n))} a session · paid in full before the first session` : 'Paid in full before the first session'}</div></div>
-            : <div><label className="label" htmlFor="pf-per">Price per session (₹)</label><MoneyInput id="pf-per" value={f.per} onChange={(v) => set('per', v)} /><div className="mt-1 text-xs text-muted">{per > 0 ? `${money(per * n)} for ${n} session${n === 1 ? '' : 's'} · each paid on its day` : 'Each session paid on its day'}</div></div>}
+          <div><label className="label" htmlFor="pf-total">Price for the full course (₹)</label><MoneyInput id="pf-total" value={f.total} onChange={(v) => set('total', v)} /><div className="mt-1 text-xs text-muted">{total > 0 ? `${n} session${n === 1 ? '' : 's'} · about ${money(Math.round(total / n / 100) * 100)} each` : '0 = free'}</div></div>
           <div><span className="label">Expiry</span><div className="flex flex-wrap items-center gap-2 text-sm">
             <span className="text-muted">Valid for</span><NumInput aria-label="Valid for" max={60} disabled={f.noExpiry} className={`input !w-16 ${bad.valid ? '!border-rose' : ''}`} value={f.noExpiry ? '' : f.validFor} onChange={(e) => set('validFor', e.target.value)} />
             <select aria-label="Days or months" className="input !w-auto" disabled={f.noExpiry} value={f.validUnit} onChange={(e) => set('validUnit', e.target.value)}><option value="months">months</option><option value="days">days</option></select>

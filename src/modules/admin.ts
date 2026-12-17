@@ -46,6 +46,8 @@ export function adminRoutes(app: FastifyInstance) {
     if (body.settings?.labTestPrices !== undefined) body.settings.labTestPrices = z.record(z.string().trim().min(1).max(60), z.number().int().min(100).max(10_000_000)).parse(body.settings.labTestPrices);
     if (body.settings?.expenseCategories !== undefined) body.settings.expenseCategories = NameList(40, 40).parse(body.settings.expenseCategories);
     if (body.settings?.discountCapPct !== undefined) body.settings.discountCapPct = z.number().int().min(0).max(100).parse(body.settings.discountCapPct);
+    if (body.settings?.payDueSession !== undefined) body.settings.payDueSession = z.number().int().min(1).max(20).parse(body.settings.payDueSession);
+    if (body.settings?.estimateTerms !== undefined) body.settings.estimateTerms = z.string().trim().max(1000).parse(body.settings.estimateTerms);
     if (body.settings && 'security' in body.settings) throw new HttpError(403, 'FORBIDDEN:owner');
     // roles change only through /admin/roles, which checks that nobody hands out what they do not hold themselves
     if (body.settings && ('roles' in body.settings || 'roleNames' in body.settings)) throw new HttpError(400, 'USE_ROLES_SETTINGS');

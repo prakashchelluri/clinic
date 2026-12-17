@@ -75,11 +75,11 @@ test('quote: priced from the plan, valid for N days, replaced by a newer one, be
   assert.equal((await owner('POST', '/quotes', { recommendationId: rec.id, totalPaise: 1200000 })).status, 400, 'fixed prices: no typed price on a quote');
   assert.equal((await reception('POST', '/quotes', { recommendationId: rec.id, packageId: 'p3' })).status, 400, 'the desk never picks a package');
   const q1 = await reception('POST', '/quotes', { recommendationId: rec.id, validDays: 15, extras: [{ name: 'Aftercare kit', pricePaise: 115000 }], send: 'whatsapp' });
-  assert.equal(q1.status, 200, JSON.stringify(q1.body)); assert.match(q1.body.number, /^Q-\d{4}$/); assert.equal(q1.body.messaged, true);
+  assert.equal(q1.status, 200, JSON.stringify(q1.body)); assert.match(q1.body.number, /^E-\d{4}$/); assert.equal(q1.body.messaged, true);
   assert.equal(q1.body.validUntil, addDays(today(), 15));
   const q2 = await owner('POST', '/quotes', { recommendationId: rec.id, validDays: 7 });
   const list = (await owner('GET', `/quotes?recommendationId=${rec.id}`)).body;
-  assert.equal(list.find((q: any) => q.id === q1.body.id).state, 'declined', 'a new quote replaces the old one');
+  assert.equal(list.find((q: any) => q.id === q1.body.id).state, 'replaced', 'a new estimate replaces the old one');
   const pr = (await owner('GET', `/quotes/${q2.body.id}/print`)).body;
   assert.equal(pr.grandTotalPaise, 1300000); assert.equal(pr.patient.fullName, 'Quote Wave5b');
 

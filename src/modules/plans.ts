@@ -1,8 +1,8 @@
 import type { FastifyInstance } from 'fastify';
 import { z } from 'zod';
 import { and, asc, eq, inArray, ne, notInArray, sql } from 'drizzle-orm';
-import { charge, course, encounter, message, patient, practitioner, procedureCatalog, procedureSession, quote, recommendation, tenant } from '../db/schema.js';
-import { standing } from './courses.js';
+import { charge, course, document, encounter, message, patient, practitioner, procedureCatalog, procedureSession, quote, recommendation, tenant } from '../db/schema.js';
+import { standing, ensureCourse } from './courses.js';
 import { stdTotal } from '../lib/procPrice.js';
 import { route } from '../lib/route.js';
 import { emit, nextNumber, todayIn, addDays, OPTED_OUT } from '../lib/core.js';
@@ -16,23 +16,32 @@ export function planRoutes(app: FastifyInstance) {
   route(app, 'post', '/quotes', 'worklist.write', async (req, tx) => {
     // fixed prices: the quote says the list price, the doctor's price or the plan's share of a package, never a typed one
     const b = z.object({ recommendationId: z.string().uuid(), validDays: z.number().int().min(1).max(365).default(15),
-      extras: z.array(z.object({ name: z.string().trim().min(1).max(60), pricePaise: z.number().int().min(0) })).max(10).default([]), send: z.enum(['whatsapp', 'print']).optional() }).strict().parse(req.body);
+      extras: z.array(z.object({ name: z.string().trim().min(1).max(60), pricePaise: z.number().int().min(0) })).max(10).default([]), send: z.enum(['whatsapp', 'print']).optional(), discountPaise: z.number().int().min(0).default(0) }).strict().parse(req.body);
     const t = req.ctx.tenantId;
     if (!can(req.perms, 'fees.see')) throw new HttpError(403, 'FORBIDDEN:fees.see');
     const rec = await tx.select().from(recommendation).where(and(eq(recommendation.id, b.recommendationId), eq(recommendation.tenantId, t), eq(recommendation.kind, 'procedure'))).then((r) => r[0]);
     if (!rec || !rec.procedureId) throw new HttpError(404, 'PLAN_NOT_FOUND');
     const proc = await tx.select().from(procedureCatalog).where(eq(procedureCatalog.id, rec.procedureId)).then((r) => r[0]);
-    const sittings = rec.sittings ?? 1; const total = rec.amountPaise && rec.amountPaise > 0 ? rec.amountPaise : stdTotal(proc, sittings);
-    if (!total) throw new HttpError(400, 'NO_PRICE_ON_THE_PRICE_LIST');
+    const sittings = rec.sittings ?? 1; const list = rec.amountPaise && rec.amountPaise > 0 ? rec.amountPaise : stdTotal(proc, sittings);
+    if (!list) throw new HttpError(400, 'NO_PRICE_ON_THE_PRICE_LIST');
+    const ten = await tx.select().from(tenant).where(eq(tenant.id, t)).then((r) => r[0]); const set = (ten?.settings ?? {}) as any;
+    if (b.discountPaise) { // up to the clinic's limit for anyone who may give discounts; above it only an approver (no waiting queue on an estimate)
+      if (!can(req.perms, 'discount.give') && !can(req.perms, 'discount.approve')) throw new HttpError(403, 'FORBIDDEN:discount.give');
+      if (b.discountPaise >= list) throw new HttpError(400, 'DISCOUNT_TOO_BIG');
+      const cap = Number(set.discountCapPct ?? 10);
+      if (Math.round((b.discountPaise / list) * 1000) / 10 > cap && !can(req.perms, 'discount.approve')) throw new HttpError(409, 'DISCOUNT_ABOVE_LIMIT', { capPct: cap });
+    }
+    const total = list - b.discountPaise;
+    const terms = set.estimateTerms || `The full amount is due by session ${set.payDueSession ?? 2}.`;
     const p = await tx.select().from(patient).where(eq(patient.id, rec.patientId)).then((r) => r[0]);
-    const number = 'Q-' + String(await nextNumber(tx, t, 'quote_no', 'tenant')).padStart(4, '0');
+    const number = 'E-' + String(await nextNumber(tx, t, 'quote_no', 'tenant')).padStart(4, '0');
     const validUntil = addDays(todayIn(req.ctx.timezone), b.validDays);
-    await tx.update(quote).set({ status: 'declined' }).where(and(eq(quote.tenantId, t), eq(quote.recommendationId, rec.id), eq(quote.status, 'open'))); // a new quote replaces the old
-    const [row] = await tx.insert(quote).values({ tenantId: t, patientId: rec.patientId, recommendationId: rec.id, number, totalPaise: total, sittings, validUntil, extras: b.extras, byName: req.ctx.name, ...(b.send && !(b.send === 'whatsapp' && p?.noWhatsapp) ? { sentVia: b.send, sentAt: new Date().toISOString() } : {}) }).returning();
+    const version = 1 + (await tx.select({ id: quote.id }).from(quote).where(and(eq(quote.tenantId, t), eq(quote.recommendationId, rec.id)))).length;
+    await tx.update(quote).set({ status: 'replaced' }).where(and(eq(quote.tenantId, t), eq(quote.recommendationId, rec.id), eq(quote.status, 'open'))); // a new estimate replaces the old
+    const [row] = await tx.insert(quote).values({ tenantId: t, discountPaise: b.discountPaise, terms, version, patientId: rec.patientId, recommendationId: rec.id, number, totalPaise: total, sittings, validUntil, extras: b.extras, byName: req.ctx.name, ...(b.send && !(b.send === 'whatsapp' && p?.noWhatsapp) ? { sentVia: b.send, sentAt: new Date().toISOString() } : {}) }).returning();
     let messaged = false; const optedOut = b.send === 'whatsapp' && !!p?.noWhatsapp; // asked for no WhatsApp: recorded as not sent, the screen says to print it
     if (b.send === 'whatsapp') {
       if (!p?.phone || !/^\d{10}$/.test(p.phone)) throw new HttpError(400, 'NO_PHONE');
-      const ten = await tx.select().from(tenant).where(eq(tenant.id, t)).then((r) => r[0]);
       const extraTotal = b.extras.reduce((s, x) => s + x.pricePaise, 0);
       const lang = patientLang(p, ten?.settings); const w = MSG[lang];
       const label = p.flags?.careful ? w.plan : proc?.name ?? 'Procedure'; // a Handle carefully patient's messages never name the procedure
@@ -53,6 +62,29 @@ export function planRoutes(app: FastifyInstance) {
     return rows.map((r) => ({ ...r, state: r.status === 'open' && r.validUntil < today ? 'expired' : r.status }));
   });
 
+  /** The patient said yes: who recorded it, when and how. The course is fixed at the estimate's final amount. */
+  route(app, 'post', '/quotes/:id/accept', 'worklist.write', async (req, tx) => {
+    const b = z.object({ how: z.enum(['signed', 'in_person', 'phone', 'whatsapp']), documentId: z.string().uuid().optional() }).parse(req.body);
+    const t = req.ctx.tenantId;
+    const q = await tx.select().from(quote).where(and(eq(quote.id, (req.params as any).id), eq(quote.tenantId, t))).then((r) => r[0]);
+    if (!q) throw new HttpError(404, 'NOT_FOUND');
+    if (q.status !== 'open' || q.validUntil < todayIn(req.ctx.timezone)) throw new HttpError(409, 'ESTIMATE_NOT_OPEN');
+    if (b.documentId) {
+      const d = await tx.select({ id: document.id }).from(document).where(and(eq(document.id, b.documentId), eq(document.tenantId, t), eq(document.patientId, q.patientId))).then((r) => r[0]);
+      if (!d) throw new HttpError(400, 'CONSENT_NOT_FOR_PATIENT');
+    }
+    const [row] = await tx.update(quote).set({ status: 'agreed', acceptedAt: new Date().toISOString(), acceptedBy: req.ctx.name, acceptedHow: b.how, acceptedDocumentId: b.documentId ?? null }).where(eq(quote.id, q.id)).returning();
+    await ensureCourse(tx, req.ctx, q.recommendationId);
+    await emit(tx, req.ctx, 'quote.accepted', 'quote', q.id, { number: q.number, how: b.how });
+    return row;
+  });
+  route(app, 'post', '/quotes/:id/decline', 'worklist.write', async (req, tx) => {
+    const [row] = await tx.update(quote).set({ status: 'declined' }).where(and(eq(quote.id, (req.params as any).id), eq(quote.tenantId, req.ctx.tenantId), eq(quote.status, 'open'))).returning();
+    if (!row) throw new HttpError(409, 'ESTIMATE_NOT_OPEN');
+    await emit(tx, req.ctx, 'quote.declined', 'quote', row.id, { number: row.number });
+    return row;
+  });
+
   route(app, 'get', '/quotes/:id/print', 'worklist.read', async (req, tx) => {
     if (!can(req.perms, 'fees.see')) throw new HttpError(403, 'FORBIDDEN:fees.see');
     const t = req.ctx.tenantId;
@@ -63,6 +95,7 @@ export function planRoutes(app: FastifyInstance) {
     const proc = rec?.procedureId ? await tx.select().from(procedureCatalog).where(eq(procedureCatalog.id, rec.procedureId)).then((r) => r[0]) : null;
     const ten = await tx.select().from(tenant).where(eq(tenant.id, t)).then((r) => r[0]);
     return { number: q.number, at: q.createdAt, validUntil: q.validUntil, patient: { fullName: p?.fullName, patientNo: p?.patientNo }, preparedBy: q.byName, clinic: { name: ten?.name, print: (ten?.settings as any)?.print ?? {} },
+      version: q.version, discountPaise: q.discountPaise, terms: q.terms, gstin: (ten?.settings as any)?.gstin ?? null, acceptedAt: q.acceptedAt, acceptedBy: q.acceptedBy,
       procedure: proc?.name ?? 'Procedure', sittings: q.sittings, totalPaise: q.totalPaise, extras: q.extras, grandTotalPaise: q.totalPaise + q.extras.reduce((s, x) => s + x.pricePaise, 0), taxNote: proc?.taxRateBp ? `GST ${proc.taxRateBp / 100}%` : 'GST included where it applies' };
   });
 

@@ -6,6 +6,9 @@ import { Chip, Drawer, Icon, Skeleton, ask, money, toast } from './ui';
 import { FlagChips } from './flags';
 import { PhotoCapture, usePhotos } from './photos';
 import { ScheduleModal } from './pages/Worklist';
+
+/** A session started with money owed past the clinic's due session: the desk is told to collect it (never blocked). */
+export const owingToast = (r: any) => { if (r?.owingPaise) toast(`${money(r.owingPaise)} is still owed: full payment was due by session ${r.payDueSession}. Please collect it.`, 'info'); };
 import { ConsentForm, ConsentNote, procedureConsentText } from './consent';
 
 // invoiced: the whole treatment is on an invoice; amountPaise is what is still owed on it. on_done: not invoiced yet; marking a session done invoices the whole treatment (amountPaise)
@@ -57,7 +60,7 @@ export function ProcedureDrawer({ id, canAct, onClose, extra }: { id: string; ca
   const [signing, setSigning] = useState(false);
   const [shoot, setShoot] = useState<'before' | 'after' | null>(null); const [booking, setBooking] = useState(false); const [moving, setMoving] = useState(false);
   const setState = useMutation({ mutationFn: (b: { state: 'in_progress' | 'completed'; consent?: boolean; consentDocumentId?: string; consentWording?: string }) => patch(`/procedure-sessions/${id}`, b),
-    onSuccess: (_r, b) => { setSigning(false); if (b.state === 'in_progress' && s?.form) nav(`/procedure-sessions/${id}`); ['procedure-session', 'calendar', 'psessions', 'pcounts', 'worklist', 'timeline', 'bills', 'courses', 'advance', 'procedure-plans'].forEach((k) => qc.invalidateQueries({ queryKey: [k] })); toast(b.state === 'completed' ? `Session marked done${s?.money?.kind === 'on_done' ? ` · treatment invoiced, ${money(s.money.amountPaise)}` : s?.money?.kind === 'due' ? ` · ${money(s.money.amountPaise)} due` : ''}` : 'Session started'); },
+    onSuccess: (_r: any, b) => { owingToast(_r); setSigning(false); if (b.state === 'in_progress' && s?.form) nav(`/procedure-sessions/${id}`); ['procedure-session', 'calendar', 'psessions', 'pcounts', 'worklist', 'timeline', 'bills', 'courses', 'advance', 'procedure-plans'].forEach((k) => qc.invalidateQueries({ queryKey: [k] })); toast(b.state === 'completed' ? `Session marked done${s?.money?.kind === 'on_done' ? ` · treatment invoiced, ${money(s.money.amountPaise)}` : s?.money?.kind === 'due' ? ` · ${money(s.money.amountPaise)} due` : ''}` : 'Session started'); },
     onError: (e) => toast(errText(e), 'err') });
   const s = q.data;
   // waiting for the signed-in doctor: approve or send back right here, as on the Calendar

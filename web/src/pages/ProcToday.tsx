@@ -6,7 +6,7 @@ import { can } from '../App';
 import { fmtTime, Empty, Icon, Skeleton, ask, toast } from '../ui';
 import { ScheduleModal } from './Worklist';
 import { LoadError } from '../procBoard';
-import { ProcedureDrawer } from '../procDrawer';
+import { ProcedureDrawer, owingToast } from '../procDrawer';
 import { useBoxDrag } from '../procDrag';
 import { AssignDoctor, Block, Stub, addDay, dragItem, fillsHour, hourLabel, inHour, longDay, movable, nowHHMM, placeOn, procHours, t12 } from '../procBlocks';
 
@@ -29,7 +29,7 @@ export function ProcToday() {
 
   const q = useQuery({ queryKey: ['psessions', 'day', day], queryFn: () => get(`/procedure-sessions?day=${day}&active=1&detail=1`), refetchInterval: 15000 });
   const DONE: Record<string, string> = { in_progress: 'Session started', completed: 'Marked done', missed: 'Moved to missed', cancelled: 'Session cancelled' };
-  const setState = useMutation({ mutationFn: ({ id, ...b }: any) => patch(`/procedure-sessions/${id}`, b), onSuccess: (_r, v: any) => { refreshProcedures(); toast(DONE[v.state] ?? 'Updated'); }, onError: (e) => toast(errText(e), 'err') });
+  const setState = useMutation({ mutationFn: ({ id, ...b }: any) => patch(`/procedure-sessions/${id}`, b), onSuccess: (r: any, v: any) => { owingToast(r); refreshProcedures(); toast(DONE[v.state] ?? 'Updated'); }, onError: (e) => toast(errText(e), 'err') });
   const send = useMutation({ mutationFn: (ids: string[]) => post('/procedure-sessions/send', { ids }), onSuccess: (r: any) => { refreshProcedures(); toast(`Sent ${r.sent} session${r.sent === 1 ? '' : 's'} for approval`); }, onError: (e) => toast(errText(e), 'err') });
   const confirm = useMutation({ mutationFn: ({ id, confirmed }: any) => post(`/procedure-sessions/${id}/confirm`, { confirmed }), onSuccess: (_r, v: any) => { refreshProcedures(); toast(v.confirmed ? 'Noted: the patient said yes' : 'Patient answer removed', 'info'); }, onError: (e) => toast(errText(e), 'err') });
 
