@@ -12,6 +12,9 @@ rmSync(process.env.PGLITE_DIR, { recursive: true, force: true });
 const { migrate, applyRls } = await import('../src/db/index.js');
 const { seedIfEmpty } = await import('../src/db/seed.js');
 const { buildApp } = await import('../src/app.js');
+const { db } = await import('../src/db/index.js');
+const t = await import('../src/db/schema.js');
+const { eq } = await import('drizzle-orm');
 
 let app: Awaited<ReturnType<typeof buildApp>>;
 const login = async (email: string) => (await app.inject({ method: 'POST', url: '/api/auth/login', payload: { email, password: 'demo1234', tenant: 'sahitya' } })).cookies.find((c) => c.name === 'cc_session')!.value;
@@ -25,7 +28,9 @@ test('bulk message: only for those allowed, recorded as demo, listed with who go
   assert.equal((await call(reception, 'POST', '/broadcasts/preview', { audience: 'all' })).statusCode, 403, 'reception does not have the permission by default');
 
   const mk = async (fullName: string, phone: string | null) => (await call(owner, 'POST', '/patients?force=1', { fullName, phone })).json();
-  const a = await mk('Arun Kumar', '9876500011'); const b = await mk('Bhavani', '9876500012'); await mk('No Phone', null); await mk('Bad Phone', '12345'); // the registration form already refuses a malformed number, so only the one without a number is left out
+  const a = await mk('Arun Kumar', '9876500011'); const b = await mk('Bhavani', '9876500012'); await mk('Bad Phone', '12345'); // registration refuses a missing or malformed number
+  // a record from before the phone was required
+  const old = await mk('No Phone', '9876500013'); await db.update(t.patient).set({ phone: null }).where(eq(t.patient.id, old.id));
 
   const all = (await call(owner, 'POST', '/broadcasts/preview', { audience: 'all' })).json();
   assert.equal(all.total, 2, 'two valid numbers'); assert.equal(all.skipped, 1, 'the patient without a number is left out');
