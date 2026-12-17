@@ -2,7 +2,7 @@ import type { FastifyInstance } from 'fastify';
 import { z } from 'zod';
 import { and, eq, sql, asc, desc, gt, gte, lte, ilike, or, inArray } from 'drizzle-orm';
 import jsonLogic from 'json-logic-js';
-import { visit, appointment, patient, feeCategory, charge, payment, recommendation, practitioner, encounter, session, procedureCatalog, prescriptionItem } from '../db/schema.js';
+import { visit, appointment, patient, feeCategory, charge, payment, recommendation, practitioner, encounter, session, procedureCatalog, prescriptionItem, procedureSession, calendarBlock } from '../db/schema.js';
 import type { Tx } from '../db/index.js';
 import { route } from '../lib/route.js';
 import { emit, nextNumber, todayIn, daysBetween, addDays } from '../lib/core.js';
@@ -197,15 +197,27 @@ export function visitRoutes(app: FastifyInstance) {
     const partPaid = dueRows.length ? await tx.select({ id: payment.chargeId, n: sql<number>`coalesce(sum(${payment.amountPaise}),0)::int` }).from(payment).where(and(eq(payment.tenantId, t), inArray(payment.chargeId, dueRows.map((c) => c.id)))).groupBy(payment.chargeId) : [];
     const dues = dueRows.map((c) => ({ ...c, paidPaise: partPaid.find((p) => p.id === c.id)?.n ?? 0 }));
     const pays = vids.length ? await tx.select({ method: payment.method, total: sql<number>`sum(${payment.amountPaise})::int` }).from(payment).innerJoin(charge, eq(charge.id, payment.chargeId)).where(and(eq(payment.tenantId, t), sql`${charge.visitId} in ${vids}`)).groupBy(payment.method) : [];
-    const docs = await tx.select().from(practitioner).where(and(eq(practitioner.tenantId, t), eq(practitioner.active, true)));
+    const docs = await tx.select().from(practitioner).where(and(eq(practitioner.tenantId, t), eq(practitioner.active, true), eq(practitioner.kind, 'doctor')));
     const windows = await tx.select({ practitionerId: session.practitionerId, startTime: session.startTime, endTime: session.endTime }).from(session).where(and(eq(session.tenantId, t), eq(session.day, day))).orderBy(asc(session.startTime));
+    // where each doctor is right now, read from what is already recorded (no button for them to press)
+    const live = day === todayIn(req.ctx.timezone); const now = nowHHMM(req.ctx.timezone);
+    const inProc = live ? await tx.select({ d: procedureSession.practitionerId }).from(procedureSession).where(and(eq(procedureSession.tenantId, t), eq(procedureSession.day, day), eq(procedureSession.state, 'in_progress'))) : [];
+    const blocksNow = live ? (await tx.select().from(calendarBlock).where(and(eq(calendarBlock.tenantId, t), eq(calendarBlock.day, day)))).filter((b) => b.startTime <= now && b.endTime > now) : [];
+    const statusOf = (id: string) => {
+      if (!live) return null;
+      if (visits.some((x) => x.v.status === 'in_consult' && x.v.practitionerId === id)) return 'In consultation';
+      if (inProc.some((p) => p.d === id)) return 'In procedure';
+      const b = blocksNow.find((x) => x.practitionerId === id && ['leave', 'other', 'break'].includes(x.kind));
+      if (b) return b.kind === 'break' ? 'On break' : 'Away';
+      return windows.some((w) => w.practitionerId === id && w.startTime <= now && w.endTime > now) ? 'Free' : 'Not in';
+    };
     return {
       day,
       appointments: appts.map((x) => ({ ...x.a, patient: x.p, window: x.w })),
       visits: visits.map((x) => ({ ...x.v, patient: x.p, category: x.cat, doctor: x.doctor, encounterId: x.encounterId, encounterStatus: x.encounterStatus, completedAt: x.completedAt,
         rxCount: rxRows.find((r) => r.encounterId === x.encounterId)?.n ?? 0, rxInjections: rxRows.find((r) => r.encounterId === x.encounterId)?.inj ?? 0, recommendations: recs.filter((r) => r.r.encounterId === x.encounterId).map((r) => ({ ...r.r, procedure: r.procedure })), due: can(req.perms, 'fees.see') ? dues.filter((d) => d.visitId === x.v.id) : [] })),
       payments: can(req.perms, 'report.daily') || can(req.perms, 'finance.read') ? pays : [],
-      doctors: docs.map((d) => ({ id: d.id, name: d.name, from: windows.find((w) => w.practitionerId === d.id)?.startTime ?? null, until: [...windows].reverse().find((w) => w.practitionerId === d.id)?.endTime ?? null })),
+      doctors: docs.map((d) => ({ id: d.id, name: d.name, status: statusOf(d.id), from: windows.find((w) => w.practitionerId === d.id)?.startTime ?? null, until: [...windows].reverse().find((w) => w.practitionerId === d.id)?.endTime ?? null })),
     };
   });
 

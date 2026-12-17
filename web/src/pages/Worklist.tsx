@@ -6,6 +6,7 @@ import { can } from '../App';
 import { ProcToday } from './ProcToday';
 import { ProcWeek } from './ProcWeek';
 import { CourseList, clashLabel } from '../procBoard';
+import { performersOf } from '../procBlocks';
 import { Drawer, Chip, Icon, PageHeader, Skeleton, Tabs, fmtDate, fmtTime, toast } from '../ui';
 
 type View = 'today' | 'week' | 'courses';
@@ -39,16 +40,18 @@ export function ScheduleModal({ rec, sitting, at, onClose, cfg: cfgP }: { rec: a
   // every session has a doctor, who approves it; the course's doctor is picked first (the server says who that is)
   const [doc, setDocRaw] = useState<string>(sitting?.practitionerId ?? (rec as any).practitionerId ?? proc?.practitionerId ?? '');
   const [docTouched, setDocTouched] = useState(false);
-  const setDoc = (d: string) => { setDocRaw(d); setDocTouched(true); };
+  const setDoc = (d: string) => { setDocRaw(d); setDocTouched(true); setReviewer(''); };
   const docs = cfg.practitioners.filter((p: any) => p.active !== false);
+  const people = performersOf(docs, cfg.technicians, rec.procedureId);
+  const tech = !!people.find((p: any) => p.id === doc)?.tech;
+  const [reviewer, setReviewer] = useState<string>(sitting?.supervisorId ?? '');
   const [pick, setPick] = useState<{ roomId: string; startTime: string } | null>(at ? { roomId: at.roomId, startTime: at.startTime } : null); // a free room-hour tapped on the schedule
   const [manual, setManual] = useState({ startTime: '', roomId: '' });
   const [conf, setConf] = useState<any[] | null>(null);
-  const endOf = (start: string) => { const m = toM(start) + minutes + (proc?.bufferMinutes ?? 0); return `${String(Math.floor(m / 60)).padStart(2, '0')}:${String(m % 60).padStart(2, '0')}`; };
   const slots =useQuery({ queryKey: ['slots', rec.procedureId, day, doc, minutes], queryFn: () => get(`/procedure-sessions/slots?day=${day}&procedureId=${rec.procedureId}&minutes=${minutes}${doc ? `&practitionerId=${doc}` : ''}${rec.id ? `&recommendationId=${rec.id}` : ''}`), enabled: !!rec.procedureId });
-  useEffect(() => { if (!doc && !docTouched && slots.data?.courseDoctorId) setDocRaw(slots.data.courseDoctorId); }, [slots.data?.courseDoctorId]); // eslint-disable-line react-hooks/exhaustive-deps
+  useEffect(() => { if (!doc && !docTouched && slots.data?.courseDoctorId) { setDocRaw(slots.data.courseDoctorId); setReviewer(slots.data.reviewerId ?? ''); } }, [slots.data?.courseDoctorId]); // eslint-disable-line react-hooks/exhaustive-deps
   const save = useMutation({
-    mutationFn: (force: boolean) => post(sitting ? `/procedure-sessions/${sitting.id}/reschedule` : '/procedure-sessions', { ...(sitting ? { reason: reason.trim() || undefined } : { recommendationId: rec.id }), day, startTime: pick?.startTime ?? manual.startTime, minutes, ...(!sitting && !minutesTouched ? { autoMinutes: true } : {}), roomId: pick?.roomId ?? manual.roomId ?? null, practitionerId: doc || null, force }),
+    mutationFn: (force: boolean) => post(sitting ? `/procedure-sessions/${sitting.id}/reschedule` : '/procedure-sessions', { ...(sitting ? { reason: reason.trim() || undefined } : { recommendationId: rec.id }), day, startTime: pick?.startTime ?? manual.startTime, minutes, ...(!sitting && !minutesTouched ? { autoMinutes: true } : {}), roomId: pick?.roomId ?? manual.roomId ?? null, practitionerId: doc || null, ...(tech ? { supervisorId: reviewer || null } : {}), force }),
     onSuccess: (r: any) => { toast(`${sitting ? 'Moved to' : 'Scheduled'} ${day} ${fmtTime(r.startTime)}`); onClose(); },
     onError: (e: any) => { if (e?.body?.code === 'CONFLICT') setConf(e.body.conflicts); else toast(errText(e), 'err'); },
   });
@@ -62,9 +65,10 @@ export function ScheduleModal({ rec, sitting, at, onClose, cfg: cfgP }: { rec: a
         <div className="grid grid-cols-3 gap-3">
           <div><label className="label">Day</label><input type="date" className="input" min={today()} value={day} onChange={(e) => { if (!e.target.value) return; setDay(e.target.value < today() ? today() : e.target.value); setPick(null); }} /></div>
           <div><label className="label">Duration (min)</label><div className="flex gap-1 flex-wrap">{[15, 30, 45, 60, 90, 120].map((m) => <button key={m} className={`toggle-opt ${minutes === m ? 'on' : ''}`} onClick={() => { setMinutes(m); setPick(null); }}>{m}</button>)}</div></div>
-          <div><label className="label">Doctor</label><select className="input" value={doc} onChange={(e) => { setDoc(e.target.value); setPick(null); }}>{!doc && <option value="">Pick the doctor</option>}{docs.map((p: any) => <option key={p.id} value={p.id}>{p.name}</option>)}</select>
-            {doc && <div className="text-[11px] text-amber mt-1">{cfg.practitioners.find((p: any) => p.id === doc)?.name ?? 'This doctor'} gets no OPD bookings {(pick?.startTime ?? manual.startTime) ? `${fmtTime(pick?.startTime ?? manual.startTime)}–${fmtTime(endOf(pick?.startTime ?? manual.startTime))}` : 'for the session'}.</div>}</div>
+          <div><label className="label" htmlFor="sc-by">Done by</label><select id="sc-by" className="input" value={doc} onChange={(e) => { setDoc(e.target.value); setPick(null); }}>{!doc && <option value="">Pick who does it</option>}{people.map((p: any) => <option key={p.id} value={p.id}>{p.name}</option>)}</select>
+            {tech && <><label className="label mt-2" htmlFor="sc-rev">Doctor to review (optional)</label><select id="sc-rev" className="input" value={reviewer} onChange={(e) => setReviewer(e.target.value)}><option value="">No one</option>{docs.map((p: any) => <option key={p.id} value={p.id}>{p.name}</option>)}</select></>}</div>
         </div>
+        {(() => { const dm = proc?.sessions?.[(existing.data ?? []).filter((s: any) => s.state !== 'cancelled').length]?.doctorMinutes; return dm ? <div className="text-xs text-muted">The doctor is needed for about {dm} min of this session.</div> : null; })()}
         <div>
           <label className="label">Free slots by room</label>
           {slots.isLoading ? <Skeleton rows={2} /> : Object.keys(byRoom).length === 0 ? <div className="text-sm text-muted">No free slot in a suitable room on this day. Try another day or duration, or set a time manually below.</div> : (

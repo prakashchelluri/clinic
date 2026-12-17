@@ -88,6 +88,8 @@ const MESSAGES: Record<string, string> = {
   PASSWORD_REQUIRED: 'Please set a password.',
   PATIENT_REQUIRED: 'Pick or register a patient first.',
   PHONE_REQUIRED: 'Enter the 10-digit mobile number.',
+  PERSON_NOT_FOUND: 'Pick the person again.',
+  NOT_SKILLED: 'That technician is not set up for this procedure (Settings › Staff).',
   NO_PHONE: 'This patient has no phone number for WhatsApp.',
   OPTED_OUT: 'This patient asked for no WhatsApp messages. Print it instead.',
   REFERENCE_REQUIRED: 'UPI and card payments need the reference number (4 characters or more).', RECEIVED_TOO_LOW: 'Cash received is less than the cash part of the bill.', DUPLICATE_METHOD: 'Use each payment mode once.',

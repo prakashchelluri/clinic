@@ -46,6 +46,8 @@ export const practitioner = pgTable('practitioner', {
   specialtyId: uuid('specialty_id').references(() => specialty.id),
   // Weekly routine, set once: { days: { "1": [["10:00","12:00"],["15:00","19:00"]], ... }, capacity: 7, windowMinutes: 60 }. OP windows are generated from it on demand.
   routine: jsonb('routine').$type<Routine | null>(),
+  kind: text('kind').notNull().default('doctor'), // doctor | technician (does procedures: no OP windows, no sign-in needed)
+  skills: jsonb('skills').$type<string[]>().notNull().default([]), // technician: the procedure ids they can do
   active: boolean('active').notNull().default(true),
 });
 export type Routine = { days: Record<string, [string, string][]>; capacity: number; windowMinutes: number };
@@ -118,6 +120,7 @@ export const procedureCatalog = pgTable('procedure_catalog', {
   taxRateBp: integer('tax_rate_bp').notNull().default(0),
   typicalSittings: integer('typical_sittings').notNull().default(1),
   requiredCapability: text('required_capability'), // e.g. 'laser': only rooms tagged with it qualify
+  performer: text('performer').notNull().default('doctor'), // who usually does it: doctor | technician
   bufferMinutes: integer('buffer_minutes').notNull().default(0),
   // every session of the procedure, set up once: its name, minutes, days after the session before, a note. typicalSittings/typicalMinutes follow it.
   sessions: jsonb('sessions').$type<SessionDef[]>().notNull().default([]),
@@ -129,7 +132,7 @@ export const procedureCatalog = pgTable('procedure_catalog', {
   consentMonths: integer('consent_months').default(12),       // the signed consent is asked again after this many months; empty = never
   active: boolean('active').notNull().default(true),
 });
-export type SessionDef = { name: string; minutes: number; gapDays: number; note?: string };
+export type SessionDef = { name: string; minutes: number; gapDays: number; note?: string; doctorMinutes?: number };
 
 export type PatientFlags = { vip?: boolean; family?: boolean; careful?: { note: string; by: string; at: string } };
 export const patient = pgTable('patient', {
@@ -385,6 +388,7 @@ export const recommendation = pgTable('recommendation', {
   dueOn: date('due_on'),
   sittings: integer('sittings'),
   gapDays: integer('gap_days'),            // procedures: days between sittings; the next falls due this long after the last one done
+  minutes: integer('minutes'),             // procedures: patient time per session, when the doctor changed it from Settings
   amountPaise: integer('amount_paise'),     // procedures: the doctor's own price, total for all sittings; null = the clinic's standard price
   package: jsonb('package').$type<PlanPackage>(), // procedures: the package this plan is part of (its share of the package price is amountPaise)
   practitionerId: uuid('practitioner_id'),   // procedures added from the patient record: the doctor who conducts them (else the consultation's doctor)
@@ -451,6 +455,7 @@ export const callback = pgTable('callback', {
   outcome: text('outcome').notNull(),  // booked | call_later | no_answer | not_interested | confirmed
   note: text('note'),
   callbackOn: date('callback_on'),
+  agreedOn: date('agreed_on'),         // the date the patient named; the call for the time is two days before
   byName: text('by_name').notNull(),
 }, (t) => [index('callback_ref').on(t.tenantId, t.kind, t.refId)]);
 
@@ -466,7 +471,14 @@ export const quote = pgTable('quote', {
   extras: jsonb('extras').$type<{ name: string; pricePaise: number }[]>().notNull().default([]),
   sentVia: text('sent_via'),           // whatsapp | print
   sentAt: ts('sent_at'),
-  status: text('status').notNull().default('open'), // open | agreed | declined
+  status: text('status').notNull().default('open'), // open | agreed | declined | replaced
+  discountPaise: integer('discount_paise').notNull().default(0), // given on the estimate; totalPaise is after it
+  terms: text('terms'),                // the clinic's terms as they were when this was made
+  version: integer('version').notNull().default(1),
+  acceptedAt: ts('accepted_at'),
+  acceptedBy: text('accepted_by'),     // who recorded it
+  acceptedHow: text('accepted_how'),   // signed | in_person | phone | whatsapp
+  acceptedDocumentId: uuid('accepted_document_id'), // a photo of the signed paper
   byName: text('by_name').notNull(),
 }, (t) => [index('quote_rec').on(t.tenantId, t.recommendationId)]);
 

@@ -67,7 +67,7 @@ export async function loadBookingSample(tx: Tx, t: string, userId: string, tz: s
   const ten = (await tx.select().from(tenant).where(eq(tenant.id, t)))[0];
   const pts = await tx.select().from(patient).where(and(eq(patient.tenantId, t), eq(patient.legacyId, 'SAMPLE')));
   if (pts.length < 10) throw new HttpError(400, 'LOAD_BASE_SAMPLE_FIRST');
-  const docs = await tx.select().from(practitioner).where(and(eq(practitioner.tenantId, t), eq(practitioner.active, true)));
+  const docs = await tx.select().from(practitioner).where(and(eq(practitioner.tenantId, t), eq(practitioner.active, true), eq(practitioner.kind, 'doctor')));
   const svcs = await tx.select().from(service).where(and(eq(service.tenantId, t), eq(service.active, true)));
   const today = todayIn(tz);
   let seed = 7; const rnd = (n: number) => { seed = (seed * 1103515245 + 12345) & 0x7fffffff; return seed % n; }; // repeatable

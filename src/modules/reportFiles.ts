@@ -82,7 +82,7 @@ export function reportFileRoutes(app: FastifyInstance) {
     const owner = money(p);
     return {
       kinds, canExport: !!req.privacy?.canExport, ownOnly: !owner && !!req.ctx.practitionerId,
-      doctors: owner ? await tx.select({ id: practitioner.id, name: practitioner.name }).from(practitioner).where(and(eq(practitioner.tenantId, t), eq(practitioner.active, true))).orderBy(asc(practitioner.name)) : [],
+      doctors: owner ? await tx.select({ id: practitioner.id, name: practitioner.name }).from(practitioner).where(and(eq(practitioner.tenantId, t), eq(practitioner.active, true), eq(practitioner.kind, 'doctor'))).orderBy(asc(practitioner.name)) : [],
       staff: owner ? await tx.select({ id: appUser.id, name: appUser.name }).from(appUser).where(and(eq(appUser.tenantId, t), eq(appUser.active, true))).orderBy(asc(appUser.name)) : [],
     };
   });

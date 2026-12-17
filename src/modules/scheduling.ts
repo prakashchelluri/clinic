@@ -48,7 +48,7 @@ export async function missingWindows(tx: Tx, t: string, day: string) {
     tx.select().from(practitioner).where(and(eq(practitioner.tenantId, t), eq(practitioner.active, true))),
     tx.select({ p: session.practitionerId, s: session.startTime, e: session.endTime }).from(session).where(and(eq(session.tenantId, t), eq(session.day, day))),
   ]);
-  const withRoutine = docs.filter((d) => d.routine?.days?.[String(weekday(day))]?.length);
+  const withRoutine = docs.filter((d) => d.kind !== 'technician' && d.routine?.days?.[String(weekday(day))]?.length); // technicians get no OP windows
   if (!withRoutine.length) return [];
   const values: any[] = [];
   for (const d of withRoutine) {
@@ -298,7 +298,7 @@ export function schedulingRoutes(app: FastifyInstance) {
     const ws = await windowsForDay(tx, t, b.day, b.practitionerId);
     const now = b.day === today ? nowHHMM(req.ctx.timezone) : '00:00';
     const first = ws[0]?.startTime; const last = ws[ws.length - 1]?.endTime;
-    if (b.kind !== 'extra' && !ws.length) throw new HttpError(409, 'NOT_WORKING');
+    if (b.kind !== 'extra' && !ws.length && !(b.kind === 'away' && doc.kind === 'technician')) throw new HttpError(409, 'NOT_WORKING');
     const need = (x: string | undefined, code: string) => { if (!x) throw new HttpError(400, code); return x; };
     let block: any = null; let affectedWindows: string[] = []; let lateMins = 0; let extra: any = null;
     switch (b.kind) {

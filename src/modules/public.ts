@@ -34,7 +34,7 @@ export async function openSlots(tx: Tx, t: any, from: string, days: number, svc:
   // ponytail: fixed rules (the old online-booking defaults); clinic settings again if online booking comes back
   const cfg = { maxDaysAhead: 30, minNoticeHours: 2 }; const today = todayIn(t.timezone);
   const last = addDays(today, cfg.maxDaysAhead);
-  const docs = await tx.select({ id: practitioner.id, name: practitioner.name }).from(practitioner).where(and(eq(practitioner.tenantId, t.id), eq(practitioner.active, true)));
+  const docs = await tx.select({ id: practitioner.id, name: practitioner.name }).from(practitioner).where(and(eq(practitioner.tenantId, t.id), eq(practitioner.active, true), eq(practitioner.kind, 'doctor')));
   const docName = new Map(docs.map((d) => [d.id, d.name]));
   const out: { day: string; slots: { id: string; startTime: string; endTime: string; practitionerId: string | null; doctor: string | null }[] }[] = [];
   for (let i = 0; i < days; i++) {
@@ -159,7 +159,7 @@ export function publicRoutes(app: FastifyInstance) {
       const day = todayIn(t.timezone);
       const rows = await tx.select({ v: visit, doctor: practitioner.name, practitionerId: visit.practitionerId }).from(visit).leftJoin(practitioner, eq(practitioner.id, visit.practitionerId))
         .where(and(eq(visit.tenantId, t.id), eq(visit.day, day), inArray(visit.status, ['waiting', 'intake', 'screened', 'in_consult']))).orderBy(sql`${visit.priority} desc`, visit.queuePosition);
-      const docs = await tx.select({ id: practitioner.id, name: practitioner.name }).from(practitioner).where(and(eq(practitioner.tenantId, t.id), eq(practitioner.active, true)));
+      const docs = await tx.select({ id: practitioner.id, name: practitioner.name }).from(practitioner).where(and(eq(practitioner.tenantId, t.id), eq(practitioner.active, true), eq(practitioner.kind, 'doctor')));
       const lanes = docs.map((d) => {
         const mine = rows.filter((r) => r.practitionerId === d.id || (!r.practitionerId && docs.length === 1));
         return { doctor: d.name, now: mine.find((r) => r.v.status === 'in_consult')?.v.opNumber ?? null,

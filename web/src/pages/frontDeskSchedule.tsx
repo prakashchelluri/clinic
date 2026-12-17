@@ -81,7 +81,7 @@ export function DaySchedule({ today, visitsToday, doctors, rooms, selectedId, ki
   });
   const drop = (e: DragEvent, w: any) => { e.preventDefault(); setOver(null); try { const a = JSON.parse(e.dataTransfer.getData('application/x-appt')); if (a.sessionId !== w.id) move.mutate({ appt: a, to: w }); } catch { /* not ours */ } };
 
-  const docList = doctors.map((d) => ({ key: `d:${d.id}`, label: d.name as string, on: docOn(d.id) }));
+  const docList = doctors.map((d) => ({ key: `d:${d.id}`, label: d.name as string, status: d.status as string | null, on: docOn(d.id) }));
   const roomList = rooms.map((r) => ({ key: `r:${r.id}`, label: r.name as string, on: roomOn(r.id) }));
   const [weekDoc, setWeekDoc] = useState<string | null>(null); // Week shows one doctor's week at a time; a tab per shown doctor picks whose
   const [pickOpen, setPickOpen] = useState(false); const pickBtn = useRef<HTMLButtonElement>(null);
@@ -97,7 +97,7 @@ export function DaySchedule({ today, visitsToday, doctors, rooms, selectedId, ki
       <Segmented<'day' | 'week'> size="sm" value={mode} onChange={(m) => { setMode(m); if (m === 'day') setDay(today); }} options={[{ value: 'day', label: 'Day' }, { value: 'week', label: 'Week' }]} />
       {!week && !isToday && <button type="button" className="btn btn-sm" onClick={() => setDay(today)}>Back to today</button>}
       {/* the doctors as pills: tap one to show or hide that doctor's column */}
-      {docList.length > 1 && <div className="flex flex-wrap items-center gap-1.5" role="group" aria-label="Doctors">{docList.map((c) => <button key={c.key} type="button" aria-pressed={c.on} title={c.on ? 'Shown · tap to hide' : 'Hidden · tap to show'} className={`toggle-opt !px-3 !py-1 ${c.on ? 'on' : ''}`} onClick={() => setShown(c.key, !c.on)}>{c.label}</button>)}</div>}
+      {docList.length > 0 && <div className="flex flex-wrap items-center gap-1.5" role="group" aria-label="Doctors">{docList.map((c) => <button key={c.key} type="button" aria-pressed={c.on} title={c.on ? 'Shown · tap to hide' : 'Hidden · tap to show'} className={`toggle-opt !px-3 !py-1 ${c.on ? 'on' : ''}`} onClick={() => setShown(c.key, !c.on)}>{c.label}{c.status && <span className="ml-1.5 text-[12px] text-muted">· {c.status}</span>}</button>)}</div>}
       <span className="ml-auto" />
       {/* one Filter (v63): which visits, whose calendars, free slots; the button says what is narrowed */}
       <button ref={pickBtn} type="button" className="btn btn-sm max-w-[280px]" aria-haspopup="true" aria-expanded={pickOpen} onClick={() => setPickOpen(!pickOpen)}>

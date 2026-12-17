@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import { useMutation } from '@tanstack/react-query';
-import { post, ApiError, errText } from './api';
+import { post, ApiError, errText, useConfig } from './api';
 import { Icon, Modal, toast, fmtTime } from './ui';
 import { clashLabel } from './procBoard';
 import { spanLabel } from './calFree';
@@ -60,24 +60,29 @@ export const Stub = ({ s }: { s: any }) => <span className="pw-stub" title={`${s
 export const inHour = (list: any[], h: number) => list.filter((s) => Number(s.startTime.slice(0, 2)) === h).sort((a, b) => a.startTime.localeCompare(b.startTime));
 export const fillsHour = (list: any[], h: number) => list.filter((s) => Number(s.startTime.slice(0, 2)) < h && toMin(s.endTime) > h * 60);
 
-/** Put a doctor on a sitting. A clash with the doctor's other work is explained and can be overridden. */
+/** Who can do this procedure: every doctor, and the technicians set up for it. */
+export const performersOf = (docs: any[], technicians: any[] | undefined, procedureId: string | null | undefined) =>
+  [...docs, ...(technicians ?? []).filter((t: any) => !procedureId || t.skills?.includes(procedureId)).map((t: any) => ({ ...t, name: `${t.name} (technician)`, tech: true }))];
+
+/** Put someone on a sitting. A clash with their other work is explained and can be overridden. */
 export function AssignDoctor({ s, docs, onClose }: { s: any; docs: any[]; onClose: () => void }) {
+  const people = performersOf(docs, useConfig().data?.technicians, s.procedureId);
   const [doc, setDoc] = useState<string>(s.practitionerId ?? docs[0]?.id ?? '');
+  const tech = !!people.find((p: any) => p.id === doc)?.tech;
   const [conf, setConf] = useState<any[] | null>(null); const [sup, setSup] = useState<string>(s.supervisorId ?? '');
   const save = useMutation({ mutationFn: (force: boolean) => post(`/procedure-sessions/${s.id}/assign`, { practitionerId: doc || null, supervisorId: sup || null, force }),
-    onSuccess: () => { toast('Doctor assigned'); onClose(); },
+    onSuccess: () => { toast('Saved'); onClose(); },
     onError: (e: any) => { if (e instanceof ApiError && e.body?.code === 'CONFLICT') setConf(e.body.conflicts); else toast(errText(e), 'err'); } });
   return (
-    <Modal title={s.practitionerId ? 'Change doctor' : 'Assign doctor'} subtitle={`${s.patient.fullName} · ${s.procedure ?? 'procedure'} · ${fmtTime(s.startTime)}–${fmtTime(s.endTime)}`} onClose={onClose} width="max-w-md">
+    <Modal title={s.practitionerId ? 'Change who does it' : 'Choose who does it'} subtitle={`${s.patient.fullName} · ${s.procedure ?? 'procedure'} · ${fmtTime(s.startTime)}–${fmtTime(s.endTime)}`} onClose={onClose} width="max-w-md">
       <div className="space-y-4">
-        <div><label className="label" htmlFor="as-doc">Doctor</label>
-          <select id="as-doc" className="input" value={doc} onChange={(e) => { setDoc(e.target.value); setConf(null); }}>{!doc && <option value="">Pick the doctor</option>}{docs.map((p: any) => <option key={p.id} value={p.id}>{p.name}</option>)}</select>
-          {doc && <div className="mt-1 text-[11px] text-amber">{docs.find((p: any) => p.id === doc)?.name ?? 'This doctor'} gets no OPD bookings {fmtTime(s.startTime)}–{fmtTime(s.endTime)}.</div>}
-          {doc && doc !== s.practitionerId && <div className="mt-1 text-[11px] text-muted">It goes to {docs.find((p: any) => p.id === doc)?.name ?? 'the doctor'} to approve.</div>}</div>
-        <div><label className="label" htmlFor="as-sup">Supervised by (optional)</label><select id="as-sup" className="input" value={sup} onChange={(e) => setSup(e.target.value)}><option value="">No one</option>{docs.filter((p: any) => p.id !== doc).map((p: any) => <option key={p.id} value={p.id}>{p.name}</option>)}</select></div>
-        {conf && <div className="rounded-xl bg-amber-soft p-3 text-sm text-amber anim-fade-up"><div className="mb-1 font-medium">This doctor is busy then:</div>{conf.map((c, i) => <div key={i}>• {clashLabel(c.kind)}: {c.who} ({fmtTime(c.startTime)}–{fmtTime(c.endTime)})</div>)}</div>}
+        <div><label className="label" htmlFor="as-doc">Done by</label>
+          <select id="as-doc" className="input" value={doc} onChange={(e) => { setDoc(e.target.value); setConf(null); }}>{!doc && <option value="">Pick who does it</option>}{people.map((p: any) => <option key={p.id} value={p.id}>{p.name}</option>)}</select>
+          {doc && !tech && doc !== s.practitionerId && <div className="mt-1 text-[11px] text-muted">It goes to {docs.find((p: any) => p.id === doc)?.name ?? 'the doctor'} to approve.</div>}</div>
+        <div><label className="label" htmlFor="as-sup">{tech ? 'Doctor to review (optional)' : 'Supervised by (optional)'}</label><select id="as-sup" className="input" value={sup} onChange={(e) => setSup(e.target.value)}><option value="">No one</option>{docs.filter((p: any) => p.id !== doc).map((p: any) => <option key={p.id} value={p.id}>{p.name}</option>)}</select></div>
+        {conf && <div className="rounded-xl bg-amber-soft p-3 text-sm text-amber anim-fade-up"><div className="mb-1 font-medium">This time clashes:</div>{conf.map((c, i) => <div key={i}>• {clashLabel(c.kind)}: {c.who} ({fmtTime(c.startTime)}–{fmtTime(c.endTime)})</div>)}</div>}
         <div className="modal-foot"><button className="btn btn-ghost" onClick={onClose}>Cancel</button>
-          {conf ? <button className="btn btn-primary" disabled={save.isPending} onClick={() => save.mutate(true)}>Assign anyway</button> : <button className="btn btn-primary" disabled={save.isPending || !doc} onClick={() => save.mutate(false)}><Icon name="check" />Assign</button>}</div>
+          {conf && !conf.some((c) => ['patient', 'leave', 'other'].includes(c.kind)) ? <button className="btn btn-primary" disabled={save.isPending} onClick={() => save.mutate(true)}>Book anyway</button> : <button className="btn btn-primary" disabled={save.isPending || !doc} onClick={() => save.mutate(false)}><Icon name="check" />Assign</button>}</div>
       </div>
     </Modal>
   );

@@ -175,7 +175,7 @@ export function adminRoutes(app: FastifyInstance) {
   });
 
   // --- practitioners ---
-  const PracIn = z.object({ name: Name, regNo: z.string().optional().nullable(), qualification: z.string().optional().nullable(), specialtyId: z.string().uuid().optional().nullable(), active: z.boolean().optional() });
+  const PracIn = z.object({ name: Name, regNo: z.string().optional().nullable(), qualification: z.string().optional().nullable(), specialtyId: z.string().uuid().optional().nullable(), active: z.boolean().optional(), kind: z.enum(['doctor', 'technician']).optional(), skills: z.array(z.string().uuid()).max(200).optional() });
   route(app, 'post', '/admin/practitioners', 'config.write', async (req, tx) => (await tx.insert(practitioner).values({ ...PracIn.parse(req.body), tenantId: req.ctx.tenantId }).returning())[0]);
   route(app, 'patch', '/admin/practitioners/:id', 'config.write', async (req, tx) => upd(tx, practitioner, req, sent(PracIn.partial().parse(req.body), req.body)));
 
@@ -335,7 +335,8 @@ export function adminRoutes(app: FastifyInstance) {
   const ProcIn = z.object({ name: Name, typicalMinutes: z.number().int().min(5).optional(), bufferMinutes: z.number().int().min(0).optional(), requiresMainDoctor: z.boolean().optional(), requiresReview: z.boolean().optional(), requiredCapability: z.string().optional().nullable(), pricePaise: z.number().int().min(0).optional().nullable(), taxRateBp: z.number().int().min(0).optional(), typicalSittings: z.number().int().min(1).optional(), specialtyId: z.string().uuid().optional().nullable(), active: z.boolean().optional() });
   // a procedure with its sessions: each session's name, minutes, gap and note; the session count and first duration follow them.
   // Upfront: the total for all sessions, its share per session is kept as the session price (for a session added later).
-  const More = z.object({ sessions: z.array(z.object({ name: z.string().trim().min(1).max(40), minutes: z.number().int().min(5).max(600), gapDays: z.number().int().min(0).max(365), note: z.string().trim().max(200).optional() })).min(1).max(60).optional(),
+  const More = z.object({ sessions: z.array(z.object({ name: z.string().trim().min(1).max(40), minutes: z.number().int().min(5).max(600), gapDays: z.number().int().min(0).max(365), note: z.string().trim().max(200).optional(), doctorMinutes: z.number().int().min(0).max(600).optional() })).min(1).max(60).optional(),
+    performer: z.enum(['doctor', 'technician']).optional(),
     pricing: z.enum(['upfront', 'per_session']).optional(), totalPaise: z.number().int().min(0).nullable().optional(), practitionerId: z.string().uuid().nullable().optional(),
     validFor: z.number().int().min(1).max(60).nullable().optional(), validUnit: z.enum(['days', 'months']).nullable().optional(),
     consentText: z.string().trim().max(4000).nullable().optional().transform((v) => v || null), consentMonths: z.number().int().min(1).max(120).nullable().optional() });

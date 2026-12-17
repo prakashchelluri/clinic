@@ -4,8 +4,8 @@ import { patch, post, errText } from './api';
 import { procedureConsentText } from './consent';
 import { Icon, Modal, MoneyInput, NumInput, money, toPaise, toast } from './ui';
 
-export type SessionDef = { name: string; minutes: number; gapDays: number; note?: string };
-type Row = { name: string; minutes: string; gapDays: string; note: string };
+export type SessionDef = { name: string; minutes: number; gapDays: number; note?: string; doctorMinutes?: number };
+type Row = { name: string; minutes: string; gapDays: string; note: string; doctorMinutes?: string };
 
 /** A procedure's sessions as set up in Settings; one made before sessions were set up reads as N equal sessions. */
 export const sessionsOf = (p: any): SessionDef[] => p?.sessions?.length ? p.sessions
@@ -19,12 +19,12 @@ export const validText = (p: any) => p?.validFor ? `${p.validFor} ${p.validUnit 
  *  its name, who conducts it, how many sessions, how it is paid, the price and how long it stays valid; then each session's
  *  name, duration, gap after the one before and a description. Room, GST and buffer are the procedure's other rules. */
 export function ProcedureForm({ value, cfg, onClose, onSaved }: { value: any; cfg: any; onClose: () => void; onSaved: () => void }) {
-  const toRow = (s: SessionDef): Row => ({ name: s.name, minutes: String(s.minutes), gapDays: String(s.gapDays ?? 0), note: s.note ?? '' });
+  const toRow = (s: SessionDef): Row => ({ name: s.name, minutes: String(s.minutes), gapDays: String(s.gapDays ?? 0), note: s.note ?? '', doctorMinutes: s.doctorMinutes ? String(s.doctorMinutes) : '' });
   const [f, setF] = useState({
     name: value.name ?? '', practitionerId: value.practitionerId ?? '', pricing: (value.pricing ?? 'per_session') as 'upfront' | 'per_session',
     total: value.totalPaise ? String(value.totalPaise / 100) : '', per: value.pricePaise != null ? String(value.pricePaise / 100) : '',
     validFor: value.validFor ? String(value.validFor) : '', validUnit: (value.validUnit ?? 'months') as 'days' | 'months', noExpiry: !value.validFor,
-    bufferMinutes: String(value.bufferMinutes ?? 0), requiredCapability: value.requiredCapability ?? '', taxRateBp: value.taxRateBp ?? 0, requiresMainDoctor: !!value.requiresMainDoctor, active: value.active !== false,
+    bufferMinutes: String(value.bufferMinutes ?? 0), requiredCapability: value.requiredCapability ?? '', taxRateBp: value.taxRateBp ?? 0, requiresMainDoctor: !!value.requiresMainDoctor, performer: value.performer ?? 'doctor', active: value.active !== false,
     consentText: value.consentText ?? '', consentMonths: value.id && value.consentMonths == null ? '' : String(value.consentMonths ?? 12),
   });
   const [rows, setRows] = useState<Row[]>(value.id ? sessionsOf(value).map(toRow) : [toRow({ name: 'Session 1', minutes: 30, gapDays: 0 })]);
@@ -43,7 +43,8 @@ export function ProcedureForm({ value, cfg, onClose, onSaved }: { value: any; cf
       const b = { name: f.name.trim(), practitionerId: f.practitionerId || null, pricing: f.pricing,
         ...(f.pricing === 'upfront' ? { totalPaise: total } : { pricePaise: per, totalPaise: null }),
         validFor: f.noExpiry ? null : Number(f.validFor), validUnit: f.noExpiry ? null : f.validUnit,
-        sessions: rows.map((x, i) => ({ name: x.name.trim(), minutes: Number(x.minutes), gapDays: i ? Number(x.gapDays) || 0 : 0, ...(x.note.trim() ? { note: x.note.trim() } : {}) })),
+        sessions: rows.map((x, i) => ({ name: x.name.trim(), minutes: Number(x.minutes), gapDays: i ? Number(x.gapDays) || 0 : 0, ...(x.note.trim() ? { note: x.note.trim() } : {}), ...(Number(x.doctorMinutes) ? { doctorMinutes: Math.min(600, Number(x.doctorMinutes)) } : {}) })),
+        performer: f.performer,
         bufferMinutes: Number(f.bufferMinutes) || 0, requiredCapability: f.requiredCapability || null, taxRateBp: f.taxRateBp, requiresMainDoctor: f.requiresMainDoctor,
         consentText: f.consentText.trim() || null, consentMonths: f.consentMonths === '' ? null : Number(f.consentMonths), ...(value.id ? { active: f.active } : {}) };
       return value.id ? patch(`/admin/procedures/${value.id}`, b) : post('/admin/procedures', b);
@@ -72,14 +73,18 @@ export function ProcedureForm({ value, cfg, onClose, onSaved }: { value: any; cf
             <div className="mt-1 text-xs text-muted">Counted from the day the patient agrees the price.</div></div>
         </div>
 
+        <div><span className="label">Usually done by</span><div className="flex gap-1" role="group" aria-label="Usually done by">{([['doctor', 'Doctor'], ['technician', 'Technician']] as const).map(([v, l]) => <button key={v} type="button" aria-pressed={f.performer === v} className={`toggle-opt ${f.performer === v ? 'on' : ''}`} onClick={() => set('performer', v)}>{l}</button>)}</div>
+          <div className="mt-1 text-xs text-muted">Who is picked first when booking; later sessions repeat whoever did the last one.</div></div>
+
         <div><span className="label">Session details</span>
           <div className="overflow-x-auto rounded-lg border border-line">
             <table className="w-full min-w-[720px] border-collapse text-[13.5px]">
-              <thead className="bg-paper-2"><tr><th className={`${th} w-[28%]`}>Session name</th><th className={`${th} w-[13%]`}>Duration</th><th className={`${th} w-[17%]`}>After the one before</th><th className={th}>Description (if any)</th><th className="w-10" /></tr></thead>
+              <thead className="bg-paper-2"><tr><th className={`${th} w-[28%]`}>Session name</th><th className={`${th} w-[13%]`}>Duration</th><th className={`${th} w-[13%]`}>Doctor time</th><th className={`${th} w-[17%]`}>After the one before</th><th className={th}>Description (if any)</th><th className="w-10" /></tr></thead>
               <tbody>{rows.map((x, i) => (
                 <tr key={i} className="border-t border-line">
                   <td className="p-1.5"><input aria-label={`Session ${i + 1} name`} className={`input !py-1.5 ${!x.name.trim() ? '!border-rose' : ''}`} maxLength={40} value={x.name} onChange={(e) => setRow(i, 'name', e.target.value)} /></td>
                   <td className="p-1.5"><div className="flex items-center gap-1.5"><NumInput aria-label={`Session ${i + 1} minutes`} max={600} className={`input !w-16 !py-1.5 ${!(Number(x.minutes) >= 5) ? '!border-rose' : ''}`} value={x.minutes} onChange={(e) => setRow(i, 'minutes', e.target.value)} /><span className="text-muted">min</span></div></td>
+                  <td className="p-1.5"><NumInput aria-label={`Session ${i + 1} doctor minutes`} max={600} placeholder="—" className="input !w-16 !py-1.5" value={x.doctorMinutes ?? ''} onChange={(e) => setRow(i, 'doctorMinutes', e.target.value)} /></td>
                   <td className="p-1.5">{i === 0 ? <span className="px-2 text-xs text-muted">First session</span> : <div className="flex items-center gap-1.5"><NumInput aria-label={`Days before session ${i + 1}`} max={365} className="input !w-16 !py-1.5" value={x.gapDays} onChange={(e) => setRow(i, 'gapDays', e.target.value)} /><span className="text-muted">days</span></div>}</td>
                   <td className="p-1.5"><input aria-label={`Session ${i + 1} description`} className="input !py-1.5" maxLength={200} placeholder="Description…" value={x.note} onChange={(e) => setRow(i, 'note', e.target.value)} /></td>
                   <td className="p-1.5 text-center"><button type="button" className="btn btn-ghost btn-icon !h-8 !w-8" aria-label={`Remove session ${i + 1}`} disabled={rows.length <= 1} onClick={() => delRow(i)}><Icon name="x" className="h-4 w-4" /></button></td>
