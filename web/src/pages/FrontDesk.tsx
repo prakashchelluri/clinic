@@ -805,7 +805,7 @@ function CheckoutList({ visits, canDesk, canForce, bare = false }: { visits: any
     const call = rs.filter((r) => r.kind !== 'investigation');
     await Promise.all(call.map((r) => post('/followups/log', { kind: r.kind === 'followup' ? 'review' : 'advised', refId: r.id, patientId, outcome: 'call_later', callbackOn: day }))).catch((e) => toast(errText(e), 'err'));
     qc.invalidateQueries({ queryKey: ['followups'] });
-    toast(call.length ? `Set aside. On the Calls list from ${fmtDate(day)}.` : 'Set aside for now.', 'info');
+    toast(call.length ? `Set aside. On the Follow-ups list from ${fmtDate(day)}.` : 'Set aside for now.', 'info');
   };
   const close = useMutation({ mutationFn: ({ id, reason }: { id: string; reason?: string }) => patch(`/visits/${id}`, { details: { checkoutClosedAt: new Date().toISOString(), ...(reason ? { checkoutCloseReason: reason } : {}) } }), onSuccess: () => { plansRefresh(); toast('Visit closed', 'info'); }, onError: (e) => toast(errText(e), 'err') });
   const closeWithReason = async (id: string) => { const a = await ask({ title: 'Close this visit with things still open?', body: 'The reason is written to the audit log.', confirmLabel: 'Close visit', cancelLabel: 'Keep open', field: { label: 'Reason (patient left, declined…)', required: true, maxLength: 200 } }); if (a?.value) close.mutate({ id, reason: a.value }); };

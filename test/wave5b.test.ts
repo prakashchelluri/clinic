@@ -61,7 +61,7 @@ test('follow-ups: four lists, a call outcome takes a row off, call later needs a
   assert.equal(na.status, 200); assert.equal(na.body.messaged, true);
   assert.equal((await log({ outcome: 'not_interested' })).status, 400, 'a reason is needed');
   assert.equal((await log({ outcome: 'not_interested', note: 'going abroad' })).status, 200);
-  assert.equal((await reception('GET', '/followups?tab=reviews')).body.rows.some((r: any) => r.refId === rev.refId), false, 'not interested takes the row off');
+  assert.equal((await reception('GET', '/followups?tab=reviews')).body.rows.some((r: any) => r.refId === rev.refId && r.stage !== 'closed'), false, 'not interested takes the row off');
   assert.equal((await reception('GET', '/worklist?kind=followup')).body.some((r: any) => r.id === rev.refId), false, 'and off the old worklist');
 });
 

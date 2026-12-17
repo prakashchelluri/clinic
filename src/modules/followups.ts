@@ -1,7 +1,7 @@
 import type { FastifyInstance } from 'fastify';
 import { z } from 'zod';
 import { and, desc, eq, gte, inArray, lte, sql } from 'drizzle-orm';
-import { appointment, callback, chat, course, encounter, message, patient, practitioner, procedureCatalog, procedureSession, recommendation, session, tenant } from '../db/schema.js';
+import { appointment, calendarBlock, callback, chat, course, encounter, message, patient, practitioner, procedureCatalog, procedureSession, recommendation, session, tenant } from '../db/schema.js';
 import type { Tx } from '../db/index.js';
 import { route } from '../lib/route.js';
 import { emit, todayIn, addDays, to12 } from '../lib/core.js';
@@ -9,20 +9,31 @@ import { HttpError, can, type Ctx } from '../lib/auth.js';
 import { MSG, patientLang } from '../lib/patientText.js';
 import { clinical } from './patients.js';
 import { dayBounds } from './billing.js';
+import { standing } from './courses.js';
 import { shortCache } from '../lib/writes.js';
 
-const KINDS = ['review', 'missed_visit', 'missed_sitting', 'schedule', 'advised', 'confirm_week', 'confirm_day'] as const;
+const KINDS = ['review', 'missed_visit', 'missed_sitting', 'schedule', 'advised', 'confirm_week', 'confirm_day', 'balance'] as const;
 type Kind = (typeof KINDS)[number];
 const CONFIRM = ['confirm_week', 'confirm_day'];
-const TABS = { all: KINDS, confirm: CONFIRM, reviews: ['review'], missed: ['missed_visit', 'missed_sitting'], procedures: ['schedule', 'advised'], schedule: ['schedule'], advised: ['advised'] } as const;
+const TABS = { all: KINDS, confirm: CONFIRM, reviews: ['review'], missed: ['missed_visit', 'missed_sitting'], procedures: ['schedule', 'advised'], schedule: ['schedule'], advised: ['advised'], balance: ['balance'] } as const;
+/** Where a follow-up stands, read from the kind and the last call. A call pushed a month or more out is a lead for a quiet day. */
+export const STAGES = ['to_contact', 'call_back', 'will_confirm', 'date_agreed', 'scheduled', 'didnt_come', 'later', 'closed'] as const;
+const stageOf = (kind: string, last: { outcome: string; callbackOn: string | null } | null | undefined, today: string) => {
+  if (last?.outcome === 'not_interested') return 'closed';
+  if (CONFIRM.includes(kind)) return 'scheduled';
+  if (last?.outcome === 'later' || (last?.outcome === 'call_later' && last.callbackOn && last.callbackOn >= addDays(today, 30))) return 'later';
+  if (last?.outcome === 'will_confirm' || last?.outcome === 'date_agreed') return last.outcome;
+  if (kind === 'missed_visit' || kind === 'missed_sitting') return 'didnt_come';
+  return last ? 'call_back' : 'to_contact';
+};
 /** A booked sitting is called a week before (from 7 days out until 2 days out) and again the day before (or on the day, if still not confirmed). */
 export const WEEK_CALL = { from: 2, to: 7 }; export const DAY_CALL = 1;
 type Tab = keyof typeof TABS;
 const P = { id: patient.id, fullName: patient.fullName, phone: patient.phone, patientNo: patient.patientNo, ageYears: patient.ageYears, sex: patient.sex, flags: patient.flags };
 /** recId/procedureId: the plan a Book button books a sitting for; order: the report a "Told" button closes. */
-type Row = { key: string; kind: Kind; refId: string; patient: any; what: string; dueOn: string | null; recId?: string | null; procedureId?: string | null; sittings?: number | null; order?: { encounterId: string; orderNo: number; needsVisit: boolean }; lastCall?: { outcome: string; note: string | null; at: string; by: string; callbackOn: string | null; attempts: number } | null; waiting?: boolean; /** a patient's procedures to book, all in this one row */ items?: Row[];
+type Row = { key: string; kind: Kind; refId: string; patient: any; what: string; dueOn: string | null; recId?: string | null; procedureId?: string | null; sittings?: number | null; order?: { encounterId: string; orderNo: number; needsVisit: boolean }; lastCall?: { outcome: string; note: string | null; at: string; by: string; callbackOn: string | null; agreedOn?: string | null; attempts: number } | null; waiting?: boolean; stage?: (typeof STAGES)[number]; /** a patient's procedures to book, all in this one row */ items?: Row[];
   /** for the drawer: when and by whom it was advised, a course's price and gap; every call so far, newest first */
-  detail?: { advisedOn: string; by: string | null; amountPaise?: number | null; gapDays?: number | null }; history?: { outcome: string; note: string | null; at: string; by: string; callbackOn: string | null }[];
+  detail?: { advisedOn: string; by: string | null; amountPaise?: number | null; gapDays?: number | null; procedure?: string | null; package?: unknown }; history?: { outcome: string; note: string | null; at: string; by: string; callbackOn: string | null }[];
   /** confirm rows: the booked sitting, so Move can reschedule it and Not coming can postpone it */
   sitting?: { id: string; day: string; startTime: string; endTime: string; practitionerId: string | null; sittingNo: number; of: number | null; weekConfirmedAt: string | null } };
 
@@ -66,7 +77,7 @@ async function build(tx: Tx, t: string, tz: string, dx = true) {
     if (booked.has(x.r.id) || c?.live) continue;
     if (x.r.status === 'scheduled' && !c?.done && !c?.lastDay) continue; // booked once and nothing has happened to it since (old data)
     const what = `${x.proc ?? 'Procedure'}${c?.done ? ` · session ${c.done + 1}${x.r.sittings ? ` of ${x.r.sittings}` : ''} to book` : x.r.sittings ? ` · ${x.r.sittings} session${x.r.sittings === 1 ? '' : 's'}` : ''}`;
-    rows.push({ key: x.r.id, kind: agreed.has(x.r.id) ? 'schedule' : 'advised', refId: x.r.id, patient: x.p, what, dueOn: x.r.dueOn, recId: x.r.id, procedureId: x.r.procedureId, sittings: x.r.sittings, detail: { advisedOn: x.r.createdAt, by: x.doc, amountPaise: x.r.amountPaise, gapDays: x.r.gapDays } });
+    rows.push({ key: x.r.id, kind: agreed.has(x.r.id) ? 'schedule' : 'advised', refId: x.r.id, patient: x.p, what, dueOn: x.r.dueOn, recId: x.r.id, procedureId: x.r.procedureId, sittings: x.r.sittings, detail: { advisedOn: x.r.createdAt, by: x.doc, amountPaise: x.r.amountPaise, gapDays: x.r.gapDays, procedure: x.proc, package: x.r.package } });
   }
   const from = addDays(today, -30);
   const noShows = await tx.select({ a: appointment, p: P, day: session.day, start: session.startTime }).from(appointment).innerJoin(session, eq(session.id, appointment.sessionId)).innerJoin(patient, eq(patient.id, appointment.patientId))
@@ -92,6 +103,14 @@ async function build(tx: Tx, t: string, tz: string, dx = true) {
       dueOn: today, recId: x.ps.recommendationId, procedureId: x.ps.procedureId, sittings: x.of,
       sitting: { id: x.ps.id, day: x.ps.day, startTime: x.ps.startTime, endTime: x.ps.endTime, practitionerId: x.ps.practitionerId, sittingNo: x.ps.sittingNo, of: x.of, weekConfirmedAt: x.ps.weekConfirmedAt } });
   }
+  // money still owed on a treatment by the session the clinic wants it paid by: a row of its own until it is paid
+  const set = (await tx.select({ s: tenant.settings }).from(tenant).where(eq(tenant.id, t)).then((r) => r[0]))?.s as any; const dueBy = Number(set?.payDueSession ?? 2);
+  const courses = await tx.select({ c: course, p: P, proc: procedureCatalog.name }).from(course).innerJoin(patient, eq(patient.id, course.patientId)).leftJoin(procedureCatalog, eq(procedureCatalog.id, course.procedureId))
+    .where(and(eq(course.tenantId, t), sql`(select count(*) from procedure_session ps where ps.tenant_id = ${t} and ps.recommendation_id = ${course.recommendationId} and ps.state = 'completed') >= ${Math.max(1, dueBy - 1)}`)).limit(300);
+  for (const x of courses) {
+    const owing = (await standing(tx, t, x.c)).stillToPayPaise;
+    if (owing > 0) rows.push({ key: `balance:${x.c.id}`, kind: 'balance', refId: x.c.id, patient: x.p, what: `₹${(owing / 100).toLocaleString('en-IN')} still to pay · ${x.proc ?? 'Procedure'}`, dueOn: today, recId: x.c.recommendationId, procedureId: x.c.procedureId });
+  }
   // last call and number of attempts per row
   const calls = rows.length ? await tx.select().from(callback).where(and(eq(callback.tenantId, t), inArray(callback.refId, rows.map((r) => r.refId)))).orderBy(desc(callback.createdAt)) : [];
   const out: Row[] = [];
@@ -100,10 +119,20 @@ async function build(tx: Tx, t: string, tz: string, dx = true) {
     const mine = calls.filter((c) => (!since || c.createdAt.slice(0, 10) > since) && ((c.refId === r.refId && c.kind === r.kind) || (c.refId === r.refId && ['schedule', 'advised'].includes(c.kind) && ['schedule', 'advised'].includes(r.kind))));
     const last = mine[0];
     if (last && ['booked', 'not_interested'].includes(last.outcome)) continue;
-    r.lastCall = last ? { outcome: last.outcome, note: last.note, at: last.createdAt, by: last.byName, callbackOn: last.callbackOn, attempts: mine.length } : null;
+    r.lastCall = last ? { outcome: last.outcome, note: last.note, at: last.createdAt, by: last.byName, callbackOn: last.callbackOn, agreedOn: last.agreedOn, attempts: mine.length } : null;
+    r.stage = stageOf(r.kind, r.lastCall, today);
     r.history = mine.map((c) => ({ outcome: c.outcome, note: c.note, at: c.createdAt, by: c.byName, callbackOn: c.callbackOn }));
-    r.waiting = !!last?.callbackOn && last.callbackOn > today;
+    r.waiting = last?.outcome === 'later' ? !last.callbackOn || last.callbackOn > today : !!last?.callbackOn && last.callbackOn > today;
     out.push(r);
+  }
+  // closed in the last 90 days: kept findable under "Not interested"
+  const closed = await tx.select({ c: callback, p: P }).from(callback).innerJoin(patient, eq(patient.id, callback.patientId))
+    .where(and(eq(callback.tenantId, t), eq(callback.outcome, 'not_interested'), gte(callback.createdAt, addDays(today, -90)))).orderBy(desc(callback.createdAt)).limit(200);
+  const seenClosed = new Set<string>();
+  for (const x of closed) {
+    const id = x.c.refId ?? x.c.id; if (seenClosed.has(id)) continue; seenClosed.add(id);
+    const call = { outcome: x.c.outcome, note: x.c.note, at: x.c.createdAt, by: x.c.byName, callbackOn: null };
+    out.push({ key: `closed:${x.c.id}`, kind: x.c.kind as Kind, refId: id, patient: x.p, what: x.c.note ?? 'Closed', dueOn: null, stage: 'closed', waiting: true, lastCall: { ...call, attempts: 1 }, history: [call] });
   }
   out.sort((a, b) => Number(!!a.waiting) - Number(!!b.waiting) || (a.lastCall?.callbackOn ?? a.dueOn ?? '9999').localeCompare(b.lastCall?.callbackOn ?? b.dueOn ?? '9999'));
   // a patient's procedures to book are one call: one row per patient, each procedure inside it
@@ -127,6 +156,10 @@ async function build(tx: Tx, t: string, tz: string, dx = true) {
  *  Only days before today (late arrivals still check in while the doctor works), and only the last 30 days, the call list's reach. */
 export async function markMissed(tx: Tx, ctx: Ctx) {
   const today = todayIn(ctx.timezone); const t = ctx.tenantId;
+  // a booked session nobody started by the end of its day: didn't come
+  const sat = await tx.update(procedureSession).set({ state: 'missed', stateReason: 'Not started by the end of the day' }).where(and(eq(procedureSession.tenantId, t), eq(procedureSession.state, 'confirmed'),
+    sql`${procedureSession.day} < ${today} and ${procedureSession.day} >= ${addDays(today, -30)}`, sql`${procedureSession.createdAt}::date <= ${procedureSession.day}`)).returning({ id: procedureSession.id });
+  if (sat.length) { await tx.delete(calendarBlock).where(inArray(calendarBlock.procedureSessionId, sat.map((x) => x.id))); await emit(tx, ctx, 'procedure_session.marked_missed', 'tenant', t, { n: sat.length, ids: sat.map((x) => x.id) }); }
   const rows = await tx.update(appointment).set({ status: 'no_show' }).where(and(eq(appointment.tenantId, t), inArray(appointment.status, ['booked', 'confirmed']),
     sql`${appointment.sessionId} in (select id from session where tenant_id = ${t} and day < ${today} and day >= ${addDays(today, -30)})`,
     sql`not exists (select 1 from visit v join session s on s.id = ${appointment.sessionId} where v.tenant_id = ${t} and v.patient_id = ${appointment.patientId} and v.day = s.day)`)).returning({ id: appointment.id });
@@ -142,7 +175,7 @@ export function followupRoutes(app: FastifyInstance) {
     // the reason for a review is the diagnosis: only clinical roles see it
     const all = await build(tx, req.ctx.tenantId, req.ctx.timezone, clinical(req.perms));
     const tab = (String((req.query as any).tab ?? 'all') as Tab); if (!Object.hasOwn(TABS, tab)) throw new HttpError(400, 'BAD_TAB');
-    const counts = Object.fromEntries((Object.keys(TABS) as Tab[]).map((k) => [k, all.filter((r) => (TABS[k] as readonly string[]).includes(r.kind) && !r.waiting).length]));
+    const counts = Object.fromEntries((Object.keys(TABS) as Tab[]).map((k) => [k, all.filter((r) => (TABS[k] as readonly string[]).includes(r.kind) && !r.waiting && r.stage !== 'closed').length]));
     return { counts, rows: all.filter((r) => (TABS[tab] as readonly string[]).includes(r.kind)) };
   });
 
@@ -154,7 +187,7 @@ export function followupRoutes(app: FastifyInstance) {
     await markMissed(tx, req.ctx);
     const t = req.ctx.tenantId; const today = todayIn(req.ctx.timezone);
     // what the Calls page shows for today: due today, or late by up to 30 days (older ones sit behind a link); a call-back day replaces the due day
-    const calls = (await build(tx, t, req.ctx.timezone, false)).filter((r) => { const d = r.lastCall?.callbackOn ?? r.dueOn ?? today; return d <= today && d >= addDays(today, -30); }).length;
+    const calls = (await build(tx, t, req.ctx.timezone, false)).filter((r) => { if (r.stage === 'closed' || (r.stage === 'later' && r.waiting)) return false; const d = r.lastCall?.callbackOn ?? r.dueOn ?? today; return d <= today && d >= addDays(today, -30); }).length;
     const [s] = await tx.select({ n: sql<number>`count(*)::int`, unconfirmed: sql<number>`count(*) filter (where ${procedureSession.state} = 'confirmed' and ${procedureSession.patientConfirmedAt} is null)::int` })
       .from(procedureSession).where(and(eq(procedureSession.tenantId, t), eq(procedureSession.day, today), inArray(procedureSession.state, ['confirmed', 'in_progress'])));
     // for the desk and the coordinator: sessions still to send for the doctor's approval, and the first week they are in
@@ -169,7 +202,7 @@ export function followupRoutes(app: FastifyInstance) {
   /** One call attempt. Call later needs a date (a Sunday asks to be confirmed); Not interested needs a reason; No answer can send a short message. */
   route(app, 'post', '/followups/log', 'worklist.write', async (req, tx) => {
     const b = z.object({ kind: z.enum(KINDS), refId: z.string().uuid(), patientId: z.string().uuid(),
-      outcome: z.enum(['booked', 'call_later', 'no_answer', 'not_interested', 'confirmed']), note: z.string().trim().max(200).optional(), callbackOn: z.string().regex(/^\d{4}-\d{2}-\d{2}$/).optional(),
+      outcome: z.enum(['booked', 'call_later', 'no_answer', 'not_interested', 'confirmed', 'will_confirm', 'date_agreed', 'later']), note: z.string().trim().max(200).optional(), callbackOn: z.string().regex(/^\d{4}-\d{2}-\d{2}$/).optional(), agreedOn: z.string().regex(/^\d{4}-\d{2}-\d{2}$/).optional(),
       sendMessage: z.boolean().optional(), confirmClosedDay: z.boolean().optional() }).parse(req.body);
     const t = req.ctx.tenantId; const today = todayIn(req.ctx.timezone);
     if (b.outcome === 'call_later') {
@@ -178,6 +211,15 @@ export function followupRoutes(app: FastifyInstance) {
       if (new Date(b.callbackOn + 'T00:00:00Z').getUTCDay() === 0 && !b.confirmClosedDay) throw new HttpError(409, 'CLOSED_DAY', { day: b.callbackOn });
     }
     if (b.outcome === 'not_interested' && (b.note ?? '').length < 3) throw new HttpError(400, 'REASON_NEEDED');
+    let callbackOn = b.outcome === 'call_later' ? b.callbackOn! : null;
+    if (b.outcome === 'will_confirm') callbackOn = b.callbackOn ?? addDays(today, 3);
+    if (b.outcome === 'later') callbackOn = b.callbackOn ?? null;
+    if (b.outcome === 'date_agreed') { // the patient named the day; the call for the time is two days before
+      if (!b.agreedOn) throw new HttpError(400, 'DATE_NEEDED');
+      if (b.agreedOn < today) throw new HttpError(400, 'DATE_IN_THE_PAST');
+      callbackOn = addDays(b.agreedOn, -2) > today ? addDays(b.agreedOn, -2) : today;
+    }
+    if (callbackOn && callbackOn < today) throw new HttpError(400, 'DATE_IN_THE_PAST');
     if (b.outcome === 'confirmed' && !CONFIRM.includes(b.kind)) throw new HttpError(400, 'CONFIRM_IS_FOR_SITTINGS');
     // a confirm call is about one booked sitting of this patient; Confirmed stamps it so it leaves the list (moving the sitting clears the stamps)
     if (CONFIRM.includes(b.kind)) {
@@ -192,7 +234,7 @@ export function followupRoutes(app: FastifyInstance) {
     }
     const p = await tx.select().from(patient).where(and(eq(patient.id, b.patientId), eq(patient.tenantId, t))).then((r) => r[0]);
     if (!p) throw new HttpError(404, 'NOT_FOUND');
-    const [row] = await tx.insert(callback).values({ tenantId: t, patientId: b.patientId, kind: b.kind, refId: b.refId, outcome: b.outcome, note: b.note ?? null, callbackOn: b.outcome === 'call_later' ? b.callbackOn! : null, byName: req.ctx.name }).returning();
+    const [row] = await tx.insert(callback).values({ tenantId: t, patientId: b.patientId, kind: b.kind, refId: b.refId, outcome: b.outcome, note: b.note ?? null, callbackOn, agreedOn: b.outcome === 'date_agreed' ? b.agreedOn! : null, byName: req.ctx.name }).returning();
     if (['review', 'schedule', 'advised'].includes(b.kind)) {
       const rec = await tx.select().from(recommendation).where(and(eq(recommendation.id, b.refId), eq(recommendation.tenantId, t))).then((r) => r[0]);
       if (rec) await tx.update(recommendation).set({ status: b.outcome === 'not_interested' ? 'cancelled' : b.outcome === 'booked' && b.kind === 'review' ? 'scheduled' : rec.status === 'open' ? 'contacted' : rec.status, contactLog: [...rec.contactLog, { at: new Date().toISOString(), by: req.ctx.name, outcome: b.outcome, note: b.note }] }).where(eq(recommendation.id, rec.id));

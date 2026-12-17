@@ -122,7 +122,7 @@ function Reception() {
     <P>When the doctor finishes, the patient appears under <b>Checkout</b> with a count such as &ldquo;3 open&rdquo;. Work through the lines, then close the visit.</P>
     <Flow label="Checkout in order. Close visit is last.">
       <Step n={1} who="reception" title="Tests">Explain the tests to the patient, then tap <b>Explained</b>. Upload each report from the same side bar when it comes in.</Step>
-      <Step n={2} who="reception" title="Procedure">Tap <b>Quote and payment</b> to send the quote or invoice the treatment. Tap <b>Schedule</b> to book a session.</Step>
+      <Step n={2} who="reception" title="Procedure">Tap <b>Estimate and payment</b> to make the estimate or invoice the treatment. Tap <b>Schedule</b> to book a session.</Step>
       <Step n={3} who="reception" title="Review">Tap <b>Book visit</b>. The doctor&rsquo;s date is filled in.</Step>
       <Step n={4} who="reception" title="Close visit">Tap <b>Close visit</b> when nothing above is open.</Step>
     </Flow>
@@ -155,7 +155,7 @@ function Reception() {
     <H2 id="procedures">Procedures: price, advance, sessions</H2>
     <Flow label="A procedure course from advice to the last session.">
       <Step n={1} who="doctor" title="Advised">The doctor suggests the procedure.</Step>
-      <Step n={2} who="reception" title="Quote (optional)">Send or print a quote that is valid for 7, 15 or 30 days.</Step>
+      <Step n={2} who="reception" title="Estimate (optional)">Send or print an estimate that is valid for 7, 15 or 30 days.</Step>
       <Step n={3} who="reception" title="Invoice">Generate invoice bills the whole treatment once, for example 6 sessions in one line. The patient pays any part now and the rest over the months.</Step>
       <Step n={4} who="reception" title="Sessions">Sessions only use up the treatment: nothing more is billed. A treatment never invoiced is billed session by session on the day.</Step>
     </Flow>

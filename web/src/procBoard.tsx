@@ -17,7 +17,7 @@ const CLASH: Record<string, string> = { room: 'Room in use', doctor: 'Already bu
 export const clashLabel = (k: string) => CLASH[k] ?? k;
 
 type Stage = 'behind' | 'due' | 'booked' | 'advised' | 'finished';
-const FILTERS: [Stage | 'all', string][] = [['all', 'All'], ['behind', 'Overdue'], ['due', 'Due, not booked'], ['booked', 'Booked'], ['advised', 'Not started'], ['finished', 'Completed']];
+const FILTERS: [Stage | 'all', string][] = [['all', 'All'], ['behind', 'Overdue'], ['booked', 'Booked'], ['finished', 'Completed']];
 /** What each filter means: the same tests the server uses to put a plan there. */
 const MEANS: Record<string, string> = { behind: 'A session was missed, or the next one was due before today, and none is booked.', due: 'Sessions left, no date booked yet, and not overdue.', booked: 'The next session has a date.', advised: 'Advised by the doctor; no price agreed and no session booked yet.', finished: 'Every session is done.' };
 const ORDER: Stage[] = ['behind', 'due', 'booked', 'advised', 'finished'];
@@ -61,7 +61,8 @@ export function CourseList() {
   const r = useQuery({ queryKey: ['procedure-plans'], queryFn: () => get('/procedure-plans'), refetchInterval: 30000 });
   if (r.isError && !r.data) return <LoadError onRetry={() => r.refetch()} />;
   if (!r.data) return <Skeleton rows={6} />;
-  const all: any[] = [...r.data.plans].sort((a, b) => ORDER.indexOf(a.stage) - ORDER.indexOf(b.stage) || String(a.next?.day ?? a.dueOn ?? '').localeCompare(String(b.next?.day ?? b.dueOn ?? '')));
+  // a plan with nothing booked yet is a follow-up, not a treatment in progress
+  const all: any[] = (r.data.plans as any[]).filter((p) => p.stage !== 'advised' && p.stage !== 'due').sort((a, b) => ORDER.indexOf(a.stage) - ORDER.indexOf(b.stage) || String(a.next?.day ?? a.dueOn ?? '').localeCompare(String(b.next?.day ?? b.dueOn ?? '')));
   const needle = q.trim().toLowerCase();
   const found = needle ? all.filter((p) => `${p.patient.fullName} ${p.patient.phone ?? ''} ${p.procedure}`.toLowerCase().includes(needle)) : all;
   const rows = found.filter((p) => f === 'all' || p.stage === f);
@@ -82,7 +83,7 @@ export function CourseList() {
         {FILTERS.map(([k, t]) => { const n = k === 'all' ? found.length : found.filter((p) => p.stage === k).length;
           return <button key={k} title={MEANS[k]} className={`toggle-opt ${f === k ? 'on' : ''}`} aria-pressed={f === k} onClick={() => { setF(k); setSel(null); }}>{t} <b className="ml-1">{n}</b></button>; })}
       </div>
-      <div className="text-[12.5px] text-muted">{f === 'all' ? 'Overdue: a session was missed or its date has passed. Due, not booked: sessions left, no date yet. Not started: advised, no price agreed or session booked.' : MEANS[f]}</div>
+      <div className="text-[12.5px] text-muted">{f === 'all' ? 'Overdue: a session was missed or its date has passed. Procedures not yet booked are on Follow-ups.' : MEANS[f]}</div>
       <div className="card !p-0 overflow-x-auto">
         <table className="w-full text-sm">
           <thead><tr className="bg-surface-2 text-left text-[11px] font-bold uppercase tracking-wider text-muted"><th className="px-4 py-2.5">Patient</th><th className="px-4">Procedure</th><th className="px-4">Progress</th><th className="px-4">Next session</th>{showMoney && <th className="px-4">Payment</th>}<th className="px-4">Doctor</th><th className="px-4"><span className="sr-only">Next step</span></th></tr></thead>
@@ -129,9 +130,9 @@ function CourseSide({ p, canBook, onClose, onSchedule, onCourse, onPay, onRecord
       {p.totalPaise != null && <div className="grid grid-cols-3 gap-2 text-xs text-muted">
         {[['Total', p.totalPaise], ['Paid', p.paidPaise ?? 0], ['Due', p.stillToPayPaise ?? 0]].map(([k, v]) => <div key={k} className="rounded-xl bg-surface-2 px-3 py-2.5">{k}<b className="block text-base text-ink">{money(v)}</b></div>)}
       </div>}
-      {p.stage === 'advised' && p.quote && <div className="text-xs text-muted">Quote {p.quote.number}, {p.quote.state === 'expired' ? 'expired' : 'valid to'} {fmtDate(p.quote.validUntil)}</div>}
+      {p.stage === 'advised' && p.quote && <div className="text-xs text-muted">Estimate {p.quote.number}, {p.quote.state === 'expired' ? 'expired' : 'valid to'} {fmtDate(p.quote.validUntil)}</div>}
       <div className="flex flex-wrap gap-2 border-t border-line/60 pt-4">
-        {p.stage === 'advised' ? <button className="btn btn-sm btn-primary" onClick={onCourse}>Quote and payment</button>
+        {p.stage === 'advised' ? <button className="btn btn-sm btn-primary" onClick={onCourse}>Estimate and payment</button>
           : open && canBook ? <button className="btn btn-sm btn-primary" onClick={onSchedule}>{p.next ? 'Move session' : `Schedule session ${p.doneSittings + 1}`}</button> : null}
         {p.stage !== 'advised' && (p.totalPaise == null ? open : p.stillToPayPaise > 0) && <button className="btn btn-sm" onClick={p.totalPaise == null ? onCourse : onPay}>{p.totalPaise == null ? 'Pay for sessions' : 'Take payment'}</button>}
         <button className="btn btn-sm" onClick={onRecord}><Icon name="eye" />View profile</button>
