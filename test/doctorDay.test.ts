@@ -43,42 +43,57 @@ test('change my day: preview who is affected, move them, undo; doctors change on
   assert.equal((await D2('POST', '/calendar/day-change', { practitionerId: second.id, day, kind: 'early', time: '23:00' })).statusCode, 400, 'time inside the hours');
   assert.equal((await D2('POST', '/calendar/day-change', { practitionerId: second.id, day: addDays(day, -30), kind: 'away' })).statusCode, 409, 'not in the past');
 
-  // preview: the booked patient is affected and gets a proposed new place; nothing is saved
+  // preview: the booked patient is affected; no new date is picked for them; nothing is saved
   const pv = (await D2('POST', '/calendar/day-change', { practitionerId: second.id, day, kind: 'early', time: lastW.startTime, preview: true })).json();
   const mine = pv.affected.find((x: any) => x.id === a.id);
   assert.ok(mine, 'the booking in the closing hour is affected');
-  assert.ok(mine.to && mine.to.day > day, 'moved to a later day');
+  assert.equal(mine.to, undefined, 'no automatic date');
   assert.equal((await db.select().from(S.calendarBlock).where(eq(S.calendarBlock.day, day))).length, 0, 'preview saves nothing');
 
-  // save with "move": block added, patient moved and told
+  // the doctor only starts the request: the block is saved, nobody is moved or messaged
   const done = (await D2('POST', '/calendar/day-change', { practitionerId: second.id, day, kind: 'early', time: lastW.startTime, reason: 'Hospital call' })).json();
-  assert.equal(done.moved >= 1, true);
-  const moved = (await db.select().from(S.appointment).where(eq(S.appointment.id, a.id)))[0];
-  assert.equal(moved.sessionId, mine.to.sessionId);
-  const msgs = await db.select().from(S.message).where(and(eq(S.message.appointmentId, a.id), eq(S.message.kind, 'moved')));
-  assert.equal(msgs.length, 1, 'patient told about the move');
+  assert.ok(done.request, 'a request is raised for the front desk');
+  assert.equal((await db.select().from(S.appointment).where(eq(S.appointment.id, a.id)))[0].sessionId, lastW.id, 'not moved by the doctor');
+  assert.equal((await db.select().from(S.message).where(eq(S.message.appointmentId, a.id))).filter((m: any) => ['moved', 'reschedule', 'late'].includes(m.kind)).length, 0, 'not messaged by the doctor');
   const after = (await R('GET', `/calendar?day=${day}&practitionerId=${second.id}`)).json();
-  assert.equal(after.windows[after.windows.length - 1].free, 0, 'the closed hour takes no new bookings');
+  assert.ok(after.windows[after.windows.length - 1].free <= 0, 'the closed hour takes no new bookings');
   assert.ok(after.blocks.some((b: any) => /^Leaves at \d{1,2}:\d{2} [ap]m/.test(b.note)), 'the note reads in the 12-hour clock');
+
+  // the front desk sees it, and the doctor cannot confirm for them
+  const reqs = (await R('GET', '/calendar/requests')).json();
+  const rq = reqs.find((x: any) => x.id === done.request.id);
+  assert.ok(rq && rq.patients.some((x: any) => x.id === a.id && !x.checkedIn), 'the desk sees the patient to handle');
+  assert.equal((await D2('POST', `/calendar/requests/${rq.id}/confirm`, { items: [{ appointmentId: a.id, action: 'keep' }] })).statusCode, 403, 'only the desk confirms');
+  // the desk picks the new place; it is refused if none is given, and nothing is sent before it confirms
+  assert.equal((await R('POST', `/calendar/requests/${rq.id}/confirm`, { items: [{ appointmentId: a.id, action: 'move' }] })).statusCode, 400);
+  const later = (await R('GET', `/calendar/free?from=${addDays(day, 1)}&days=7&practitionerId=${second.id}`)).json();
+  assert.ok(later.length, 'there is a free place to pick');
+  const ok = await R('POST', `/calendar/requests/${rq.id}/confirm`, { items: [{ appointmentId: a.id, action: 'move', sessionId: later[0].sessionId }] });
+  assert.equal(ok.statusCode, 200); assert.equal(ok.json().done, true); assert.equal(ok.json().moved, 1);
+  assert.equal((await db.select().from(S.appointment).where(eq(S.appointment.id, a.id)))[0].sessionId, later[0].sessionId);
+  assert.equal((await db.select().from(S.message).where(and(eq(S.message.appointmentId, a.id), eq(S.message.kind, 'moved')))).length, 1, 'patient told after the desk confirms');
+  assert.equal((await R('POST', `/calendar/requests/${rq.id}/confirm`, { items: [{ appointmentId: a.id, action: 'keep' }] })).statusCode, 409, 'a closed request cannot be confirmed again');
+  assert.ok(!(await R('GET', '/calendar/requests')).json().some((x: any) => x.id === rq.id), 'handled requests leave the list');
 
   // undo: the doctor removes their own change
   assert.equal((await D2('DELETE', `/calendar/blocks/${done.block.id}`)).statusCode, 200);
 
-  // ask them to pick: booking stays, a reschedule message goes, and the front desk sees them to call
-  // a second patient: the first one still has their (moved) booking, and a patient holds one booking at a time
+  // not coming: the desk asks the patient to pick a time (a message goes only at confirm) and the patient is handled
   const p2 = (await R('POST', '/patients', { fullName: 'Day Change Second', phone: '9876500012' })).json();
   const a2 = (await R('POST', '/appointments', { sessionId: lastW.id, patientId: p2.id })).json();
-  const away = (await D2('POST', '/calendar/day-change', { practitionerId: second.id, day, kind: 'away', handling: 'ask', reason: 'Conference' })).json();
-  assert.equal(away.moved, 0);
-  assert.equal((await db.select().from(S.message).where(and(eq(S.message.appointmentId, a2.id), eq(S.message.kind, 'reschedule')))).length, 1);
+  const away = (await D2('POST', '/calendar/day-change', { practitionerId: second.id, day, kind: 'away', reason: 'Conference' })).json();
+  assert.equal((await db.select().from(S.message).where(and(eq(S.message.appointmentId, a2.id), eq(S.message.kind, 'reschedule')))).length, 0, 'nothing sent yet');
   const att = (await R('GET', '/calendar/attention')).json();
   assert.ok(att.toCall.some((x: any) => x.id === a2.id), 'front desk sees the patient to call');
+  assert.equal((await R('POST', `/calendar/requests/${away.request.id}/confirm`, { items: [{ appointmentId: a2.id, action: 'ask' }] })).statusCode, 200);
+  assert.equal((await db.select().from(S.message).where(and(eq(S.message.appointmentId, a2.id), eq(S.message.kind, 'reschedule')))).length, 1);
   await D2('DELETE', `/calendar/blocks/${away.block.id}`);
 
-  // running late: messages, no places lost
+  // running late: a request, no places lost; the desk tells the patients, and only then the message exists
   const late = (await D2('POST', '/calendar/day-change', { practitionerId: second.id, day, kind: 'late', minutes: 30 })).json();
-  assert.ok(late.affected.length >= 1);
-  assert.equal((await db.select().from(S.message).where(and(eq(S.message.appointmentId, a2.id), eq(S.message.kind, 'late')))).length, 1);
+  assert.ok(late.affected.length >= 1 && late.request);
+  assert.equal((await db.select().from(S.message).where(and(eq(S.message.appointmentId, a2.id), eq(S.message.kind, 'late')))).length, 0, 'no message before the desk confirms');
+  assert.equal((await R('POST', `/calendar/requests/${late.request.id}/confirm`, { items: [{ appointmentId: a2.id, action: 'tell' }] })).statusCode, 200);
   assert.ok((await db.select().from(S.message).where(and(eq(S.message.appointmentId, a2.id), eq(S.message.kind, 'late'))))[0].body.includes('30 minutes'));
   const c2 = (await R('GET', `/calendar?day=${day}&practitionerId=${second.id}`)).json();
   assert.equal(c2.windows[0].effectiveCapacity, c2.windows[0].capacity, 'running late does not reduce places');
@@ -191,9 +206,9 @@ test('hours ending 00:00 mean till midnight; an end before the start is refused'
   assert.equal(ws.length, 8); assert.equal(ws[ws.length - 1].endTime, '23:59');
 });
 
-test('leaving early lists someone already checked in, but does not move or message them', async () => {
+test('leaving early: someone already checked in goes to the desk, who decides; nothing happens silently', async () => {
   const R = as(await login('reception@demo.clinic')); const D2 = as(await login('doctor2@demo.clinic'));
-  const cfg = (await R('GET', '/config')).json(); const second = cfg.practitioners.find((p: any) => p.name.includes('Second'));
+  const cfg = (await R('GET', '/config')).json(); const second = cfg.practitioners.find((p: any) => p.name.includes('Second')); const main = cfg.practitioners.find((p: any) => p.name.includes('Main'));
   let day = ''; let ws: any[] = [];
   for (let i = 3; i < 14 && !day; i++) { const d = addDays(new Date().toISOString().slice(0, 10), i); const c = (await R('GET', `/calendar?day=${d}&practitionerId=${second.id}`)).json(); if (c.windows.length >= 2) { day = d; ws = c.windows; } }
   const lastW = ws[ws.length - 1];
@@ -203,9 +218,13 @@ test('leaving early lists someone already checked in, but does not move or messa
   const pv = (await D2('POST', '/calendar/day-change', { practitionerId: second.id, day, kind: 'early', time: lastW.startTime, preview: true })).json();
   const row = pv.affected.find((x: any) => x.id === a.id);
   assert.ok(row, 'the checked-in patient is listed, not hidden');
-  assert.equal(row.status, 'arrived'); assert.equal(row.to, null, 'and is given no new place');
+  assert.equal(row.status, 'arrived');
   const done = (await D2('POST', '/calendar/day-change', { practitionerId: second.id, day, kind: 'early', time: lastW.startTime })).json();
   assert.equal((await db.select().from(S.appointment).where(eq(S.appointment.id, a.id)))[0].sessionId, lastW.id, 'not moved');
+  const rq = (await R('GET', '/calendar/requests')).json().find((x: any) => x.id === done.request.id);
+  assert.equal(rq.patients.find((x: any) => x.id === a.id).checkedIn, true, 'shown to the desk as checked in');
+  assert.equal((await R('POST', `/calendar/requests/${rq.id}/confirm`, { items: [{ appointmentId: a.id, action: 'move', sessionId: lastW.id }] })).statusCode, 409, 'a checked-in patient is not rescheduled');
+  assert.equal((await R('POST', `/calendar/requests/${rq.id}/confirm`, { items: [{ appointmentId: a.id, action: 'keep' }] })).json().done, true, 'the desk decides: keep waiting');
   assert.equal((await db.select().from(S.message).where(eq(S.message.appointmentId, a.id))).filter((m: any) => m.kind === 'moved' || m.kind === 'reschedule').length, 0, 'not messaged');
   await D2('DELETE', `/calendar/blocks/${done.block.id}`);
 });

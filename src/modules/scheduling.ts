@@ -1,7 +1,7 @@
 import type { FastifyInstance } from 'fastify';
 import { z } from 'zod';
 import { and, eq, sql, asc, desc, gte, lte, inArray, or, ilike } from 'drizzle-orm';
-import { session, appointment, service, message, recommendation, OPEN_STATUSES, patient, calendarBlock, procedureSession, procedureCatalog, room, practitioner, branch, waitlist, visit, type Routine } from '../db/schema.js';
+import { session, appointment, service, message, recommendation, OPEN_STATUSES, patient, calendarBlock, procedureSession, procedureCatalog, room, practitioner, branch, waitlist, visit, dayChangeRequest, type Routine } from '../db/schema.js';
 import type { Tx } from '../db/index.js';
 import { route } from '../lib/route.js';
 import { emit, sent, todayIn, nextNumber, addDays, OPTED_OUT, to12 } from '../lib/core.js';
@@ -257,6 +257,7 @@ export function schedulingRoutes(app: FastifyInstance) {
     // Undoing "running late" also stops the late messages that have not gone out yet.
     if (cur.kind === 'late' && cur.practitionerId) await tx.execute(sql`update message m set status = 'skipped', error = 'undone' from appointment a join session s on s.id = a.session_id
       where m.appointment_id = a.id and m.tenant_id = ${req.ctx.tenantId} and m.kind = 'late' and m.status = 'pending' and s.practitioner_id = ${cur.practitionerId} and s.day = ${cur.day}`);
+    await tx.update(dayChangeRequest).set({ status: 'cancelled', doneAt: new Date().toISOString() }).where(and(eq(dayChangeRequest.tenantId, req.ctx.tenantId), eq(dayChangeRequest.blockId, cur.id), eq(dayChangeRequest.status, 'open')));
     await emit(tx, req.ctx, 'calendar.unblocked', 'calendar_block', cur.id, cur);
     return { ok: true };
   });
@@ -285,7 +286,7 @@ export function schedulingRoutes(app: FastifyInstance) {
    */
   const DayChange = z.object({ practitionerId: z.string().uuid(), day: DAY, kind: z.enum(['late', 'break', 'early', 'away', 'stop', 'extra']),
     minutes: z.number().int().min(5).max(240).optional(), time: HHMM.optional(), reason: z.string().trim().max(200).optional(),
-    handling: z.enum(['move', 'ask', 'call']).default('move'), preview: z.boolean().default(false) });
+    preview: z.boolean().default(false) });
   route(app, 'post', '/calendar/day-change', null, async (req, tx) => {
     const b = DayChange.parse(req.body); const t = req.ctx.tenantId; const origin = originOf(req);
     // the desk changes any doctor's day; a doctor (who can book since 14 Nov) changes only their own, unless they also run the clinic's settings
@@ -320,19 +321,7 @@ export function schedulingRoutes(app: FastifyInstance) {
       .from(appointment).innerJoin(patient, eq(patient.id, appointment.patientId))
       .where(and(eq(appointment.tenantId, t), inArray(appointment.sessionId, affectedIds), inArray(appointment.status, b.kind === 'late' ? ['booked', 'confirmed', 'arrived'] : [...OPEN_STATUSES, 'arrived']))) : [];
     const wOf = new Map(ws.map((w) => [w.id, w]));
-    // Next free place for the same doctor, from the next day on, filled in order so two patients never take the last place twice.
-    let pool: any[] | null = null;
-    const proposals = new Map<string, any>();
-    if (b.kind !== 'late' && appts.some((x) => x.status !== 'arrived') && b.handling === 'move') {
-      pool = await freePlaces(tx, t, addDays(b.day, 1), 14, b.practitionerId);
-      // Evening patients go to an evening place and morning to morning where one is free; otherwise the earliest.
-      const half = (hhmm: string) => hhmm < '14:00';
-      for (const a of appts.filter((x) => x.status !== 'arrived').sort((x, y) => wOf.get(x.sessionId)!.startTime.localeCompare(wOf.get(y.sessionId)!.startTime))) {
-        const at = wOf.get(a.sessionId)!.startTime;
-        const p = pool.find((x) => x.free > 0 && half(x.startTime) === half(at)) ?? pool.find((x) => x.free > 0); if (!p) continue; p.free--; proposals.set(a.id, p);
-      }
-    }
-    const affected = appts.map((a) => ({ ...a, time: wOf.get(a.sessionId)?.startTime ?? '', to: proposals.get(a.id) ?? null })).sort((x, y) => x.time.localeCompare(y.time));
+    const affected = appts.map((a) => ({ ...a, time: wOf.get(a.sessionId)?.startTime ?? '' })).sort((x, y) => x.time.localeCompare(y.time));
     if (b.preview) return { affected, block, extra };
 
     let blockRow = null; let sessionRows: any[] = [];
@@ -343,18 +332,86 @@ export function schedulingRoutes(app: FastifyInstance) {
       const vals = []; for (let m = toMin(extra.startTime); m < toMin(extra.endTime); m += len) vals.push({ tenantId: t, branchId: br.id, practitionerId: b.practitionerId, day: b.day, startTime: toHHMM(m), endTime: toHHMM(Math.min(m + len, toMin(extra.endTime))), capacity: cap, note: 'Extra hours', source: 'extra' });
       sessionRows = await tx.insert(session).values(vals).returning();
     }
-    let moved = 0;
-    for (const a of affected) {
-      if (a.status === 'arrived' && b.kind !== 'late') continue; // already here: listed, but not moved and not messaged
-      if (b.kind === 'late') { await queueMessage(tx, t, a.id, 'late', origin, { extra: { reason: `${lateMins} minutes`, minutes: String(lateMins) } }); continue; }
-      if (b.handling === 'move' && a.to) {
-        await tx.update(appointment).set({ sessionId: a.to.sessionId }).where(eq(appointment.id, a.id));
-        await emit(tx, req.ctx, 'appointment.moved', 'appointment', a.id, { from: a.sessionId, sessionId: a.to.sessionId, why: b.kind });
-        await planReminders(tx, t, a.id, origin); await queueMessage(tx, t, a.id, 'moved', origin); moved++;
-      } else if (b.handling === 'ask' || (b.handling === 'move' && !a.to)) await queueMessage(tx, t, a.id, 'reschedule', origin, { extra: { reason: b.reason ? `${b.reason}.` : '' } });
+    // Late, leaving early and not coming only START a request: the front desk decides what happens to each patient and confirms.
+    // Nobody is moved or messaged here, and no date is picked for anyone.
+    let request: any = null;
+    if (['late', 'early', 'away'].includes(b.kind) && affected.length) {
+      [request] = await tx.insert(dayChangeRequest).values({ tenantId: t, practitionerId: b.practitionerId, day: b.day, kind: b.kind, fromTime: b.kind === 'late' ? now : b.kind === 'early' ? b.time! : '00:00',
+        minutes: b.kind === 'late' ? lateMins : null, reason: b.reason ?? null, blockId: blockRow?.id ?? null, requestedBy: req.ctx.userId }).returning();
     }
-    await emit(tx, req.ctx, 'calendar.day_changed', 'practitioner', b.practitionerId, { ...b, affected: affected.length, moved });
-    return { block: blockRow, sessions: sessionRows, affected, moved };
+    await emit(tx, req.ctx, 'calendar.day_changed', 'practitioner', b.practitionerId, { ...b, affected: affected.length });
+    return { block: blockRow, sessions: sessionRows, affected, request };
+  });
+
+  /** Open day-change requests with the patients still to be handled: booked ones, and ones already checked in and waiting. Shown on the front desk's login. */
+  async function pendingFor(tx: Tx, t: string, r: typeof dayChangeRequest.$inferSelect) {
+    const rows = await tx.select({ id: appointment.id, status: appointment.status, sessionId: appointment.sessionId, patientId: patient.id, name: patient.fullName, phone: patient.phone, time: session.startTime, endTime: session.endTime, visitId: visit.id, visitStatus: visit.status })
+      .from(appointment).innerJoin(session, eq(session.id, appointment.sessionId)).innerJoin(patient, eq(patient.id, appointment.patientId)).leftJoin(visit, eq(visit.appointmentId, appointment.id))
+      .where(and(eq(appointment.tenantId, t), eq(session.practitionerId, r.practitionerId), eq(session.day, r.day), inArray(appointment.status, [...OPEN_STATUSES, 'arrived']),
+        r.kind === 'late' ? sql`${session.endTime} > ${r.fromTime}` : gte(session.startTime, r.fromTime)));
+    return rows.filter((x) => !r.handled[x.id] && !(x.status === 'arrived' && x.visitStatus && ['in_consult', 'done', 'left'].includes(x.visitStatus)))
+      .map((x) => ({ id: x.id, patientId: x.patientId, name: x.name, phone: x.phone, time: x.time, endTime: x.endTime, checkedIn: x.status === 'arrived', visitId: x.visitId })).sort((x, y) => x.time.localeCompare(y.time));
+  }
+  route(app, 'get', '/calendar/requests', 'appointment.read', async (req, tx) => {
+    const t = req.ctx.tenantId; const today = todayIn(req.ctx.timezone);
+    const rs = await tx.select({ r: dayChangeRequest, doctor: practitioner.name }).from(dayChangeRequest).innerJoin(practitioner, eq(practitioner.id, dayChangeRequest.practitionerId))
+      .where(and(eq(dayChangeRequest.tenantId, t), eq(dayChangeRequest.status, 'open'), gte(dayChangeRequest.day, today))).orderBy(asc(dayChangeRequest.createdAt));
+    const out = [];
+    for (const { r, doctor } of rs) {
+      const patients = await pendingFor(tx, t, r);
+      if (!patients.length) { await tx.update(dayChangeRequest).set({ status: 'done', doneAt: new Date().toISOString() }).where(eq(dayChangeRequest.id, r.id)); continue; }
+      out.push({ id: r.id, kind: r.kind, day: r.day, fromTime: r.fromTime, minutes: r.minutes, reason: r.reason, doctor, practitionerId: r.practitionerId, createdAt: r.createdAt, patients });
+    }
+    return out;
+  });
+
+  /** The front desk's decision for each patient, confirmed in one go. Only now does anything move or any patient get a message. */
+  route(app, 'post', '/calendar/requests/:id/confirm', 'appointment.write', async (req, tx) => {
+    const body = z.object({ items: z.array(z.object({ appointmentId: z.string().uuid(), action: z.enum(['move', 'ask', 'tell', 'call', 'keep', 'doctor']), sessionId: z.string().uuid().optional(), practitionerId: z.string().uuid().optional() })).min(1).max(100) }).parse(req.body);
+    const t = req.ctx.tenantId; const origin = originOf(req); const today = todayIn(req.ctx.timezone);
+    const r = await tx.select().from(dayChangeRequest).where(and(eq(dayChangeRequest.id, (req.params as any).id), eq(dayChangeRequest.tenantId, t))).for('update').then((x) => x[0]);
+    if (!r) throw new HttpError(404, 'NOT_FOUND');
+    if (r.status !== 'open') throw new HttpError(409, 'REQUEST_CLOSED');
+    // the doctor who raised it does not clear it: the desk owns the patients (the owner may, for a clinic with no desk)
+    if (req.ctx.practitionerId === r.practitionerId && !can(req.perms, 'config.write')) throw new HttpError(403, 'FORBIDDEN:desk_only');
+    const pending = new Map((await pendingFor(tx, t, r)).map((p) => [p.id, p]));
+    const handled = { ...r.handled }; let moved = 0; let told = 0;
+    for (const it of body.items) {
+      const p = pending.get(it.appointmentId); if (!p) throw new HttpError(409, 'ALREADY_HANDLED', { appointmentId: it.appointmentId });
+      const cur = await tx.select().from(appointment).where(eq(appointment.id, p.id)).then((x) => x[0]);
+      if (it.action === 'move') {
+        if (p.checkedIn) throw new HttpError(409, 'ALREADY_ARRIVED');
+        if (!it.sessionId) throw new HttpError(400, 'SESSION_REQUIRED');
+        const s = await tx.select().from(session).where(and(eq(session.id, it.sessionId), eq(session.tenantId, t))).for('update').then((x) => x[0]);
+        if (!s) throw new HttpError(404, 'SESSION_NOT_FOUND');
+        if (s.id === cur.sessionId) throw new HttpError(409, 'SAME_PLACE');
+        if (s.day < today || (s.day === today && s.endTime <= nowHHMM(req.ctx.timezone))) throw new HttpError(409, 'PAST_WINDOW');
+        await checkOneADay(tx, req.ctx.timezone, t, cur.patientId, s.day, true, cur.id);
+        const svc = cur.serviceId ? await tx.select().from(service).where(eq(service.id, cur.serviceId)).then((x) => x[0]) : null;
+        const { full } = await takePlace(tx, req, s, svc?.places ?? 1, false);
+        await tx.update(appointment).set({ sessionId: s.id, overbooked: full }).where(eq(appointment.id, cur.id));
+        await emit(tx, req.ctx, 'appointment.moved', 'appointment', cur.id, { from: cur.sessionId, sessionId: s.id, why: r.kind });
+        await planReminders(tx, t, cur.id, origin); await queueMessage(tx, t, cur.id, 'moved', origin); moved++; told++;
+      } else if (it.action === 'ask') {
+        if (p.checkedIn) throw new HttpError(409, 'ALREADY_ARRIVED');
+        await queueMessage(tx, t, cur.id, 'reschedule', origin, { extra: { reason: r.reason ? `${r.reason}.` : '' } }); told++;
+      } else if (it.action === 'tell') {
+        if (r.kind !== 'late') throw new HttpError(400, 'NOT_LATE');
+        await queueMessage(tx, t, cur.id, 'late', origin, { extra: { reason: `${r.minutes ?? 30} minutes`, minutes: String(r.minutes ?? 30) } }); told++;
+      } else if (it.action === 'doctor') {
+        if (!p.checkedIn || !p.visitId) throw new HttpError(409, 'NOT_CHECKED_IN');
+        if (!it.practitionerId || it.practitionerId === r.practitionerId) throw new HttpError(400, 'DOCTOR_REQUIRED');
+        const d = await tx.select({ id: practitioner.id }).from(practitioner).where(and(eq(practitioner.id, it.practitionerId), eq(practitioner.tenantId, t))).then((x) => x[0]);
+        if (!d) throw new HttpError(404, 'NOT_FOUND');
+        await tx.update(visit).set({ practitionerId: d.id }).where(eq(visit.id, p.visitId));
+        await emit(tx, req.ctx, 'visit.doctor_changed', 'visit', p.visitId, { from: r.practitionerId, to: d.id, why: r.kind });
+      } else if (p.checkedIn && it.action === 'call') throw new HttpError(400, 'NOT_FOR_CHECKED_IN');
+      handled[p.id] = it.action; pending.delete(p.id);
+    }
+    const done = pending.size === 0;
+    await tx.update(dayChangeRequest).set({ handled, ...(done ? { status: 'done', doneAt: new Date().toISOString() } : {}) }).where(eq(dayChangeRequest.id, r.id));
+    await emit(tx, req.ctx, 'calendar.request_handled', 'day_change_request', r.id, { items: body.items.length, moved, told, done });
+    return { done, left: pending.size, moved, told };
   });
 
   /** What the front desk must handle: patients left in hours a doctor gave up, places that opened for the waiting list. */

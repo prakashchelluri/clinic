@@ -4,7 +4,7 @@ import { useNavigate, useOutletContext, useSearchParams } from 'react-router';
 import { get, post, qc, today, errText } from '../api';
 import { chime, makeOnceWatcher } from '../chime';
 import { can } from '../App';
-import { Avatar, Chip, Drawer, Icon, Skeleton, toast, fmtDate, fmtTime } from '../ui';
+import { Avatar, Chip, Drawer, Floating, Icon, Skeleton, toast, fmtDate, fmtTime } from '../ui';
 import { BookForm } from './Booking';
 import { ChangeMyDay, DAY_CHANGES, type ChangeKind } from '../dayChange';
 import { joinList } from '../encounterDetail';
@@ -51,6 +51,7 @@ export function Today() {
   const open = useMutation({ mutationFn: (visitId: string) => post(`/visits/${visitId}/encounter`), onSuccess: (e: any) => nav(`/encounter/${e.id}`, { viewTransition: true }), onError: (e) => toast(errText(e), 'err') });
   const take = useMutation({ mutationFn: (id: string) => post(`/procedure-sessions/${id}/assign`, { practitionerId: doc }), onSuccess: () => { ['calendar', 'psessions'].forEach((k) => qc.invalidateQueries({ queryKey: [k] })); toast('The session is yours'); }, onError: (e) => toast(errText(e), 'err') });
   const [change, setChange] = useState<{ kind: ChangeKind; day?: string } | null>(null);
+  const dayBtn = useRef<HTMLButtonElement>(null);
   const [dayMenu, setDayMenu] = useState(false); // My day: running late, change my day, not coming tomorrow
   // sittings the coordinator sent for this doctor's approval
   const approvals = useApprovals(!!doc); const [reviewing, setReviewing] = useState(false);
@@ -120,12 +121,12 @@ export function Today() {
             kindOf={(v) => v.status === 'left' ? 'noshow' : v.status === 'in_consult' ? 'doctor' : v.status === 'intake' ? 'intake' : v.status === 'done' ? 'done' : 'waiting'}
             onVisit={(id, tapped) => { const v = (d.visits ?? []).find((x: any) => x.id === id) ?? tapped; if (v) setPicked({ key: v.id, label: v.patient.fullName, patientId: v.patient.id, visit: v, hour: '' }); }} onOpenAppt={setApptId} onBook={can(perms, 'appointment.write') ? setBooking : undefined} canOverbook={can(perms, 'appointment.overbook')}
             tools={canChange && <>{[late, breakNow, away].filter(Boolean).map((b: any) => <Chip key={b.id} tone="amber">{b.note}</Chip>)}
-              <span className="relative"><button type="button" className="btn btn-sm" aria-haspopup="menu" aria-expanded={dayMenu} onClick={() => setDayMenu(!dayMenu)}><Icon name="clock" className="h-3.5 w-3.5" />My day<Icon name="chevR" className="h-3.5 w-3.5 rotate-90 text-muted" /></button>
-                {dayMenu && <><div className="fixed inset-0 z-30" onClick={() => setDayMenu(false)} />
-                  <div className="menu anim-menu z-40" role="menu">
+              <span className="relative"><button type="button" ref={dayBtn} className="btn btn-sm" aria-haspopup="menu" aria-expanded={dayMenu} onClick={() => setDayMenu(!dayMenu)}><Icon name="clock" className="h-3.5 w-3.5" />My day<Icon name="chevR" className="h-3.5 w-3.5 rotate-90 text-muted" /></button>
+                <Floating anchor={dayBtn} open={dayMenu} onClose={() => setDayMenu(false)} align="left">
+                  <div className="menu-list" role="menu">
                     {DAY_CHANGES.map((o) => <span key={o.k} className="contents">{o.k === 'away' && <span className="my-1 block border-t border-line" />}
                       <button role="menuitem" onClick={() => { setDayMenu(false); setChange({ kind: o.k, day: o.k === 'away' ? tmr : undefined }); }}><Icon name={o.icon} className="h-4 w-4 text-muted" />{o.title}{o.k === 'away' ? '…' : ''}</button></span>)}
-                  </div></>}</span></>} />
+                  </div></Floating></span></>} />
         </div>
 
         <div className="order-1 flex min-w-0 flex-col gap-4 xl:order-2">
