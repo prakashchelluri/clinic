@@ -1,10 +1,10 @@
-import { useState } from 'react';
+import { useRef, useState } from 'react';
 import { useMutation, useQuery } from '@tanstack/react-query';
 import { useNavigate, useOutletContext, useSearchParams } from 'react-router';
 import { get, post, patch, qc, today, errText } from '../api';
 import { can } from '../App';
-import { Chip, Drawer, Icon, MoreMenu, PageHeader, fmtDate, fmtTime, money, toast } from '../ui';
-import { DataTable, filterValue, type Col, type FilterDef } from '../table';
+import { Chip, Drawer, Floating, Icon, MoreMenu, PageHeader, fmtDate, fmtTime, money, toast } from '../ui';
+import { DataTable, type Col } from '../table';
 import { ScheduleModal } from './Worklist';
 import { CourseDialog } from '../courses';
 
@@ -24,6 +24,15 @@ const CONFIRM_OUTCOMES: { label: string; out: Out | 'move'; note?: string }[] = 
 const BALANCE_OUTCOMES: { label: string; out: Out }[] = [{ label: 'Will pay later', out: 'call_later' }, { label: 'No answer', out: 'no_answer' }];
 const STAGES: [string, string][] = [['to_contact', 'To contact'], ['call_back', 'Call back'], ['will_confirm', 'Will confirm'], ['date_agreed', 'Date agreed'], ['scheduled', 'Scheduled'], ['didnt_come', "Didn't come"], ['later', 'Later (leads)'], ['closed', 'Not interested']];
 const STAGE_LABEL = Object.fromEntries(STAGES) as Record<string, string>;
+/** The four tabs (a row is in exactly one) and the Filters panel */
+const TAB_LIST: [string, string][] = [['today', 'Call today'], ['overdue', 'Overdue'], ['waiting', 'Upcoming'], ['closed', 'Later & closed']];
+type Range = { p: string; from: string; to: string };
+type Flt = { reason: string[]; last: string[]; presc: Range; next: Range };
+const NO_RANGE: Range = { p: 'any', from: '', to: '' };
+const NO_FILTER: Flt = { reason: [], last: [], presc: NO_RANGE, next: NO_RANGE };
+const REASONS: [string, string][] = [['review', 'Review visit'], ['missed', "Didn't come"], ['payment', 'Payment due'], ['proc', 'Procedure session']];
+const LAST: [string, string][] = [['none', 'Not called yet'], ['no_answer', 'No answer'], ['call_later', 'Call back'], ['will_confirm', 'Will confirm'], ['date_agreed', 'Date agreed']];
+const reasonKey = (r: any) => r.kind === 'review' ? 'review' : r.kind === 'balance' ? 'payment' : r.kind.startsWith('missed') ? 'missed' : 'proc';
 const isConfirm = (r: any) => r.kind === 'confirm_week' || r.kind === 'confirm_day';
 const PROC = ['schedule', 'advised', 'missed_sitting'];
 const typeOf = (r: any) => r.kind === 'balance' ? 'payment' : isProc(r) ? 'proc' : 'consult';
@@ -44,8 +53,6 @@ const noCall = (r: any) => r.stage === 'closed' || (r.stage === 'later' && !r.la
 const advisedDay = (r: any): string => String(r.detail?.advisedOn ?? '').slice(0, 10);
 /** The day the patient named, or the day the session is booked on */
 const agreedDay = (r: any): string => r.sitting?.day ?? (r.stage === 'date_agreed' ? r.lastCall?.agreedOn ?? '' : '');
-/** Late by more than this and the row leaves the list, behind a link: nobody rings about August in November. */
-const STALE = 30;
 /** "10 Nov, 11:42 am": when a call was made */
 const when = (at: string) => `${fmtDate(at.slice(0, 10))}, ${fmtTime(at.replace(' ', 'T').replace(/([+-]\d{2})$/, '$1:00'))}`;
 /** Notes saved before the wording changed read the new way */
@@ -68,7 +75,9 @@ const lastCallTip = (r: any) => {
 export function Calls() {
   const { perms } = useOutletContext<any>(); const nav = useNavigate();
   const [sp, setSp] = useSearchParams();
-  const [stage, setStage] = useState('now'); const [from, setFrom] = useState(''); const [to, setTo] = useState(''); const [old, setOld] = useState(false);
+  const tab = (TAB_LIST.map((t) => t[0]) as string[]).find((x) => x === sp.get('tab')) ?? 'today';
+  const setTab = (v: string) => { const p = new URLSearchParams(sp); if (v === 'today') p.delete('tab'); else p.set('tab', v); p.delete('p'); setSp(p, { replace: true }); };
+  const [f, setF] = useState<Flt>(NO_FILTER); const [pop, setPop] = useState(false); const filterBtn = useRef<HTMLButtonElement>(null);
   const [open, setOpen] = useState<string | null>(null); const [start, setStart] = useState<Out | undefined>(); // the outcome the row menu preselects
   const [sitting, setSitting] = useState<any>(null);
   const [estimate, setEstimate] = useState<any>(null); // a prescribed procedure the patient wants the price of
@@ -79,20 +88,19 @@ export function Calls() {
   const canBook = can(perms, 'appointment.write');
 
   const now = today();
-  const filters: FilterDef<any>[] = [
-    { key: 'presc', label: 'Prescribed', options: [{ value: 'all', label: 'Any day' }, { value: 'today', label: 'Today' }, { value: 'earlier', label: 'Earlier' }], test: (r, v) => v === 'all' || (!!advisedDay(r) && (v === 'today') === (advisedDay(r) === now)) },
-    { key: 'next', label: 'Next call', options: [{ value: 'all', label: 'Any' }, { value: 'overdue', label: 'Overdue' }, { value: 'today', label: 'Today' }, { value: 'upcoming', label: 'Upcoming' }], test: (r, v) => v === 'all' || (!noCall(r) && (v === 'overdue' ? callOn(r) < now : v === 'today' ? callOn(r) === now : callOn(r) > now)) },
-    { key: 'type', label: 'Type', options: [{ value: 'all', label: 'All' }, { value: 'consult', label: 'Consultation' }, { value: 'proc', label: 'Procedure' }, { value: 'payment', label: 'Payment' }], test: (r, v) => v === 'all' || typeOf(r) === v },
-  ];
-  const filtered = !!from || !!to || filters.some((f) => filterValue(sp, f) !== 'all');
-  // "To do now": prescribed today, and calls due today or overdue (very old ones sit behind the link below)
-  const stale = all.filter((r) => !noCall(r) && days(callOn(r)) < -STALE);
-  const due = (r: any) => !noCall(r) && (advisedDay(r) === now || (callOn(r) <= now && days(callOn(r)) >= -STALE));
-  const open0 = all.filter((r) => r.stage !== 'closed');
-  const base = old ? stale : stage === 'now' ? (filtered ? open0 : open0.filter(due)) : stage === 'all' ? all : all.filter((r) => r.stage === stage);
-  const rows = base.filter((r) => (!from || advisedDay(r) >= from) && (!to || (!!advisedDay(r) && advisedDay(r) <= to)));
-  const shownRows = rows.filter((r) => filters.every((f) => f.test!(r, filterValue(sp, f)))); // what the table shows, for the count line
-  const late = shownRows.filter((r) => !noCall(r) && callOn(r) < now).length;
+  // the filters in the Filters panel; every tab uses them
+  const inRange = (d: string, g: Range, week: [string, string]) => g.p === 'any' || (g.p === 'pick' && !g.from && !g.to) || (!!d && (g.p === 'today' ? d === now : g.p === 'week' ? d >= week[0] && d <= week[1] : g.p === 'month' ? d.slice(0, 7) === now.slice(0, 7) : (!g.from || d >= g.from) && (!g.to || d <= g.to)));
+  const passes = (r: any) => (!f.reason.length || f.reason.includes(reasonKey(r))) && (!f.last.length || f.last.includes(r.lastCall?.outcome ?? 'none'))
+    && inRange(advisedDay(r), f.presc, [shift(now, -6), now]) && (f.next.p === 'any' || (!noCall(r) && inRange(callOn(r), f.next, [now, shift(now, 7)])));
+  // four tabs that never overlap: a row is in exactly one
+  const bucket = (r: any): string => {
+    if (noCall(r) || r.stage === 'closed' || (r.stage === 'later' && r.waiting)) return 'closed';
+    const d = callOn(r); return d > now ? 'waiting' : d === now || advisedDay(r) === now ? 'today' : 'overdue';
+  };
+  const fit = all.filter(passes);
+  const rows = fit.filter((r) => bucket(r) === tab);
+  const nFilters = (f.reason.length ? 1 : 0) + (f.last.length ? 1 : 0) + (f.presc.p !== 'any' ? 1 : 0) + (f.next.p !== 'any' ? 1 : 0);
+  const rangeText = (g: Range, names: Record<string, string>) => g.p === 'pick' ? [g.from && `from ${fmtDate(g.from)}`, g.to && `to ${fmtDate(g.to)}`].filter(Boolean).join(' ') || 'Pick dates' : names[g.p];
 
   const log = (r: any, outcome: Out, extra: object = {}) => post('/followups/log', { kind: r.kind, refId: r.refId, patientId: r.patient.id, outcome, ...extra });
   // several rows at once: each gets its own No answer, as if logged one by one
@@ -115,10 +123,12 @@ export function Calls() {
 
   const columns: Col<any>[] = [
     // the name opens the patient's profile
-    { key: 'name', label: 'Patient', fixed: true, sort: (r) => r.patient.fullName.toLowerCase(), csv: (r) => r.patient.fullName, cell: (r) => <button type="button" className="text-left font-semibold hover:underline" onClick={(e) => { e.stopPropagation(); nav(`/patients/${r.patient.id}`); }}>{r.patient.fullName}</button> },
-    { key: 'phone', label: 'Phone', csv: (r) => r.patient.phone, cell: (r) => r.patient.phone ? <b className="whitespace-nowrap font-bold tabular-nums">{r.patient.phone}</b> : <span className="text-muted">No phone</span> },
-    { key: 'presc', label: 'Prescribed on', sort: (r) => advisedDay(r), csv: (r) => advisedDay(r), cell: (r) => <span className="whitespace-nowrap">{advisedDay(r) ? advisedDay(r) === now ? 'Today' : fmtDate(advisedDay(r)) : <span className="text-muted">—</span>}</span> },
-    { key: 'reason', label: 'Reason', sort: (r) => reason(r), csv: (r) => `${reason(r)}: ${r.what}`, cell: (r) => <span title={r.what} className="whitespace-nowrap">{reason(r)}</span> },
+    // the name opens the patient's profile; the number is written under it (desktops cannot dial, the desk reads it out)
+    { key: 'name', label: 'Patient', fixed: true, sort: (r) => r.patient.fullName.toLowerCase(), csv: (r) => `${r.patient.fullName} · ${r.patient.phone ?? ''}`, cell: (r) => <span className="block"><button type="button" className="text-left font-semibold hover:underline" onClick={(e) => { e.stopPropagation(); nav(`/patients/${r.patient.id}`); }}>{r.patient.fullName}</button>
+      <span className="block text-[12.5px] tabular-nums text-muted">{r.patient.phone ?? 'No phone'}</span></span> },
+    { key: 'reason', label: 'Reason', sort: (r) => reason(r), csv: (r) => `${reason(r)}: ${r.what}`, cell: (r) => { const more = r.items?.length > 1 ? r.items.map((i: any) => i.what.split(' · ')[0]).join(', ') : r.what;
+      return <span className="block max-w-[320px]"><span className="whitespace-nowrap font-medium">{reason(r)}</span>{more && more !== reason(r) && more !== 'Review' && <span className="block truncate text-[12.5px] text-muted" title={more}>{more}</span>}</span>; } },
+    { key: 'last', label: 'Last call', sort: (r) => r.lastCall?.at ?? '', csv: (r) => lastContact(r), cell: (r) => <span title={lastCallTip(r)} className={`whitespace-nowrap text-ink-2 ${r.lastCall ? 'cursor-help' : ''}`}>{lastContact(r)}{r.lastCall?.attempts > 1 ? <span className="text-muted"> · {r.lastCall.attempts} tries</span> : null}</span> },
     { key: 'stage', label: 'Stage', sort: (r) => STAGES.findIndex(([k]) => k === r.stage), csv: (r) => `${STAGE_LABEL[r.stage] ?? ''} · ${lastContact(r)}`, cell: (r) => <span title={lastCallTip(r)} className={`whitespace-nowrap ${r.lastCall ? 'cursor-help' : ''}`}>{STAGE_LABEL[r.stage] ?? ''}{r.lastCall?.outcome === 'no_answer' ? <span className="text-muted"> · no answer</span> : null}</span> },
     { key: 'due', label: 'Next call', fixed: true, sort: (r) => noCall(r) ? '9999' : callOn(r), csv: (r) => noCall(r) ? '' : callOn(r), cell: (r) => {
       if (noCall(r)) return <span className="text-muted">—</span>;
@@ -126,11 +136,12 @@ export function Calls() {
       return <span className="whitespace-nowrap"><b className="font-semibold">{n === 0 ? 'Today' : n === 1 ? 'Tomorrow' : fmtDate(d)}</b>{n < 0 && <span className="text-[12.5px] font-medium text-rose"> · {overdue(-n)}</span>}</span>;
     } },
     { key: 'agreed', label: 'Agreed date', sort: (r) => agreedDay(r), csv: (r) => agreedDay(r), cell: (r) => <span className="whitespace-nowrap">{agreedDay(r) ? `${fmtDate(agreedDay(r))}${r.sitting ? `, ${fmtTime(r.sitting.startTime)}` : ''}` : <span className="text-muted">—</span>}</span> },
+    { key: 'presc', label: 'Prescribed on', sort: (r) => advisedDay(r), csv: (r) => advisedDay(r), cell: (r) => <span className="whitespace-nowrap">{advisedDay(r) ? advisedDay(r) === now ? 'Today' : fmtDate(advisedDay(r)) : <span className="text-muted">—</span>}</span> },
     { key: 'type', label: 'Type', sort: (r) => typeOf(r), csv: (r) => TYPE_LABEL[typeOf(r)], cell: (r) => <Chip tone={typeOf(r) === 'proc' ? 'sage' : typeOf(r) === 'payment' ? 'rose' : 'clay'}>{TYPE_LABEL[typeOf(r)]}</Chip> },
     { key: 'act', label: '', fixed: true, align: 'right', className: 'dt-act', cell: (r) => (
       // one clear action: Log call opens the drawer with every outcome; the everyday ones are also in the menu
       <span className="inline-flex items-center justify-end gap-1.5 whitespace-nowrap">
-      {canWrite && r.stage !== 'closed' && <button type="button" className="btn btn-sm btn-primary" onClick={() => { setStart(undefined); setOpen(r.key); }}>Log call</button>}
+      {canWrite && r.stage !== 'closed' && <button type="button" className="btn btn-sm" onClick={() => { setStart(undefined); setOpen(r.key); }}>Log call</button>}
       <MoreMenu label={`More actions for ${r.patient.fullName}`} items={[
         { label: 'Mark as no answer', hidden: !canWrite || r.stage === 'closed', onClick: () => many.mutate({ list: [r], send: false }) },
         { label: 'Confirmed', hidden: !canWrite || !isConfirm(r) || r.stage === 'closed', onClick: () => confirmed.mutate(r) },
@@ -142,33 +153,57 @@ export function Calls() {
       ]} /></span>) },
   ];
 
-  const count = (k: string) => (k === 'now' ? open0.filter(due) : k === 'all' ? all : all.filter((r) => r.stage === k)).length;
+  const tabs = TAB_LIST.map(([value, label]) => ({ value, label, count: fit.filter((r) => bucket(r) === value).length }));
+  const toggle = (a: string[], k: string) => (a.includes(k) ? a.filter((x) => x !== k) : [...a, k]);
+  const names = (list: [string, string][], keys: string[]) => keys.map((k) => list.find((x) => x[0] === k)?.[1]).join(', ');
+  const chip = (label: string, clear: () => void) => <span key={label} className="dt-tok set"><button type="button" onClick={() => setPop(true)}>{label}</button><button type="button" className="x" aria-label={`Remove: ${label}`} onClick={clear}>×</button></span>;
+  const picker = (label: string, g: Range, set: (g: Range) => void, opts: [string, string][], max?: string) => <div>
+    <div className="mb-1.5 text-[12.5px] font-semibold text-ink-2">{label}</div>
+    <div className="flex flex-wrap gap-1.5">{opts.map(([k, l]) => <button key={k} type="button" className={`toggle-opt ${g.p === k ? 'on' : ''}`} aria-pressed={g.p === k} onClick={() => set({ ...g, p: k })}>{l}</button>)}</div>
+    {g.p === 'pick' && <div className="mt-2 flex items-center gap-2 text-[12.5px] text-muted"><input type="date" aria-label={`${label}, from`} className="input !w-36 !py-1" max={g.to || max} value={g.from} onChange={(e) => set({ ...g, from: e.target.value })} />to<input type="date" aria-label={`${label}, to`} className="input !w-36 !py-1" min={g.from} max={max} value={g.to} onChange={(e) => set({ ...g, to: e.target.value })} /></div>}
+  </div>;
   const bar = <>
-    {[['now', 'To do now'] as [string, string], ...STAGES, ['all', 'All'] as [string, string]].map(([k, l]) => <button key={k} type="button" className={`toggle-opt ${!old && stage === k ? 'on' : ''}`} aria-pressed={!old && stage === k} title={k === 'later' ? 'Slow day? Call leads' : k === 'now' ? 'Prescribed today, and calls due today or overdue' : undefined} onClick={() => { setOld(false); setStage(k); }}>{l} <b className="ml-1">{count(k)}</b></button>)}
-    <span className="mx-1 h-5 w-px bg-line" aria-hidden="true" />
-    <span className="text-[12.5px] text-muted">Prescribed from</span><input type="date" aria-label="Prescribed from" className="input !w-36 !py-1" max={to || now} value={from} onChange={(e) => setFrom(e.target.value)} />
-    <span className="text-[12.5px] text-muted">to</span><input type="date" aria-label="Prescribed to" className="input !w-36 !py-1" min={from} max={now} value={to} onChange={(e) => setTo(e.target.value)} />
-    {(from || to) && <button type="button" className="btn btn-sm" onClick={() => { setFrom(''); setTo(''); }}>Clear dates</button>}
+    <button ref={filterBtn} type="button" className={`dt-ghost ${nFilters ? '!border-clay-line !bg-clay-soft !text-clay-ink' : ''}`} aria-haspopup="dialog" aria-expanded={pop} onClick={() => setPop(!pop)}>
+      <Icon name="filter" className="h-3.5 w-3.5 opacity-70" />Filters{nFilters > 0 && <b className="ml-1 rounded-full bg-clay px-1.5 text-[11.5px] text-white">{nFilters}</b>}</button>
+    <Floating anchor={filterBtn} open={pop} onClose={() => setPop(false)} align="left" width={440}>
+      <div role="dialog" aria-label="Filters" className="space-y-4 p-4">
+        <div><div className="mb-1.5 text-[12.5px] font-semibold text-ink-2">Reason</div>
+          <div className="flex flex-wrap gap-1.5">{REASONS.map(([k, l]) => <button key={k} type="button" className={`toggle-opt ${f.reason.includes(k) ? 'on' : ''}`} aria-pressed={f.reason.includes(k)} onClick={() => setF({ ...f, reason: toggle(f.reason, k) })}>{l}</button>)}</div></div>
+        <div><div className="mb-1.5 text-[12.5px] font-semibold text-ink-2">Last call</div>
+          <div className="flex flex-wrap gap-1.5">{LAST.map(([k, l]) => <button key={k} type="button" className={`toggle-opt ${f.last.includes(k) ? 'on' : ''}`} aria-pressed={f.last.includes(k)} onClick={() => setF({ ...f, last: toggle(f.last, k) })}>{l}</button>)}</div></div>
+        {picker('Prescribed on', f.presc, (g) => setF({ ...f, presc: g }), [['any', 'Any'], ['today', 'Today'], ['week', 'Last 7 days'], ['month', 'This month'], ['pick', 'Pick dates…']], now)}
+        {picker('Next call', f.next, (g) => setF({ ...f, next: g }), [['any', 'Any'], ['today', 'Today'], ['week', 'Next 7 days'], ['pick', 'Pick dates…']])}
+        <div className="flex items-center justify-between border-t border-line pt-3"><button type="button" className="dt-link" disabled={!nFilters} onClick={() => setF(NO_FILTER)}>Clear</button>
+          <button type="button" className="btn btn-primary" onClick={() => setPop(false)}>Show {rows.length} follow-up{rows.length === 1 ? '' : 's'}</button></div>
+      </div>
+    </Floating>
+    {f.reason.length > 0 && chip(`Reason: ${names(REASONS, f.reason)}`, () => setF({ ...f, reason: [] }))}
+    {f.last.length > 0 && chip(`Last call: ${names(LAST, f.last)}`, () => setF({ ...f, last: [] }))}
+    {f.presc.p !== 'any' && chip(`Prescribed: ${rangeText(f.presc, { today: 'today', week: 'last 7 days', month: 'this month' })}`, () => setF({ ...f, presc: NO_RANGE }))}
+    {f.next.p !== 'any' && chip(`Next call: ${rangeText(f.next, { today: 'today', week: 'next 7 days' })}`, () => setF({ ...f, next: NO_RANGE }))}
+    {nFilters > 0 && <button type="button" className="dt-link" onClick={() => setF(NO_FILTER)}>Clear all</button>}
   </>;
+  const cols = columns.filter((c) => (c.key !== 'stage' && c.key !== 'agreed') || tab === 'waiting');
+  const EMPTY: Record<string, [string, string]> = { today: ['Nothing to call today', 'No calls are due and nothing was prescribed today.'], overdue: ['No overdue calls', 'Every call due before today is done.'], waiting: ['Nothing coming up', 'Calls set for a later day show here: patients who said they will confirm, or named a date.'], closed: ['Nothing here', 'Patients put off for later, and closed ones of the last 90 days, show here.'] };
   const row = all.find((r) => r.key === open) ?? null;
 
   return (
     <div>
       <PageHeader title="Follow-ups" />
       <DataTable
-        id="followups3" exportName={`follow-ups-${now}`} rows={rows} rowKey={(r) => r.key} columns={columns}
-        loading={q.isLoading} error={q.error} onRetry={() => q.refetch()} empty={{ title: stage === 'now' ? 'Nothing to do now' : 'No follow-ups here', hint: stage === 'now' ? 'No calls due and nothing prescribed today.' : 'Pick another stage.' }}
-        filters={filters} toolbar={bar} onRow={(r) => { setStart(undefined); setOpen(r.key); }} selected={open}
+        id="followups4" exportName={`follow-ups-${now}`} rows={rows} rowKey={(r) => r.key} columns={cols} hiddenByDefault={['presc', 'type']}
+        tabs={tabs} tab={tab} onTab={setTab}
+        loading={q.isLoading} error={q.error} onRetry={() => q.refetch()} empty={{ title: EMPTY[tab][0], hint: EMPTY[tab][1] }}
+        toolbar={bar} onRow={(r) => { setStart(undefined); setOpen(r.key); }} selected={open}
         search={{ placeholder: 'Search by name, phone or patient ID', text: (r) => [r.patient.fullName, r.patient.phone, r.patient.patientNo] }}
-        sort={{ key: 'due' }}
-        bulk={canWrite && stage !== 'closed' && stage !== 'all' ? (list, clear) => <>
+        sort={{ key: 'due', dir: tab === 'overdue' ? -1 : 1 }}
+        bulk={canWrite && tab !== 'closed' ? (list, clear) => <>
           <button type="button" className="dt-ghost" disabled={many.isPending} onClick={() => many.mutate({ list, send: true }, { onSuccess: clear })}><Icon name="message" className="h-3.5 w-3.5" />No answer, send a message</button>
           <button type="button" className="dt-ghost" disabled={many.isPending} onClick={() => many.mutate({ list, send: false }, { onSuccess: clear })}>No answer</button>
         </> : undefined}
       />
       <div className="mt-2 flex items-center gap-3 px-1 text-[12.5px] text-muted">
-        <span>{shownRows.length} follow-up{shownRows.length === 1 ? '' : 's'}{late ? ` · ${late} overdue` : ''}</span>
-        {stale.length > 0 && <button type="button" className="ml-auto font-medium text-clay hover:underline" onClick={() => setOld(!old)}>{old ? 'Back to the list' : `${stale.length} older call${stale.length === 1 ? '' : 's'} (over ${STALE} days overdue) not in “To do now” · show`}</button>}
+        <span>{rows.length} follow-up{rows.length === 1 ? '' : 's'}</span>
       </div>
       {row && <CallDrawer key={row.key + (start ?? '')} row={row} start={start} fees={can(perms, 'fees.see')} canWrite={canWrite && row.stage !== 'closed'} onEstimate={(it: any) => { setOpen(null); setEstimate(it); }} onBook={!(row.items?.length > 1) && bookable(row) ? () => book(row) : undefined} onBookItem={(it: any) => { setOpen(null); book(it); }} onMove={isConfirm(row) && canWrite ? () => setMoving(row) : undefined} onProfile={() => nav(`/patients/${row.patient.id}`)} onClose={() => setOpen(null)} />}
       {moving && <ScheduleModal rec={{ id: moving.recId, procedureId: moving.procedureId, sittings: moving.sittings, patient: moving.patient }} sitting={moving.sitting} onClose={() => { setMoving(null); refresh(); qc.invalidateQueries({ queryKey: ['calendar'] }); }} />}

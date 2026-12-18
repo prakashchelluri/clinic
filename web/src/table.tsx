@@ -29,6 +29,7 @@ type Props<T> = {
   loading?: boolean; empty?: { title: string; hint?: string };
   error?: unknown; onRetry?: () => void; // the fetch failed: say so, never "nothing found"
   pageSize?: number; exportName?: string;
+  hiddenByDefault?: string[]; // columns left out until the person picks them in Columns
 };
 
 const squash = (s: unknown) => String(s ?? '').toLowerCase().replace(/[\s-]/g, '');
@@ -37,7 +38,7 @@ const SIZES = [10, 25, 50];
 export const filterValue = (sp: URLSearchParams, f: FilterDef<any>) => sp.get(f.key) ?? f.initial ?? f.options[0].value;
 /** The page and page size in the address, for a page that pages on the server. */
 export const pageOf = (sp: URLSearchParams, size = 25) => ({ page: Math.max(1, Number(sp.get('p')) || 1), size: SIZES.includes(Number(sp.get('n'))) ? Number(sp.get('n')) : size });
-const readHidden = (id: string): string[] => { try { return JSON.parse(localStorage.getItem(`dt-cols:${id}`) ?? '[]'); } catch { return []; } };
+const readHidden = (id: string): string[] | null => { try { const s = localStorage.getItem(`dt-cols:${id}`); return s ? JSON.parse(s) : null; } catch { return null; } };
 
 /** Rows to a .csv file the browser saves (with a BOM so Excel reads Telugu and ₹). */
 export function downloadCsv(name: string, rows: unknown[][]) {
@@ -63,7 +64,7 @@ export function DataTable<T>(p: Props<T>) {
   const dir = sp.has('dir') ? (sp.get('dir') === 'desc' ? -1 : 1) : (p.sort?.dir ?? 1);
   const size = SIZES.includes(Number(sp.get('n'))) ? Number(sp.get('n')) : (p.pageSize ?? 25);
   const [sel, setSel] = useState<Set<string>>(new Set());
-  const [hidden, setHidden] = useState<string[]>(() => readHidden(p.id));
+  const [hidden, setHidden] = useState<string[]>(() => readHidden(p.id) ?? p.hiddenByDefault ?? []);
   const [open, setOpen] = useState<string | null>(null);
   const anchors = useRef<Record<string, HTMLButtonElement | null>>({});
 
@@ -106,7 +107,7 @@ export function DataTable<T>(p: Props<T>) {
 
   return (
     <section className="dt">
-      {p.tabs && <Tabs<string> className="overflow-x-auto px-5 !flex-nowrap" value={p.tab ?? ''} onChange={(v) => p.onTab?.(v)} options={p.tabs} />}
+      {p.tabs && <Tabs<string> className="overflow-x-auto overflow-y-hidden px-5 !flex-nowrap" value={p.tab ?? ''} onChange={(v) => p.onTab?.(v)} options={p.tabs} />}
 
       {picked.length > 0 && p.bulk ? (
         <div className="dt-bulk"><b>{picked.length} selected</b>{p.bulk(picked, () => setSel(new Set()))}<div className="flex-1" /><button type="button" className="dt-link" onClick={() => setSel(new Set())}>Clear selection</button></div>
