@@ -22,6 +22,7 @@ import { enabledVitals, vitalProblem } from '../vitals';
 import { TakePayment, moneyErr } from '../takePayment';
 import { printReceipt, RefundDialog } from '../invoices';
 import { ReportDialog, type Order } from './TestReports';
+import { ExtraDetails, NO_EXTRAS, extrasBody, type Extras } from '../components/PatientExtras';
 import { BasicDetails, Checks, Tags, Label, basicsBody, basicsOf, cleanPhone, phoneProblem, type Unit } from '../components/PatientBasics';
 
 
@@ -478,7 +479,7 @@ export function ArrivalSheet({ init, cfg, perms, todayAppts, waitingByDoctor, on
   const [q, setQ] = useState('');
   const [patientId, setPatientId] = useState(init.patientId);
   const [newP, setNewP] = useState<null | { fullName: string; phone: string }>(null);
-  const [newFlags, setNewFlags] = useState(NO_FLAGS); // asked only when registering here
+  const [newExtras, setNewExtras] = useState<Extras>(NO_EXTRAS); const [newFlags, setNewFlags] = useState(NO_FLAGS); // asked only when registering here
   const [first, setFirst] = useState<First>(NO_FIRST); // first-visit details: asked once, kept on the patient
   const [cat, setCat] = useState('');
   const vitalList = enabledVitals(cfg?.tenant.settings); // the clinic's vitals (Settings › Vitals)
@@ -533,7 +534,7 @@ export function ArrivalSheet({ init, cfg, perms, todayAppts, waitingByDoctor, on
   const submit = useMutation({
     mutationFn: async () => {
       let pid = patientId;
-      if (!pid && newP) { const np = await post(forceNew ? '/patients?force=1' : '/patients', { fullName: newP.fullName.trim(), phone: newP.phone || null, locality: locality.trim() || null, ...firstBody(), ...flagBody(newFlags) }); pid = np.id; }
+      if (!pid && newP) { const np = await post(forceNew ? '/patients?force=1' : '/patients', { fullName: newP.fullName.trim(), phone: newP.phone || null, locality: locality.trim() || null, ...firstBody(), ...extrasBody(newExtras), ...flagBody(newFlags) }); pid = np.id; }
       else if (pid && isFirst) await patch(`/patients/${pid}`, { ...firstBody(), ...(locality.trim() ? { locality: locality.trim() } : {}) });
       if (!pid) throw new Error('Pick or register a patient');
       const complaints = [...list, ...(draft.text.trim() ? [{ text: draft.text.trim(), duration: draft.duration.trim() }] : [])];
@@ -600,7 +601,7 @@ export function ArrivalSheet({ init, cfg, perms, todayAppts, waitingByDoctor, on
           : search.isLoading ? <Skeleton rows={2} /> : (search.data ?? []).length === 0 ? <div className="p-4 text-sm text-muted">No existing patient matches.</div> :
             <><div className="px-4 pb-1 pt-3 text-xs font-semibold text-muted">Existing patients ({search.data.length})</div>{search.data.map((x: any) => <button key={x.id} className="row w-full text-left" onClick={() => setPatientId(x.id)}><Avatar name={x.fullName} /><div className="flex-1 min-w-0"><div className="flex flex-wrap items-center gap-1.5 text-sm font-medium">{x.fullName} <span className="text-muted font-normal text-xs">{x.ageYears ? `${x.ageYears}` : ''} {x.sex ?? ''}</span><FlagChips flags={x.flags} /></div><div className="text-xs text-muted">{x.patientNo} · {x.phone ?? 'no phone'} · {x.locality ?? ''}</div></div><Icon name="chevR" className="text-muted" /></button>)}</>}
         </div>
-        <button className="btn mt-3" onClick={() => { setFirst(NO_FIRST); setNewFlags(NO_FLAGS); setNewP({ fullName: /^\d+$/.test(q) ? '' : q, phone: /^\d+$/.test(q) ? q : '' }); }}><Icon name="plus" />{q.trim() ? `Register new patient “${q.trim()}”` : 'Register new patient'}</button>
+        <button className="btn mt-3" onClick={() => { setFirst(NO_FIRST); setNewExtras(NO_EXTRAS); setNewFlags(NO_FLAGS); setNewP({ fullName: /^\d+$/.test(q) ? '' : q, phone: /^\d+$/.test(q) ? q : '' }); }}><Icon name="plus" />{q.trim() ? `Register new patient “${q.trim()}”` : 'Register new patient'}</button>
       </div>
     </Modal>
   );
@@ -619,6 +620,7 @@ export function ArrivalSheet({ init, cfg, perms, todayAppts, waitingByDoctor, on
                   <div><Label htmlFor="np-name" required>Full name</Label><input id="np-name" autoFocus={newP.phone.length === 10} className="input" maxLength={100} value={newP.fullName} onChange={(e) => { setDup(null); setNewP({ ...newP, fullName: e.target.value }); }} /></div>
                   <button className="btn btn-ghost" onClick={() => setNewP(null)}>Back to search</button>
                 </div>
+                <ExtraDetails idPrefix="nx" value={newExtras} onChange={(v) => setNewExtras((x) => ({ ...x, ...v }))} />
                 <FlagPick value={newFlags} onChange={setNewFlags} />
               </Sec>
             ) : (

@@ -17,6 +17,7 @@ import { CourseDialog, useCourses } from '../courses';
 import { FlagChips, FlagEditor, GuardianPick, FlagPick, NO_FLAGS, flagBody, flagDraftBad } from '../flags';
 import { DataTable, filterValue, pageOf, type FilterDef } from '../table';
 import { ProcedurePlans } from '../procPlans';
+import { ExtraDetails, MessagePrefs, NO_EXTRAS, extrasBody, extrasOf, type Extras } from '../components/PatientExtras';
 import { BasicDetails, Checks, Tags, Label, NO_BASICS, basicsBody, basicsOf, cleanPhone, phoneProblem, type Basics } from '../components/PatientBasics';
 
 const SEEN: FilterDef<any> = { key: 'seen', label: 'Last visit', icon: 'clock', options: [{ value: '', label: 'Any time' }, { value: 'month', label: 'In the last 30 days' }, { value: 'quarter', label: 'In the last 90 days' }, { value: 'year_plus', label: 'Over a year ago' }, { value: 'never', label: 'Never visited' }] };
@@ -116,7 +117,7 @@ function Timeline({ id }: { id: string }) {
   const legacyAllergies = histNames('drugAllergies').length ? [] : String(p.allergies ?? '').split(/[,;]/).map((s) => s.trim()).filter(Boolean);
   const opts = (k: string) => (cfg?.historyCategories ?? []).find((c: any) => c.key === k)?.options ?? [];
   // the same details, labels and order as check-in; the profile adds only what check-in does not ask
-  const startEdit = () => setEdit({ fullName: p.fullName, phone: p.phone ?? '', basics: basicsOf(p), conditions: histNames('conditions'), allergies: [...histNames('drugAllergies'), ...legacyAllergies], notes: p.notes ?? '', referralCard: p.referralCard, referredBy: p.referredBy ?? '', contactLabel: p.contactLabel ?? '', guardian, language: p.language ?? '', noWhatsapp: !!p.noWhatsapp });
+  const startEdit = () => setEdit({ fullName: p.fullName, phone: p.phone ?? '', basics: basicsOf(p), conditions: histNames('conditions'), allergies: [...histNames('drugAllergies'), ...legacyAllergies], extras: extrasOf(p, guardian) });
   const Line = ({ label, children }: { label: string; children: React.ReactNode }) => <div><div className="text-[11px] font-bold uppercase tracking-wider text-muted">{label}</div><div className="text-[14px] font-semibold">{children}</div></div>;
   return (
     <div className="space-y-3">
@@ -165,16 +166,11 @@ function Timeline({ id }: { id: string }) {
                 <Checks label="Existing conditions" options={opts('conditions')} value={edit.conditions} onChange={(v) => setEdit({ ...edit, conditions: v })} />
                 <Tags id="ep-allergy" label="Drug allergies" options={opts('drugAllergies')} value={edit.allergies} onChange={(v) => setEdit({ ...edit, allergies: v })} />
               </div>
-              <div className="col-span-3"><label className="label">Notes</label><input className="input" value={edit.notes} onChange={(ev) => setEdit({ ...edit, notes: ev.target.value })} /></div>
-              <div className="flex flex-col gap-1 self-end pb-1"><label className="flex items-center gap-2 text-sm"><input type="checkbox" className="accent-clay" checked={edit.referralCard} onChange={(ev) => setEdit({ ...edit, referralCard: ev.target.checked })} /> Has an RMP/PMP referral card</label>
-                {edit.referralCard && <input className="input" aria-label="Referred by" placeholder="Referred by (RMP/PMP name)" maxLength={100} value={edit.referredBy} onChange={(ev) => setEdit({ ...edit, referredBy: ev.target.value })} />}</div>
-              <div><label className="label">Who answers this phone</label><input className="input" placeholder="mother, father…" maxLength={40} value={edit.contactLabel} onChange={(ev) => setEdit({ ...edit, contactLabel: ev.target.value })} /></div>
-              <div className="col-span-2"><label className="label">Guardian (for a minor)</label><GuardianPick selfId={id} value={edit.guardian} onChange={(g) => setEdit({ ...edit, guardian: g })} /></div>
-              <div className="col-span-3"><MessagePrefs language={edit.language} noWhatsapp={edit.noWhatsapp} onChange={(v) => setEdit({ ...edit, ...v })} /></div>
+              <div className="col-span-3"><ExtraDetails idPrefix="ep" selfId={id} value={edit.extras} onChange={(v) => setEdit({ ...edit, extras: { ...edit.extras, ...v } })} /></div>
               <div className="col-span-3 flex justify-end gap-2"><button className="btn btn-ghost" onClick={() => setEdit(null)}>Cancel</button>
                 <button className="btn btn-primary" onClick={() => save.mutate({ fullName: edit.fullName.trim(), phone: edit.phone || null, ...basicsBody(edit.basics), sex: edit.basics.sex || null, locality: edit.basics.address.trim() || null,
                   history: { conditions: edit.conditions.map((name: string) => ({ name })), drugAllergies: edit.allergies.map((name: string) => ({ name })) },
-                  notes: edit.notes || null, referralCard: edit.referralCard, language: edit.language || null, noWhatsapp: edit.noWhatsapp, guardianId: edit.guardian?.id ?? null, referredBy: edit.referralCard ? edit.referredBy.trim() || null : null, contactLabel: edit.contactLabel.trim() || null })}>Save</button></div>
+                  ...extrasBody(edit.extras) })}>Save</button></div>
             </div>
           )}
 
@@ -251,17 +247,6 @@ function Timeline({ id }: { id: string }) {
   );
 }
 
-const LANGS: [string, string][] = [['', 'Not asked yet'], ['en', 'English'], ['te', 'Telugu'], ['hi', 'Hindi']];
-/** Messages: preferred language and "no WhatsApp", the same two fields on the new-patient form and the edit form. */
-function MessagePrefs({ language, noWhatsapp, onChange }: { language: string; noWhatsapp: boolean; onChange: (v: { language?: string; noWhatsapp?: boolean }) => void }) {
-  return (
-    <div className="flex flex-wrap items-end gap-4">
-      <div><span className="label">Preferred message language</span><div className="flex flex-wrap gap-1" role="group" aria-label="Preferred message language">{LANGS.map(([v, l]) => <button key={v} type="button" aria-pressed={language === v} className={`toggle-opt ${language === v ? 'on' : ''}`} onClick={() => onChange({ language: v })}>{l}</button>)}</div></div>
-      <label className="flex items-center gap-2 pb-2 text-sm"><input type="checkbox" className="accent-clay" checked={noWhatsapp} onChange={(e) => onChange({ noWhatsapp: e.target.checked })} /> Don't send WhatsApp messages</label>
-    </div>
-  );
-}
-
 /** Two records for one person: what each one is, so the owner can pick which to keep. */
 function MergeDialog({ keep, onClose }: { keep: any; onClose: (merged?: boolean) => void }) {
   const dups = useQuery({ queryKey: ['duplicates', keep.id], queryFn: () => get(`/patients/${keep.id}/duplicates`) });
@@ -285,7 +270,7 @@ function MergeDialog({ keep, onClose }: { keep: any; onClose: (merged?: boolean)
 
 function NewPatient({ onClose }: { onClose: (p?: any) => void }) {
   const [flags, setFlags] = useState(NO_FLAGS);
-  const [f, setF] = useState({ fullName: '', phone: '', referralCard: false, referredBy: '', language: '', noWhatsapp: false });
+  const [f, setF] = useState({ fullName: '', phone: '' }); const [x, setX] = useState<Extras>(NO_EXTRAS);
   const [b, setB] = useState<Basics>(NO_BASICS);
   const [dup, setDup] = useState<any[] | null>(null);
   const nameBad = f.fullName !== '' && f.fullName.trim().length < 2;
@@ -303,7 +288,7 @@ function NewPatient({ onClose }: { onClose: (p?: any) => void }) {
     return [...out.values()].slice(0, 4);
   } });
   const create = useMutation({
-    mutationFn: (force: boolean) => post(`/patients${force ? '?force=1' : ''}`, { ...f, phone: f.phone || null, referredBy: f.referralCard ? f.referredBy.trim() || null : null, ...basicsBody(b), sex: b.sex || null, locality: b.address.trim() || null, language: f.language || null, ...flagBody(flags) }),
+    mutationFn: (force: boolean) => post(`/patients${force ? '?force=1' : ''}`, { ...f, phone: f.phone || null, ...basicsBody(b), sex: b.sex || null, locality: b.address.trim() || null, ...extrasBody(x), ...flagBody(flags) }),
     onSuccess: (p) => { toast(`Registered ${p.patientNo}`); onClose(p); }, onError: (e: any) => { if (e instanceof ApiError && e.body.code === 'POSSIBLE_DUPLICATE') setDup(e.body.matches ?? [e.body.existing]); else toast(errText(e), 'err'); },
   });
   const edit = (p: Partial<typeof f>) => { setDup(null); setF({ ...f, ...p }); };
@@ -316,9 +301,7 @@ function NewPatient({ onClose }: { onClose: (p?: any) => void }) {
           <div>Already registered, check before you add another:</div>
           {(seen.data ?? []).map((d: any) => <div key={d.id} className="flex flex-wrap items-center gap-2"><span className="min-w-0 flex-1"><b>{d.fullName}</b> <span className="text-muted">{[d.patientNo, d.phone, d.ageYears != null ? `${d.ageYears}y` : null, d.why].filter(Boolean).join(' · ')}</span></span><button type="button" className="btn btn-sm" onClick={() => onClose({ id: d.id })}>Open this record</button></div>)}</div>}
         <BasicDetails idPrefix="np" value={b} onChange={(v) => { setDup(null); setB({ ...b, ...v }); }} />
-        <MessagePrefs language={f.language} noWhatsapp={f.noWhatsapp} onChange={(v) => setF({ ...f, ...v } as any)} />
-        <div className="flex flex-wrap items-center gap-3"><label className="flex items-center gap-2 text-sm"><input type="checkbox" className="accent-clay" checked={f.referralCard} onChange={(e) => setF({ ...f, referralCard: e.target.checked })} /> Has an RMP/PMP referral card</label>
-          {f.referralCard && <input className="input !w-auto min-w-[200px] flex-1" aria-label="Referred by" placeholder="Referred by (RMP/PMP name)" maxLength={100} value={f.referredBy} onChange={(e) => setF({ ...f, referredBy: e.target.value })} />}</div>
+        <ExtraDetails idPrefix="np" value={x} onChange={(v) => setX({ ...x, ...v })} />
         <FlagPick value={flags} onChange={setFlags} />
         {dup && <div className="space-y-2 rounded-xl bg-amber-soft p-3 text-sm anim-fade-up" role="alert">
           <div>This may be a patient who is already registered:</div>
