@@ -148,8 +148,6 @@ export const patient = pgTable('patient', {
   allergies: text('allergies'),
   history: jsonb('history').$type<Record<string, { yes: boolean; note?: string }>>().notNull().default({}), // diabetes, thyroid, bp, other: asked once, confirmed at each visit
   flags: jsonb('flags').$type<PatientFlags>().notNull().default({}),   // VIP, Family and friends, Handle carefully (with a reason)
-  guardianId: uuid('guardian_id'),           // a minor's parent has their own record
-  contactLabel: text('contact_label'),       // who answers this phone: mother, father…
   notes: text('notes'),
   legacyId: text('legacy_id'),
   consents: jsonb('consents').$type<Record<string, { grantedAt: string; by: string; how?: string; documentId?: string }>>().notNull().default({}), // photos, and 'procedure:<id>' per procedure type

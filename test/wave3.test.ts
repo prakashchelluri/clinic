@@ -1,4 +1,4 @@
-// Wave 3: flags (Handle carefully needs a reason, the doctor or owner sets it, the desk sees it), guardian and contact label, search that tells people apart.
+// Wave 3: flags (Handle carefully needs a reason, the doctor or owner sets it, the desk sees it), search that tells people apart.
 import { test, before, after } from 'node:test';
 import assert from 'node:assert/strict';
 import { rmSync } from 'node:fs';
@@ -26,7 +26,7 @@ async function as(email: string): Promise<Call> {
 before(async () => { await migrate(); await applyRls(); await seedIfEmpty(); app = await buildApp(); });
 after(async () => { await app.close(); });
 
-test('flags need a reason and the right person; the desk sees them; guardian and contact label; search says last visit and main problem', async () => {
+test('flags need a reason and the right person; the desk sees them; search says last visit and main problem', async () => {
   const owner = await as('owner@demo.clinic'); const reception = await as('reception@demo.clinic');
   const mother = (await reception('POST', '/patients', { fullName: 'Lakshmi Devi Wave3', phone: '9848011122', sex: 'F', ageYears: 40 })).body;
   const son = (await reception('POST', '/patients?force=1', { fullName: 'Manikanta Wave3', phone: '9848011122', sex: 'M', ageYears: 16 })).body;
@@ -54,13 +54,8 @@ test('flags need a reason and the right person; the desk sees them; guardian and
   const found = (await reception('GET', '/patients?q=Manikanta Wave3')).body.find((p: any) => p.id === son.id);
   assert.ok(found.flags.careful);
 
-  // guardian: not self, must exist; label says who answers the phone
-  assert.equal((await reception('PATCH', `/patients/${son.id}`, { guardianId: son.id })).status, 400);
-  assert.equal((await reception('PATCH', `/patients/${son.id}`, { guardianId: '00000000-0000-4000-8000-000000000000' })).status, 400);
-  assert.equal((await reception('PATCH', `/patients/${son.id}`, { guardianId: mother.id, contactLabel: 'mother' })).status, 200);
+  // the shared phone is counted
   const rec = (await owner('GET', `/patients/${son.id}/timeline`)).body;
-  assert.equal(rec.guardian.id, mother.id);
-  assert.equal(rec.patient.contactLabel, 'mother');
   assert.equal(rec.sharingPhone, 1, 'one other person uses this phone');
 
   // the flag can be cleared

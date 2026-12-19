@@ -207,7 +207,6 @@ function Reception() {
     <P>Search by name, phone or patient ID. Each result shows age, last visit and the main problem, so two people with the same name can be told apart. Families may share one phone number: pick the right person.</P>
     <Table head={['On the profile', 'What it is for']} rows={[
       ['Chips beside the name', 'VIP, Family and friends, and amber Needs extra care. Hover (or read the banner) for the reason.'],
-      ['Guardian', 'A child has a link to the parent’s own profile. “Contact is mother” says who answers the phone.'],
       ['Filter tabs', 'All, Visits, Procedures, Payments, Reports and Missed. Missed lists missed visits and sessions with every call made, in case the patient later says nobody told them.'],
       ['Treatment plans and Bills', 'Each treatment plan, what is paid ahead, and every bill with its totals.'],
     ]} />

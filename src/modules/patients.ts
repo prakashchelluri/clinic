@@ -22,8 +22,6 @@ const PatientIn = z.object({
   referredBy: z.string().trim().max(100).optional().nullable(),
   allergies: z.string().max(500).optional().nullable(),
   notes: z.string().max(2000).optional().nullable(),
-  guardianId: z.string().uuid().optional().nullable(),
-  contactLabel: z.string().trim().max(40).optional().nullable(),
   noWhatsapp: z.boolean().optional(), // asked for no WhatsApp messages
   language: z.enum(['en', 'te', 'hi']).optional().nullable(),
 });
@@ -145,11 +143,6 @@ export function patientRoutes(app: FastifyInstance) {
     const raw: any = { ...(req.body as any) }; if (typeof raw.phone === 'string' && raw.phone.includes('•')) delete raw.phone;
     const body = sent(PatientIn.partial().parse(raw), raw);
     const cur = await tx.select().from(patient).where(and(eq(patient.id, (req.params as any).id), eq(patient.tenantId, req.ctx.tenantId))).then((r) => r[0]);
-    if (body.guardianId) {
-      if (body.guardianId === (req.params as any).id) throw new HttpError(400, 'GUARDIAN_IS_SELF');
-      const g = await tx.select({ id: patient.id }).from(patient).where(and(eq(patient.id, body.guardianId), eq(patient.tenantId, req.ctx.tenantId))).then((r) => r[0]);
-      if (!g) throw new HttpError(400, 'GUARDIAN_NOT_FOUND');
-    }
     if (cur) req.auditBefore = Object.fromEntries(Object.keys(body).map((k) => [k, (cur as any)[k]]));
     const [row] = await tx.update(patient).set({ ...body, ...withHistory(body.history, cur?.history, req.ctx.name) }).where(and(eq(patient.id, (req.params as any).id), eq(patient.tenantId, req.ctx.tenantId))).returning();
     if (!row) throw new HttpError(404, 'NOT_FOUND');
@@ -184,9 +177,8 @@ export function patientRoutes(app: FastifyInstance) {
       const r: any = await tx.execute(sql`update ${sql.identifier(tb)} set patient_id = ${keepId} where patient_id = ${dropId} and tenant_id = ${t}`);
       const n = r.affectedRows ?? r.count ?? r.rowCount ?? 0; if (n) moved[tb] = n;
     }
-    await tx.update(patient).set({ guardianId: keepId }).where(and(eq(patient.tenantId, t), eq(patient.guardianId, dropId)));
     const fill: any = {};
-    for (const k of ['phone', 'sex', 'ageYears', 'dob', 'locality', 'contactLabel', 'language', 'notes'] as const) if ((keep as any)[k] == null && (drop as any)[k] != null) fill[k] = (drop as any)[k];
+    for (const k of ['phone', 'sex', 'ageYears', 'dob', 'locality', 'language', 'notes'] as const) if ((keep as any)[k] == null && (drop as any)[k] != null) fill[k] = (drop as any)[k];
     // allergies are never dropped: both records' are kept
     const allergies = [keep.allergies, drop.allergies].filter(Boolean).filter((a, i, xs) => xs.indexOf(a) === i).join('; ') || null;
     await tx.update(patient).set({ ...fill, allergies, noWhatsapp: keep.noWhatsapp || drop.noWhatsapp, referralCard: keep.referralCard || drop.referralCard, flags: { ...drop.flags, ...keep.flags }, consents: { ...drop.consents, ...keep.consents } }).where(eq(patient.id, keepId));
@@ -219,18 +211,17 @@ export function patientRoutes(app: FastifyInstance) {
       ...sessions.filter((s) => s.ps.state === 'missed').map((s) => ({ kind: 'sitting' as const, refId: s.ps.id, day: s.ps.day, time: s.ps.startTime, what: `${s.proc ?? 'Procedure'} session ${s.ps.sittingNo}`, calls: calls.filter((c) => c.refId === s.ps.id) })),
     ].sort((a, b) => b.day.localeCompare(a.day));
     const acct = can(req.perms, 'fees.invoices'); // the patient's invoices and account: not for doctors by default
-    const [, rx, lm, asks, guardian, sharing] = await Promise.all([
+    const [, rx, lm, asks, sharing] = await Promise.all([
       auditView(tx, req, id, 'Opened the patient record'),
       encounters.length ? tx.select().from(prescriptionItem).where(and(eq(prescriptionItem.tenantId, t), sql`${prescriptionItem.encounterId} in ${encounters.map((e) => e.id)}`)) : [],
       lineMoney(tx, t, charges.map((c) => c.id)), // what is still owed: a part-paid invoice counts only its balance
       acct ? tx.select({ lines: discountAsk.lines }).from(discountAsk).where(and(eq(discountAsk.tenantId, t), eq(discountAsk.patientId, id), eq(discountAsk.status, 'pending'))) : [],
-      p.guardianId ? tx.select({ id: patient.id, fullName: patient.fullName, patientNo: patient.patientNo, phone: patient.phone }).from(patient).where(and(eq(patient.id, p.guardianId), eq(patient.tenantId, t))).then((r) => r[0] ?? null) : null,
       p.phone ? tx.select({ n: sql<number>`count(*)::int` }).from(patient).where(and(eq(patient.tenantId, t), eq(patient.phone, p.phone), sql`${patient.id} <> ${id}`)).then((r) => r[0]?.n ?? 0) : 0,
     ]);
     const due = charges.filter((c) => c.status === 'due').reduce((s, c) => s + Math.max(0, c.amountPaise - lm.credited(c.id) - lm.applied(c.id)), 0);
     const waitingPaise = Math.min(due, asks.reduce((s, a) => s + a.lines.reduce((n, l) => n + (l.chargeId ? l.offPaise : 0), 0), 0)); // owed, but a discount on it is waiting for a decision
     // roles without 'See fees and payments' see no prices, payments or amounts due
     const fees = can(req.perms, 'fees.see');
-    return { patient: p, guardian, sharingPhone: sharing, feesHidden: !fees, sessions: sessions.map((s) => ({ ...s.ps, procedure: s.proc, doctor: s.doctor })), missed, visits, encounters: encounters.map((e) => ({ ...e, data: listData(e.data, clinical(req.perms)), prescription: rx.filter((i) => i.encounterId === e.id) })), recommendations: recs, charges: acct ? charges.map((c) => ({ ...c, creditedPaise: lm.credited(c.id) })) : [], payments: acct ? payments : [], outstandingPaise: acct ? due : 0, waitingPaise };
+    return { patient: p, sharingPhone: sharing, feesHidden: !fees, sessions: sessions.map((s) => ({ ...s.ps, procedure: s.proc, doctor: s.doctor })), missed, visits, encounters: encounters.map((e) => ({ ...e, data: listData(e.data, clinical(req.perms)), prescription: rx.filter((i) => i.encounterId === e.id) })), recommendations: recs, charges: acct ? charges.map((c) => ({ ...c, creditedPaise: lm.credited(c.id) })) : [], payments: acct ? payments : [], outstandingPaise: acct ? due : 0, waitingPaise };
   });
 }
