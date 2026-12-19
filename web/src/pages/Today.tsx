@@ -4,7 +4,7 @@ import { useNavigate, useOutletContext, useSearchParams } from 'react-router';
 import { get, post, qc, today, errText } from '../api';
 import { chime, makeOnceWatcher } from '../chime';
 import { can } from '../App';
-import { Avatar, Chip, Drawer, Icon, Skeleton, toast, fmtDate, fmtTime } from '../ui';
+import { Avatar, Chip, Drawer, Floating, Icon, Skeleton, toast, fmtDate, fmtTime } from '../ui';
 import { BookForm } from './Booking';
 import { ChangeMyDay, DAY_CHANGES, type ChangeKind } from '../dayChange';
 import { joinList } from '../encounterDetail';
@@ -51,6 +51,7 @@ export function Today() {
   const open = useMutation({ mutationFn: (visitId: string) => post(`/visits/${visitId}/encounter`), onSuccess: (e: any) => nav(`/encounter/${e.id}`, { viewTransition: true }), onError: (e) => toast(errText(e), 'err') });
   const take = useMutation({ mutationFn: (id: string) => post(`/procedure-sessions/${id}/assign`, { practitionerId: doc }), onSuccess: () => { ['calendar', 'psessions'].forEach((k) => qc.invalidateQueries({ queryKey: [k] })); toast('The session is yours'); }, onError: (e) => toast(errText(e), 'err') });
   const [change, setChange] = useState<{ kind: ChangeKind; day?: string } | null>(null);
+  const dayBtn = useRef<HTMLButtonElement>(null);
   const [dayMenu, setDayMenu] = useState(false); // My day: running late, change my day, not coming tomorrow
   // sittings the coordinator sent for this doctor's approval
   const approvals = useApprovals(!!doc); const [reviewing, setReviewing] = useState(false);
@@ -99,7 +100,7 @@ export function Today() {
   const outTests = (o: any): string[] => (o.tests ?? []).filter((t: any) => (t.values ?? []).some((v: any) => OUT.includes(v.flag ?? ''))).map((t: any) => t.name);
   const abnormalCount = readyOrders.reduce((n, o) => n + outTests(o).length, 0);
   // --- also waiting on the doctor ---
-  const drafts = visits.filter((v) => v.encounterStatus === 'draft' && v.status !== 'in_consult');
+  const drafts = visits.filter((v) => v.encounterStatus === 'draft' && !['in_consult', 'waiting', 'screened', 'intake'].includes(v.status)); // a screened patient has a draft from screening: they are in the line, not an unfinished note
   const overdue = (fus.data?.rows ?? []).filter((r: any) => r.dueOn && r.dueOn < today() && !r.waiting);
   const noDoc = (allProcs.data ?? []).filter((p: any) => ['confirmed', 'in_progress'].includes(p.state) && !p.practitionerId);
   const stopped: any[] = secq.data?.security?.ipLock?.enabled ? secq.data.stopped : [];
@@ -120,12 +121,12 @@ export function Today() {
             kindOf={(v) => v.status === 'left' ? 'noshow' : v.status === 'in_consult' ? 'doctor' : v.status === 'intake' ? 'intake' : v.status === 'done' ? 'done' : 'waiting'}
             onVisit={(id, tapped) => { const v = (d.visits ?? []).find((x: any) => x.id === id) ?? tapped; if (v) setPicked({ key: v.id, label: v.patient.fullName, patientId: v.patient.id, visit: v, hour: '' }); }} onOpenAppt={setApptId} onBook={can(perms, 'appointment.write') ? setBooking : undefined} canOverbook={can(perms, 'appointment.overbook')}
             tools={canChange && <>{[late, breakNow, away].filter(Boolean).map((b: any) => <Chip key={b.id} tone="amber">{b.note}</Chip>)}
-              <span className="relative"><button type="button" className="btn btn-sm" aria-haspopup="menu" aria-expanded={dayMenu} onClick={() => setDayMenu(!dayMenu)}><Icon name="clock" className="h-3.5 w-3.5" />My day<Icon name="chevR" className="h-3.5 w-3.5 rotate-90 text-muted" /></button>
-                {dayMenu && <><div className="fixed inset-0 z-30" onClick={() => setDayMenu(false)} />
-                  <div className="menu anim-menu z-40" role="menu">
+              <span className="relative"><button type="button" ref={dayBtn} className="btn btn-sm" aria-haspopup="menu" aria-expanded={dayMenu} onClick={() => setDayMenu(!dayMenu)}><Icon name="clock" className="h-3.5 w-3.5" />My day<Icon name="chevR" className="h-3.5 w-3.5 rotate-90 text-muted" /></button>
+                <Floating anchor={dayBtn} open={dayMenu} onClose={() => setDayMenu(false)} align="left">
+                  <div className="menu-list" role="menu">
                     {DAY_CHANGES.map((o) => <span key={o.k} className="contents">{o.k === 'away' && <span className="my-1 block border-t border-line" />}
                       <button role="menuitem" onClick={() => { setDayMenu(false); setChange({ kind: o.k, day: o.k === 'away' ? tmr : undefined }); }}><Icon name={o.icon} className="h-4 w-4 text-muted" />{o.title}{o.k === 'away' ? '…' : ''}</button></span>)}
-                  </div></>}</span></>} />
+                  </div></Floating></span></>} />
         </div>
 
         <div className="order-1 flex min-w-0 flex-col gap-4 xl:order-2">
@@ -165,7 +166,7 @@ export function Today() {
               <div className="border-t border-line px-4 pb-1.5 pt-3 text-[12.5px] font-semibold text-muted">Needs your attention · {otherCount}</div>
               {asksN > 0 && <DiscountAsks />}
               {toApprove > 0 && <Attn title={`${toApprove} procedure session${toApprove === 1 ? '' : 's'} to approve`} sub={`From the coordinator${approvals.data?.weeks?.length ? ` · week of ${new Date(approvals.data.weeks[0] + 'T00:00:00Z').toLocaleDateString('en-IN', { day: 'numeric', month: 'short', timeZone: 'UTC' })}` : ''}`} action="Review" onClick={() => setReviewing(true)} />}
-              {drafts.map((v: any) => <Attn key={v.id} title={v.patient.fullName} sub={`Arrived ${hhmm(v.arrivedAt)} · note not finished`} action="Finish" onClick={() => open.mutate(v.id)} />)}
+              {drafts.map((v: any) => <Attn key={v.id} title={v.patient.fullName} sub={`Arrived ${hhmm(v.arrivedAt)} · consultation notes pending`} action="Complete" onClick={() => open.mutate(v.id)} />)}
               {noDoc.map((p: any) => <Attn key={p.id} title={p.patient.fullName} sub={`${p.procedure ?? 'Procedure'} ${fmtTime(p.startTime)} has no doctor`} action={doc ? 'Take it' : 'Open'} onClick={() => doc ? take.mutate(p.id) : nav(`/worklist?tab=today&day=${today()}`)} />)}
               {overdue.length > 0 && <Attn title={`${overdue.length} follow-up${overdue.length === 1 ? '' : 's'} overdue`} sub="On the desk's Follow-ups list" action="See" onClick={() => nav('/calls?tab=overdue')} />}
               {stopped.map((x: any) => <Attn key={x.id} title={`${x.name} was stopped`} sub={`New internet address ${x.ip}: at the clinic? allow it`} action="Open" onClick={() => nav('/settings?tab=privacy')} />)}</>}
@@ -174,7 +175,7 @@ export function Today() {
       </div>
       {/* a patient of the day: the same journey drawer reception sees, with the doctor's one button on top */}
       {picked?.visit && (() => { const v = (d.visits ?? []).find((x: any) => x.id === picked.visit.id) ?? picked.visit; const busy = open.isPending; const go = () => open.mutate(v.id); const ok = can(perms, 'encounter.intake');
-        const btn = !ok ? null : ['waiting', 'screened'].includes(v.status) ? 'Start consultation' : v.status === 'in_consult' ? 'Back to the prescription' : v.status === 'done' && v.encounterStatus === 'draft' ? 'Finish the note' : null;
+        const btn = !ok ? null : ['waiting', 'screened'].includes(v.status) ? 'Start consultation' : v.status === 'in_consult' ? 'Back to the prescription' : v.status === 'done' && v.encounterStatus === 'draft' ? 'Complete consultation notes' : null;
         return <JourneyPanel key={v.id} v={v} screening={screening} inLine={waiting.findIndex((x) => x.id === v.id) + 1} canDesk={false} arrangeSlot={null} canSend={() => ({ ok: false, why: '' })} onSendIn={() => {}} onClose={() => setPicked(null)}
           action={btn && <button className="btn btn-primary justify-center" disabled={busy} onClick={go}>{btn}</button>} />; })()}
       {booking && <Drawer title="Book" subtitle={`${booking.day === today() ? 'Today' : new Date(booking.day + 'T00:00:00').toLocaleDateString('en-IN', { weekday: 'short', day: 'numeric', month: 'short' })} · ${fmtTime(booking.startTime)}–${fmtTime(booking.endTime)}${(d.doctors ?? []).find((x: any) => x.id === booking.practitionerId) ? ` · ${(d.doctors ?? []).find((x: any) => x.id === booking.practitionerId).name}` : ''}`} onClose={() => setBooking(null)} width="max-w-md">

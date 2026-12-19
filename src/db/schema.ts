@@ -727,6 +727,22 @@ export const waitlist = pgTable('waitlist', {
   offeredAt: ts('offered_at'),
 }, (t) => [index('waitlist_t').on(t.tenantId, t.status)]);
 
+/** A doctor's late / leave-early / not-coming request. The doctor only starts it; the front desk decides what happens to each affected patient and confirms. */
+export const dayChangeRequest = pgTable('day_change_request', {
+  ...tenantCols,
+  practitionerId: uuid('practitioner_id').notNull().references(() => practitioner.id),
+  day: date('day').notNull(),
+  kind: text('kind').notNull(), // late | early | away
+  fromTime: text('from_time').notNull(), // HH:MM: patients booked at or after this (late: still to be seen from now) are affected
+  minutes: integer('minutes'),
+  reason: text('reason'),
+  blockId: uuid('block_id'),
+  requestedBy: text('requested_by'),
+  status: text('status').notNull().default('open'), // open | done | cancelled
+  handled: jsonb('handled').$type<Record<string, string>>().notNull().default({}), // appointment id -> what the desk did
+  doneAt: ts('done_at'),
+}, (t) => [index('dcr_t').on(t.tenantId, t.status, t.day)]);
+
 export const expense = pgTable('expense', {
   ...tenantCols,
   day: date('day').notNull(),
@@ -805,7 +821,7 @@ export const domainEvent = pgTable('domain_event', {
 export const TENANT_TABLES = [
   'branch', 'app_user', 'specialty', 'practitioner', 'form_definition', 'fee_category', 'medicine', 'procedure_catalog',
   'patient', 'session', 'appointment', 'visit', 'encounter', 'prescription_item', 'recommendation', 'course', 'discount_ask', 'bill', 'credit_note', 'credit_line', 'callback', 'quote', 'day_close', 'charge', 'payment',
-  'expense', 'pharmacy_sale', 'rx_template', 'tmpl', 'waitlist', 'audit_log', 'vendor', 'stock_doc', 'stock_batch', 'stock_move', 'vendor_owed', 'broadcast', 'document', 'room', 'calendar_block', 'procedure_session', 'procedure_week', 'numbering_sequence', 'domain_event', 'service', 'message', 'lab_result', 'chat', 'chat_message',
+  'expense', 'pharmacy_sale', 'rx_template', 'tmpl', 'waitlist', 'audit_log', 'vendor', 'stock_doc', 'stock_batch', 'stock_move', 'vendor_owed', 'broadcast', 'document', 'room', 'calendar_block', 'day_change_request', 'procedure_session', 'procedure_week', 'numbering_sequence', 'domain_event', 'service', 'message', 'lab_result', 'chat', 'chat_message',
 ];
 
 export type FormField = {

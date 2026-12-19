@@ -85,13 +85,17 @@ export function invoiceRoutes(app: FastifyInstance) {
     const groups = new Map<string, typeof pays>();
     for (const p of real.filter((x) => x.amountPaise > 0)) { const k = p.receiptNo ?? p.id; groups.set(k, [...(groups.get(k) ?? []), p]); }
     const notes = await tx.select().from(creditNote).where(and(eq(creditNote.tenantId, t), eq(creditNote.patientId, pid)));
+    // The money handed over against one invoice, one entry per receipt: the invoice row lists these, so a payment is not shown again on its own.
+    const paysOn = (b: (typeof bs)[number]) => { const mine = new Set(b.lines.map((c) => c.id));
+      return [...groups.values()].map((g) => { const on = g.filter((p) => p.chargeId && mine.has(p.chargeId)); return on.length ? { receiptNo: g[0].receiptNo, at: g[0].receivedAt, amountPaise: on.reduce((s, p) => s + p.amountPaise, 0),
+        modes: [...new Map(on.map((p) => [p.method, { method: p.method, reference: p.reference ?? null }])).values()] } : null; }).filter((x): x is NonNullable<typeof x> => !!x).sort((a, z) => String(a.at).localeCompare(String(z.at))); };
     const activity = [
-      ...bs.map((b) => ({ type: 'invoice' as const, at: b.createdAt, id: b.id, invoiceNo: b.invoiceNo, items: b.items, amountPaise: b.billedPaise, creditedPaise: b.creditedPaise, paidPaise: b.paidPaise,
+      ...bs.map((b) => ({ type: 'invoice' as const, at: b.createdAt, id: b.id, invoiceNo: b.invoiceNo, items: b.items, amountPaise: b.billedPaise, creditedPaise: b.creditedPaise, paidPaise: b.paidPaise, payments: paysOn(b),
         duePaise: b.duePaise, collectablePaise: b.collectablePaise, status: b.status, fromAdvancePaise: b.fromAdvancePaise, waitingOffPaise: b.waitingOffPaise, lineCount: b.lines.length, issuedPaise: b.lines.reduce((s, c) => s + c.amountPaise, 0) })),
       ...[...groups.values()].map((g) => ({ type: 'payment' as const, at: g[0].receivedAt, id: g[0].id, receiptNo: g[0].receiptNo,
         modes: [...new Map(g.map((p) => [p.method, { method: p.method, reference: p.reference ?? null }])).values()], methods: [...new Set(g.map((p) => p.method))],
         amountPaise: g.reduce((s, p) => s + p.amountPaise, 0), invoices: [...new Set(g.map((p) => (p.chargeId ? billOf.get(p.chargeId) : undefined)).filter(Boolean))] as string[],
-        toAdvancePaise: g.filter((p) => p.advance).reduce((s, p) => s + p.amountPaise, 0) })),
+        toAdvancePaise: g.filter((p) => p.advance).reduce((s, p) => s + p.amountPaise, 0) })).filter((p) => p.invoices.length === 0 || p.toAdvancePaise > 0), // fully against invoices: shown under them
       ...real.filter((p) => p.amountPaise < 0).map((p) => ({ type: 'refund' as const, at: p.receivedAt, id: p.id, methods: [p.method], amountPaise: -p.amountPaise, note: p.reference, receiptNo: p.receiptNo, invoiceNo: p.billId ? noOf.get(p.billId) ?? null : null })),
       // a discount asked for and not given (said no, or its invoice cancelled): kept on the record
       ...(await tx.select().from(discountAsk).where(and(eq(discountAsk.tenantId, t), eq(discountAsk.patientId, pid), inArray(discountAsk.status, ['rejected', 'withdrawn'])))).map((a) => ({ type: 'discount' as const,

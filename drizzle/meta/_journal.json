@@ -442,6 +442,13 @@
       "when": 1798000000000,
       "tag": "0062_doctor_minutes",
       "breakpoints": true
+    },
+    {
+      "idx": 63,
+      "version": "7",
+      "when": 1798100000000,
+      "tag": "0063_day_change_request",
+      "breakpoints": true
     }
   ]
 }

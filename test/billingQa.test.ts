@@ -83,7 +83,7 @@ test('M2: a discount awaiting approval stays owed everywhere and its invoice say
   const t = (await owner('GET', `/patients/${p.id}/account`)).json().totals; assert.equal(t.duePaise, 0); balanced(t);
 });
 
-test('M9 + M12: a consultation is not billed from Generate invoice; a price-list procedure counts under Procedures', async () => {
+test('M9 + M12: a consultation is not billed from Record payment; a price-list procedure counts under Procedures', async () => {
   const owner = await as('owner@demo.clinic');
   const cfg = (await owner('GET', '/config')).json();
   const p = (await owner('POST', '/patients', { fullName: 'QA Price list', phone: '9848077804' })).json();

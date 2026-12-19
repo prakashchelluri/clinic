@@ -96,7 +96,7 @@ test('quote: priced from the plan, valid for N days, replaced by a newer one, be
   assert.ok(plan.patient.phone && plan.doctor, 'the list shows the phone and the doctor');
   assert.ok((await reception('GET', '/followups?tab=schedule')).body.rows.some((r: any) => r.patient.id === p.id), 'Advised moves to Procedures to schedule');
   assert.equal((await reception('GET', '/followups?tab=advised')).body.rows.some((r: any) => r.patient.id === p.id), false);
-  assert.equal((await as('assistant@demo.clinic').then((j) => j('GET', '/procedure-plans'))).status, 403);
+  assert.equal((await as('assistant@demo.clinic').then((j) => j('GET', '/procedure-plans'))).status, 200);
 
   // packages in settings are checked
   assert.equal((await owner('PATCH', '/admin/clinic', { settings: { packages: [{ id: 'p2', name: 'Bad', items: [{ procedureId: 'nope', sittings: 0, intervalDays: 14 }], pricePaise: 1, validMonths: 12 }] } })).status, 400);

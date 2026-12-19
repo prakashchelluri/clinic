@@ -138,7 +138,7 @@ function Timeline({ id }: { id: string }) {
           {outstandingPaise > 0 && <button type="button" className={`text-sm font-bold hover:underline ${outstandingPaise > waitingPaise ? 'text-rose' : 'text-amber'}`} onClick={() => setSec('bills')}>{outstandingPaise > waitingPaise ? `Due ${money(outstandingPaise)}` : `${money(outstandingPaise)} discount awaiting approval`}</button>}
           {/* this patient's own next step: book a visit (check-in happens from Bookings) */}
           {can(perms, 'appointment.write') && !p.mergedInto && <button className="btn btn-sm" onClick={() => nav(`/patients/${id}?book=1&patient=${id}&pname=${encodeURIComponent(p.fullName)}`)}><Icon name="calendar" className="h-3.5 w-3.5" />Book</button>}
-          {can(perms, 'payment.record') && sec !== 'bills' && <button className={`btn btn-sm ${outstandingPaise > 0 ? 'btn-primary' : ''}`} onClick={() => setPaying(true)}><Icon name="plus" className="h-3.5 w-3.5" />Generate invoice</button>}
+          {can(perms, 'payment.record') && sec !== 'bills' && <button className={`btn btn-sm ${outstandingPaise > 0 ? 'btn-primary' : ''}`} onClick={() => setPaying(true)}><Icon name="wallet" className="h-3.5 w-3.5" />Record payment</button>}
           {can(perms, 'patient.write') && <button className="btn btn-sm" onClick={() => setFlagging(true)}><Icon name="spark" className="h-3.5 w-3.5" />{p.flags?.vip || p.flags?.family || p.flags?.careful ? 'Change flag' : 'Flag'}</button>}
           {can(perms, 'patient.write') && <button className="btn btn-sm" onClick={startEdit}><Icon name="edit" className="h-3.5 w-3.5" />Edit</button>}
           {isOwner && !p.mergedInto && <MoreMenu items={[{ label: 'Merge a duplicate into this record', onClick: () => setMerging(true) }]} />}

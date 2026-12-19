@@ -84,7 +84,7 @@ test('course: fixed price, the package invoiced once and part paid, sessions bil
   const back = await owner('POST', `/patients/${p.id}/advance/refund`, { amountPaise: 100000, method: 'cash', reason: 'paid too much' });
   assert.equal(back.status, 200); assert.equal(back.body.balancePaise, 0);
 
-  // a junior doctor has no access to procedures, so no courses either
+  // a junior doctor is a doctor: courses open for them as for the senior
   const junior = await as('assistant@demo.clinic');
-  assert.equal((await junior('GET', `/courses?patientId=${p.id}`)).status, 403);
+  assert.equal((await junior('GET', `/courses?patientId=${p.id}`)).status, 200);
 });

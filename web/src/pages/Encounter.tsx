@@ -323,6 +323,9 @@ export function Encounter() {
   const timeline = useQuery({ queryKey: ['timeline', enc.data?.patientId], queryFn: () => get(`/patients/${enc.data.patientId}/timeline`), enabled: !!enc.data });
   const docs = useQuery({ queryKey: ['documents', enc.data?.patientId], queryFn: () => get(`/patients/${enc.data.patientId}/documents`), enabled: !!enc.data });
   const canFinish = can(perms, 'encounter.complete') || can(perms, 'encounter.*'); // signs the prescription; the junior saves and hands back
+  // Screening belongs to the visit: reception sent this patient to this doctor (junior or senior) and they are with them now. Every other visit is a plain consultation.
+  const sv = enc.data?.visit; const screening = sv?.status === 'intake' && (sv?.details?.screenWith ? sv.details.screenWith === me.id : me.role === 'assistant');
+  const [screenOn, setScreenOn] = useState(false); // the switch on the pad: off by default, on by itself when reception asked for screening
   const isDoctor = canFinish || can(perms, 'encounter.intake'); // the full pad, with every template: the same for the doctor and the junior
   const tpls = useQuery({ queryKey: ['rx-templates'], queryFn: () => get('/rx-templates'), enabled: isDoctor });
   const stock = useQuery({ queryKey: ['encounters-stock'], queryFn: () => get('/encounters-stock'), enabled: isDoctor, staleTime: 60_000 });
@@ -397,7 +400,7 @@ export function Encounter() {
   const [saveFailed, setSaveFailed] = useState<false | 'kept' | 'failed'>(false);
   const save = useMutation({
     // d: the data to send when it was changed in the same tick (the reason given at Finish), before React has re-rendered
-    mutationFn: ({ complete, d, back, reviewed }: { complete: boolean; back?: boolean; reviewed?: boolean; d?: Record<string, any> }) => patch(`/encounters/${id}`, { reviewed: !!reviewed, data: d ?? data, prescription: cleanRx(), recommendations: recs.filter((r) => r.kind !== 'investigation' || (r.notes && r.status !== 'done')), complete, screened: !!back && !canFinish }),
+    mutationFn: ({ complete, d, back, reviewed }: { complete: boolean; back?: boolean; reviewed?: boolean; d?: Record<string, any> }) => patch(`/encounters/${id}`, { reviewed: !!reviewed, data: d ?? data, prescription: cleanRx(), recommendations: recs.filter((r) => r.kind !== 'investigation' || (r.notes && r.status !== 'done')), complete, screened: !!back && screening }),
     onMutate: () => edits.current,
     onSuccess: (_e, { complete, back }, sentAt) => {
       if (!restore) try { localStorage.removeItem(localKey); } catch { /* private mode */ } // still offered back: the copy stays until the doctor picks
@@ -977,11 +980,11 @@ export function Encounter() {
             <div className="truncate text-xs text-muted" title={patientLine}>{patientLine}</div></div>
           {p.allergies && <span className="chip chip-rose shrink-0 !py-1">Allergy: {p.allergies}</span>}
           {pregnant && <span className="chip chip-rose shrink-0 !py-1">{pregnant}</span>}
-          <span className="ml-auto flex shrink-0 items-center gap-2 text-xs text-muted">{me.role === 'assistant' && <Chip tone="sky">Intake · doctor reviews next</Chip>}{e.status === 'completed' && <Chip tone="sage">completed</Chip>}
+          <span className="ml-auto flex shrink-0 items-center gap-2 text-xs text-muted">{screening && <Chip tone="sky">Screening · back to the queue next</Chip>}{e.status === 'completed' && <Chip tone="sage">completed</Chip>}
             {/* Clear, Save and Finish sit with the patient, always in reach; ⋯ keeps Preview */}
           {saveFailed && !readOnly && notSaved /* only when a save did not reach the server */}
-          {!readOnly && !canFinish && <button type="button" className="btn btn-sm btn-primary" title="Saves what you entered; the doctor sees it in the same form" disabled={save.isPending} onClick={() => save.mutate({ complete: false, back: true })}>Return to queue</button>}
-          {!readOnly && canFinish && <>
+          {!readOnly && screening && <button type="button" className="btn btn-sm btn-primary" title="Saves the screening; the patient goes back into the queue" disabled={save.isPending} onClick={() => save.mutate({ complete: false, back: true })}>Done screening · back to queue</button>}
+          {!readOnly && canFinish && !screening && <>
             <MoreMenu items={[{ label: 'Preview', onClick: () => { void preview(); } }]} />
             {isDoctor && <button type="button" className="btn btn-ghost btn-sm text-muted hover:text-rose" title="Clear the whole pad" onClick={() => clearSection('the whole pad', () => { setSyms([]); setDxs([]); setData((d) => ({ ...d, exam: {}, plan: {}, notes: {}, referral: {} })); setRx([]); setRecs(recs.filter((r) => r.kind === 'investigation' && r.status === 'done')); })}><Eraser className="h-4 w-4" aria-hidden />Clear</button>}
             <button type="button" className="btn btn-sm" disabled={save.isPending} onClick={() => save.mutate({ complete: false })}><Save className="h-4 w-4" aria-hidden />Save</button>
@@ -1033,10 +1036,13 @@ export function Encounter() {
           <button type="button" className="btn btn-sm" onClick={doRestore}>Restore what you typed at {restoreAt}</button><button type="button" className="btn btn-ghost btn-sm" onClick={dropRestore}>Keep the saved pad</button></div>}
         {amended && <div className="rounded-[12px] bg-amber-soft px-4 py-2.5 text-[12.5px] text-amber anim-fade-in" role="status"><b>Amending the signed prescription:</b> {e.amendments[e.amendments.length - 1].reason}. Finish signs it again; the print says Amended.</div>}
 
-        {!canFinish && (!readOnly || Object.keys(answers).length > 0 || Object.keys(hist).length > 0) && <div className="card !p-0"><ScreenBlock lists={lists} answers={answers} onAnswers={(a) => set('screen', 'answers', a)} history={hist} onHistory={(h) => set('screen', 'history', h)} disabled={readOnly} open /></div>}
-        {!canFinish && !padOf('history').show && cards.history}
+        {(screening || screenOn) && (!readOnly || Object.keys(answers).length > 0 || Object.keys(hist).length > 0) && <div className="card !p-0"><ScreenBlock lists={lists} answers={answers} onAnswers={(a) => set('screen', 'answers', a)} history={hist} onHistory={(h) => set('screen', 'history', h)} disabled={readOnly} open /></div>}
+        {screening && !padOf('history').show && cards.history}
         {/* the junior's screening of this visit, read-only for the doctor: it belongs to today, not to Past visits */}
-        {canFinish && <ScreeningCard complaintText={arrivalText} lists={lists} answers={answers} history={hist} by="This visit" />}
+        {!screening && !screenOn && <ScreeningCard complaintText={arrivalText} lists={lists} answers={answers} history={hist} by="This visit" />}
+        {!readOnly && <div className="flex items-center gap-2.5 text-[13px]"><button type="button" role="switch" aria-checked={screening || screenOn} aria-label="Screening questions" disabled={screening} title={screening ? 'Reception sent this patient for screening' : undefined} onClick={() => setScreenOn(!screenOn)}
+          className={`relative h-6 w-11 shrink-0 rounded-full transition-colors disabled:opacity-70 ${screening || screenOn ? 'bg-sage' : 'bg-ink/20'}`}><span className={`absolute top-0.5 h-5 w-5 rounded-full bg-white transition-all ${screening || screenOn ? 'left-[22px]' : 'left-0.5'}`} /></button>
+          <span className="font-medium">Screening questions</span><span className="text-muted">{screening ? 'on: reception asked for screening' : screenOn ? 'on' : 'off: switch on to ask them'}</span></div>}
 
         <div className="pad-grid grid items-start gap-3 lg:grid-cols-[minmax(240px,300px)_minmax(0,1fr)]">
           {/* Tatva's left column: the patient's basic info, each opening its own drawer */}

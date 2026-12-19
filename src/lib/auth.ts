@@ -18,7 +18,7 @@ export const DEFAULT_ROLES: Record<string, string[]> = {
   owner: ['*'],
   admin: ['config.*', 'user.*', 'message.broadcast', 'report.*', 'finance.*', 'expense.*', 'patient.*', 'appointment.*', 'visit.*', 'payment.*', 'fees.*', 'day.close', 'document.read'],
   doctor: ['fees.see', 'patient.read', 'patient.write', 'appointment.read', 'appointment.write', 'visit.read', 'visit.write', 'visit.queue', 'encounter.*', 'worklist.read', 'report.read', 'document.*'],
-  assistant: ['patient.read', 'visit.read', 'visit.queue', 'encounter.intake', 'document.*'],
+  assistant: ['patient.read', 'patient.write', 'appointment.read', 'appointment.write', 'visit.read', 'visit.write', 'visit.queue', 'encounter.*', 'worklist.read', 'report.read', 'document.*'], // a junior doctor is a doctor: the doctor's bundle without fees.see
   receptionist: ['fees.see', 'fees.invoices', 'patient.*', 'appointment.*', 'visit.*', 'payment.record', 'payment.waive', 'worklist.*', 'report.daily', 'expense.read', 'expense.write', 'document.*'],
   coordinator: ['fees.see', 'fees.invoices', 'patient.read', 'appointment.*', 'visit.read', 'worklist.*', 'payment.record', 'document.*'],
   pharmacist: ['patient.read', 'pharmacy.*', 'stock.read', 'stock.write', 'document.read'], // medicines only: no clinic billing, no patient payments (16 Nov 2026)

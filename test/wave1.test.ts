@@ -158,3 +158,33 @@ test('review what is in: the missing tests split into their own order; received 
   assert.deepEqual(after.map((x: any) => [x.orderNo, x.tests.length, x.state]), [[1, 2, 'ready'], [2, 2, 'pending']], 'the received ones are ready for the doctor now');
   assert.equal((await owner('POST', '/orders/review', { encounterId: e.id, orderNo: 1, outcome: 'normal' })).status, 200);
 });
+
+test('a junior doctor is a doctor: screening is per visit, and they can sign when the senior is busy', async () => {
+  const owner = await as('owner@demo.clinic'); const junior = await as('assistant@demo.clinic'); const senior = await as('doctor2@demo.clinic');
+  const jid = (await junior('GET', '/me')).body.id;
+  const mk = async (name: string, phone: string) => { const p = (await owner('POST', '/patients', { fullName: name, phone })).body; return (await owner('POST', '/visits', { patientId: p.id, feeCategoryCode: 'GEN', payment: { method: 'cash', amountPaise: 30000 } })).body; };
+  // reception sends a patient to the junior for screening: the senior's pad waits, the junior's opens in screening and hands back
+  const a = await mk('Screen Patient', '9000033331');
+  assert.equal((await owner('PATCH', `/visits/${a.id}`, { status: 'intake', details: { screenWith: jid } })).status, 200);
+  assert.equal((await senior('POST', `/visits/${a.id}/encounter`)).status, 409);
+  const ea = (await junior('POST', `/visits/${a.id}/encounter`)).body;
+  assert.equal((await junior('PATCH', `/encounters/${ea.id}`, { data: {}, screened: true })).status, 200);
+  assert.equal((await owner('GET', `/encounters/${ea.id}`)).body.visit.status, 'screened');
+  // a visit nobody sent for screening: the junior opens a consultation and signs it, like the senior
+  const b = await mk('Plain Patient', '9000033332');
+  const eb = (await junior('POST', `/visits/${b.id}/encounter`)).body;
+  assert.equal((await owner('GET', `/encounters/${eb.id}`)).body.visit.status, 'in_consult');
+  assert.equal((await junior('PATCH', `/encounters/${eb.id}`, { data: FORM, complete: true })).status, 200);
+  assert.equal((await owner('GET', `/encounters/${eb.id}`)).body.visit.status, 'done');
+});
+
+test('a payment made at check-in shows once: under its invoice, not as a second row', async () => {
+  const owner = await as('owner@demo.clinic');
+  const p = (await owner('POST', '/patients', { fullName: 'Once Patient', phone: '9000044441' })).body;
+  await owner('POST', '/visits', { patientId: p.id, feeCategoryCode: 'GEN', payment: { method: 'cash', amountPaise: 30000 } });
+  const acc = (await owner('GET', `/patients/${p.id}/account`)).body;
+  const inv = acc.activity.filter((a: any) => a.type === 'invoice');
+  assert.equal(inv.length, 1); assert.equal(inv[0].payments.length, 1); assert.equal(inv[0].payments[0].amountPaise, 30000);
+  assert.equal(acc.activity.filter((a: any) => a.type === 'payment').length, 0, 'no second row for the same money');
+  assert.equal(acc.totals.receivedPaise, 30000, 'the totals still count it');
+});

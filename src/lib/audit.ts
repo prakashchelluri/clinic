@@ -118,6 +118,7 @@ const RULES: Rule[] = [
   ['POST', /^\/stock\/returns$/, 'money', () => 'Returned stock to a vendor'],
   ['POST', /^\/stock\/batches\/[^/]+\/adjust$/, 'change', (b) => `Adjusted stock${b.reason ? ` · ${b.reason}` : ''}`],
   ['POST', /^\/stock\/counts/, 'change', () => 'Stock count'],
+  ['POST', /^\/calendar\/requests\/[^/]+\/confirm$/, 'change', (b) => `Handled a doctor's day change · ${Array.isArray(b.items) ? b.items.length : 0} patient(s)`],
   ['POST', /^\/calendar\/day-change$/, 'change', (b) => `Changed a doctor's day · ${b.kind}${b.time ? ` ${to12(b.time)}` : ''}${b.minutes ? ` ${b.minutes} min` : ''}`],
   ['POST', /^\/calendar\/blocks$/, 'change', (b) => `Blocked time${b.note ? ` · ${b.note}` : ''}`],
   ['DELETE', /^\/calendar\/blocks\//, 'cancel', () => 'Removed a calendar change'],

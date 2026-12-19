@@ -83,14 +83,17 @@ test('check-in fee split across modes: one receipt, references kept, never more 
   assert.equal(v.status, 200, JSON.stringify(v.body)); assert.equal(v.body.charge.status, 'paid'); assert.ok(v.body.receiptNo);
   // the junior saves (autosave or leaving the pad): still with the junior; only "Save & return" hands the patient on
   const J = as(await login('assistant@demo.clinic'));
+  // screening is sent by reception to a doctor first; a visit nobody sent is an ordinary consultation
+  const jid = (await J('GET', '/me')).body.id;
+  assert.equal((await R('PATCH', `/visits/${v.body.id}`, { status: 'intake', details: { screenWith: jid } })).status, 200);
   const e = (await J('POST', `/visits/${v.body.id}/encounter`)).body;
   assert.equal((await J('PATCH', `/encounters/${e.id}`, { data: {} })).status, 200);
   const st = async () => (await R('GET', '/frontdesk')).body.visits.find((x: any) => x.id === v.body.id).status;
   assert.equal(await st(), 'intake');
   assert.equal((await J('PATCH', `/encounters/${e.id}`, { data: {}, screened: true })).status, 200);
   assert.equal(await st(), 'screened');
-  assert.equal((await J('POST', `/visits/${v.body.id}/encounter`)).status, 200, 'the junior can reopen a screened patient');
-  assert.equal(await st(), 'intake');
+  assert.equal((await J('POST', `/visits/${v.body.id}/encounter`)).status, 200, 'a junior opens a screened patient like any doctor');
+  assert.equal(await st(), 'in_consult');
 });
 
 test('a closed day takes no check-in money and no refund', async () => {
