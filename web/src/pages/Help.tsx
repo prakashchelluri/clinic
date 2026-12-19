@@ -211,7 +211,7 @@ function Reception() {
       ['Filter tabs', 'All, Visits, Procedures, Payments, Reports and Missed. Missed lists missed visits and sessions with every call made, in case the patient later says nobody told them.'],
       ['Treatment plans and Bills', 'Each treatment plan, what is paid ahead, and every bill with its totals.'],
     ]} />
-    <P>Only the doctor or owner can set a flag. You can see all flags. To change who answers a phone or add a guardian, tap the pencil on the profile.</P>
+    <P>Only the doctor or owner can set a flag. You can see all flags. Put anything else about the patient, such as whose phone it is, in Notes.</P>
 
     <H2 id="booking">Calendar and bookings</H2>
     <P>The <b>Calendar</b> shows each doctor&rsquo;s booking windows. Tap <Btn>Book</Btn>, find or register the patient, and pick a window. A colour key at the top shows what each colour means. <b>Bookings</b> lists every booking: upcoming, not yet confirmed, past, no-shows and cancelled.</P>

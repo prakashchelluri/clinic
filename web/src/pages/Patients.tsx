@@ -14,7 +14,7 @@ import { PhotoTimeline } from '../photos';
 import { TakePayment } from '../takePayment';
 import { BillingHistory } from '../billing';
 import { CourseDialog, useCourses } from '../courses';
-import { FlagChips, FlagEditor, GuardianPick, FlagPick, NO_FLAGS, flagBody, flagDraftBad } from '../flags';
+import { FlagChips, FlagEditor, FlagPick, NO_FLAGS, flagBody, flagDraftBad } from '../flags';
 import { DataTable, filterValue, pageOf, type FilterDef } from '../table';
 import { ProcedurePlans } from '../procPlans';
 import { ExtraDetails, NO_EXTRAS, extrasBody, extrasOf, type Extras } from '../components/PatientExtras';
@@ -89,7 +89,7 @@ function Timeline({ id }: { id: string }) {
   const save = useMutation({ mutationFn: (b: any) => patch(`/patients/${id}`, b), onSuccess: () => { setEdit(null); qc.invalidateQueries({ queryKey: ['timeline', id] }); qc.invalidateQueries({ queryKey: ['patients'] }); toast('Saved'); }, onError: (e: any) => toast(errText(e), 'err') });
   const del = useMutation({ mutationFn: (docId: string) => api('DELETE', `/documents/${docId}`), onSuccess: () => { qc.invalidateQueries({ queryKey: ['documents', id] }); toast('Removed', 'info'); } });
   if (!t.data) return <div className="card"><Skeleton rows={4} /></div>;
-  const { patient: p, encounters, recommendations, charges, outstandingPaise, waitingPaise = 0, visits, guardian, sharingPhone } = t.data;
+  const { patient: p, encounters, recommendations, charges, outstandingPaise, waitingPaise = 0, visits, sharingPhone } = t.data;
   const openPlans = recommendations.filter((r: any) => !['done', 'cancelled'].includes(r.status));
   const reports = (docs.data ?? []).filter((d: any) => d.kind !== 'photo' && d.kind !== 'canvas');
   const photos = (docs.data ?? []).filter((d: any) => d.kind === 'photo');
@@ -117,7 +117,7 @@ function Timeline({ id }: { id: string }) {
   const legacyAllergies = histNames('drugAllergies').length ? [] : String(p.allergies ?? '').split(/[,;]/).map((s) => s.trim()).filter(Boolean);
   const opts = (k: string) => (cfg?.historyCategories ?? []).find((c: any) => c.key === k)?.options ?? [];
   // the same details, labels and order as check-in; the profile adds only what check-in does not ask
-  const startEdit = () => setEdit({ fullName: p.fullName, phone: p.phone ?? '', basics: basicsOf(p), conditions: histNames('conditions'), allergies: [...histNames('drugAllergies'), ...legacyAllergies], extras: extrasOf(p, guardian) });
+  const startEdit = () => setEdit({ fullName: p.fullName, phone: p.phone ?? '', basics: basicsOf(p), conditions: histNames('conditions'), allergies: [...histNames('drugAllergies'), ...legacyAllergies], extras: extrasOf(p) });
   const Line = ({ label, children }: { label: string; children: React.ReactNode }) => <div><div className="text-[11px] font-bold uppercase tracking-wider text-muted">{label}</div><div className="text-[14px] font-semibold">{children}</div></div>;
   return (
     <div className="space-y-3">
@@ -133,8 +133,7 @@ function Timeline({ id }: { id: string }) {
               <FlagChips flags={{ ...p.flags, careful: undefined }} />{p.referralCard && <Chip tone="sky">Special card{p.referredBy ? ` · Referred by ${p.referredBy}` : ''}</Chip>}
               {p.flags?.careful && <span role="note" className="rounded-md bg-amber-soft px-2 py-0.5 text-[12.5px] text-amber" title={`Set by ${p.flags.careful.by}, ${fmtDate(p.flags.careful.at)}`}><b>Needs extra care:</b> {p.flags.careful.note}</span>}
             </div>
-            <div className="mt-0.5 text-[13px] text-muted">{[p.phone ?? 'no phone', p.patientNo, p.dob ? `born ${fmtDate(p.dob)}` : null, p.locality, visits.length ? `${visits.length} visit${visits.length === 1 ? '' : 's'}` : 'no visits yet'].filter(Boolean).join(' · ')}
-              {guardian && <> · Guardian: <button className="font-medium text-ink-2 underline" onClick={() => nav(`/patients/${guardian.id}`)}>{guardian.fullName}</button></>}{p.contactLabel ? ` · contact is ${p.contactLabel}` : ''}{sharingPhone > 0 ? ` · phone shared with ${sharingPhone} other${sharingPhone === 1 ? '' : 's'}` : ''}{p.notes ? <span className="text-ink-2"> · {p.notes}</span> : null}</div>
+            <div className="mt-0.5 text-[13px] text-muted">{[p.phone ?? 'no phone', p.patientNo, p.dob ? `born ${fmtDate(p.dob)}` : null, p.locality, visits.length ? `${visits.length} visit${visits.length === 1 ? '' : 's'}` : 'no visits yet'].filter(Boolean).join(' · ')}{sharingPhone > 0 ? ` · phone shared with ${sharingPhone} other${sharingPhone === 1 ? '' : 's'}` : ''}{p.notes ? <span className="text-ink-2"> · {p.notes}</span> : null}</div>
           </div>
           {outstandingPaise > 0 && <button type="button" className={`text-sm font-bold hover:underline ${outstandingPaise > waitingPaise ? 'text-rose' : 'text-amber'}`} onClick={() => setSec('bills')}>{outstandingPaise > waitingPaise ? `Due ${money(outstandingPaise)}` : `${money(outstandingPaise)} discount awaiting approval`}</button>}
           {/* this patient's own next step: book a visit (check-in happens from Bookings) */}
@@ -166,7 +165,7 @@ function Timeline({ id }: { id: string }) {
                 <Checks label="Existing conditions" options={opts('conditions')} value={edit.conditions} onChange={(v) => setEdit({ ...edit, conditions: v })} />
                 <Tags id="ep-allergy" label="Drug allergies" options={opts('drugAllergies')} value={edit.allergies} onChange={(v) => setEdit({ ...edit, allergies: v })} />
               </div>
-              <div className="col-span-3"><ExtraDetails idPrefix="ep" selfId={id} value={edit.extras} onChange={(v) => setEdit({ ...edit, extras: { ...edit.extras, ...v } })} /></div>
+              <div className="col-span-3"><ExtraDetails idPrefix="ep" value={edit.extras} onChange={(v) => setEdit({ ...edit, extras: { ...edit.extras, ...v } })} /></div>
               <div className="col-span-3 flex justify-end gap-2"><button className="btn btn-ghost" onClick={() => setEdit(null)}>Cancel</button>
                 <button className="btn btn-primary" onClick={() => save.mutate({ fullName: edit.fullName.trim(), phone: edit.phone || null, ...basicsBody(edit.basics), sex: edit.basics.sex || null, locality: edit.basics.address.trim() || null,
                   history: { conditions: edit.conditions.map((name: string) => ({ name })), drugAllergies: edit.allergies.map((name: string) => ({ name })) },
