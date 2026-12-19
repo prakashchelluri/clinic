@@ -17,7 +17,7 @@ import { CourseDialog, useCourses } from '../courses';
 import { FlagChips, FlagEditor, GuardianPick, FlagPick, NO_FLAGS, flagBody, flagDraftBad } from '../flags';
 import { DataTable, filterValue, pageOf, type FilterDef } from '../table';
 import { ProcedurePlans } from '../procPlans';
-import { BasicDetails, Label, NO_BASICS, SexPick, basicsBody, cleanPhone, phoneProblem, type Basics } from '../components/PatientBasics';
+import { BasicDetails, Checks, Tags, Label, NO_BASICS, basicsBody, basicsOf, cleanPhone, phoneProblem, type Basics } from '../components/PatientBasics';
 
 const SEEN: FilterDef<any> = { key: 'seen', label: 'Last visit', icon: 'clock', options: [{ value: '', label: 'Any time' }, { value: 'month', label: 'In the last 30 days' }, { value: 'quarter', label: 'In the last 90 days' }, { value: 'year_plus', label: 'Over a year ago' }, { value: 'never', label: 'Never visited' }] };
 const FLAG: FilterDef<any> = { key: 'flag', label: 'Flag', icon: 'spark', options: [{ value: '', label: 'Any' }, { value: 'vip', label: 'VIP' }, { value: 'family', label: 'Family and friends' }, { value: 'careful', label: 'Needs extra care' }] };
@@ -112,7 +112,11 @@ function Timeline({ id }: { id: string }) {
   ];
   const e = encounters[Math.min(vi, Math.max(0, encounters.length - 1))];
   for (const n of [vi - 1, vi + 1]) { const x = encounters[n]; if (x) void qc.prefetchQuery({ queryKey: ['print', x.id], queryFn: () => get(`/encounters/${x.id}/print`) }); }
-  const startEdit = () => setEdit({ fullName: p.fullName, phone: p.phone ?? '', ageYears: p.ageYears ?? '', sex: p.sex ?? '', locality: p.locality ?? '', allergies: p.allergies ?? '', notes: p.notes ?? '', referralCard: p.referralCard, referredBy: p.referredBy ?? '', contactLabel: p.contactLabel ?? '', guardian, language: p.language ?? '', noWhatsapp: !!p.noWhatsapp });
+  const histNames = (k: string) => (Array.isArray(p.history?.[k]) ? p.history[k].map((x: any) => x?.name).filter(Boolean) : []);
+  const legacyAllergies = histNames('drugAllergies').length ? [] : String(p.allergies ?? '').split(/[,;]/).map((s) => s.trim()).filter(Boolean);
+  const opts = (k: string) => (cfg?.historyCategories ?? []).find((c: any) => c.key === k)?.options ?? [];
+  // the same details, labels and order as check-in; the profile adds only what check-in does not ask
+  const startEdit = () => setEdit({ fullName: p.fullName, phone: p.phone ?? '', basics: basicsOf(p), conditions: histNames('conditions'), allergies: [...histNames('drugAllergies'), ...legacyAllergies], notes: p.notes ?? '', referralCard: p.referralCard, referredBy: p.referredBy ?? '', contactLabel: p.contactLabel ?? '', guardian, language: p.language ?? '', noWhatsapp: !!p.noWhatsapp });
   const Line = ({ label, children }: { label: string; children: React.ReactNode }) => <div><div className="text-[11px] font-bold uppercase tracking-wider text-muted">{label}</div><div className="text-[14px] font-semibold">{children}</div></div>;
   return (
     <div className="space-y-3">
@@ -132,8 +136,7 @@ function Timeline({ id }: { id: string }) {
               {guardian && <> · Guardian: <button className="font-medium text-ink-2 underline" onClick={() => nav(`/patients/${guardian.id}`)}>{guardian.fullName}</button></>}{p.contactLabel ? ` · contact is ${p.contactLabel}` : ''}{sharingPhone > 0 ? ` · phone shared with ${sharingPhone} other${sharingPhone === 1 ? '' : 's'}` : ''}{p.notes ? <span className="text-ink-2"> · {p.notes}</span> : null}</div>
           </div>
           {outstandingPaise > 0 && <button type="button" className={`text-sm font-bold hover:underline ${outstandingPaise > waitingPaise ? 'text-rose' : 'text-amber'}`} onClick={() => setSec('bills')}>{outstandingPaise > waitingPaise ? `Due ${money(outstandingPaise)}` : `${money(outstandingPaise)} discount awaiting approval`}</button>}
-          {/* this patient's own next steps: check in today, or book a visit */}
-          {can(perms, 'visit.write') && !p.mergedInto && <button className="btn btn-sm" onClick={() => nav(`/dashboard?arrive=1&patient=${id}&pname=${encodeURIComponent(p.fullName)}`)}><Icon name="door" className="h-3.5 w-3.5" />Check in</button>}
+          {/* this patient's own next step: book a visit (check-in happens from Bookings) */}
           {can(perms, 'appointment.write') && !p.mergedInto && <button className="btn btn-sm" onClick={() => nav(`/patients/${id}?book=1&patient=${id}&pname=${encodeURIComponent(p.fullName)}`)}><Icon name="calendar" className="h-3.5 w-3.5" />Book</button>}
           {can(perms, 'payment.record') && sec !== 'bills' && <button className={`btn btn-sm ${outstandingPaise > 0 ? 'btn-primary' : ''}`} onClick={() => setPaying(true)}><Icon name="plus" className="h-3.5 w-3.5" />Generate invoice</button>}
           {can(perms, 'patient.write') && <button className="btn btn-sm" onClick={() => setFlagging(true)}><Icon name="spark" className="h-3.5 w-3.5" />{p.flags?.vip || p.flags?.family || p.flags?.careful ? 'Change flag' : 'Flag'}</button>}
@@ -153,16 +156,25 @@ function Timeline({ id }: { id: string }) {
           {edit && (
             <div className="card grid grid-cols-3 gap-3 anim-fade-up">
               <div className="col-span-3 text-[15px] font-bold">Edit profile</div>
-              {[['fullName', 'Full name'], ['phone', 'Phone'], ['locality', 'Area / town'], ['allergies', 'Allergies'], ['notes', 'Notes']].map(([k, l]) => <div key={k} className={k === 'notes' ? 'col-span-3' : ''}><label className="label">{l}</label><input className="input" value={edit[k]} onChange={(ev) => setEdit({ ...edit, [k]: ev.target.value })} /></div>)}
-              <div><label className="label" htmlFor="np-age">Age</label><NumInput id="np-age" max={120} className="input" value={edit.ageYears} onChange={(ev) => setEdit({ ...edit, ageYears: ev.target.value })} /></div>
-              <div><span className="label">Sex</span><SexPick value={edit.sex} onChange={(s) => setEdit({ ...edit, sex: s })} /></div>
+              <div className="col-span-3 grid gap-3 sm:grid-cols-2">
+                <div><Label htmlFor="ep-phone" required>Mobile number</Label><input id="ep-phone" className="input" inputMode="numeric" placeholder="10 digits" aria-invalid={!!phoneProblem(edit.phone)} value={edit.phone} onChange={(ev) => setEdit({ ...edit, phone: cleanPhone(ev.target.value) })} />{phoneProblem(edit.phone) && <div className="mt-1 text-xs text-rose">{phoneProblem(edit.phone)}</div>}</div>
+                <div><Label htmlFor="ep-name" required>Full name</Label><input id="ep-name" className="input" maxLength={100} value={edit.fullName} onChange={(ev) => setEdit({ ...edit, fullName: ev.target.value })} /></div>
+              </div>
+              <div className="col-span-3 space-y-3"><BasicDetails idPrefix="ep" value={edit.basics} onChange={(v) => setEdit({ ...edit, basics: { ...edit.basics, ...v } })} /></div>
+              <div className="col-span-3 grid gap-5 xl:grid-cols-[minmax(0,1.6fr)_minmax(0,1fr)]">
+                <Checks label="Existing conditions" options={opts('conditions')} value={edit.conditions} onChange={(v) => setEdit({ ...edit, conditions: v })} />
+                <Tags id="ep-allergy" label="Drug allergies" options={opts('drugAllergies')} value={edit.allergies} onChange={(v) => setEdit({ ...edit, allergies: v })} />
+              </div>
+              <div className="col-span-3"><label className="label">Notes</label><input className="input" value={edit.notes} onChange={(ev) => setEdit({ ...edit, notes: ev.target.value })} /></div>
               <div className="flex flex-col gap-1 self-end pb-1"><label className="flex items-center gap-2 text-sm"><input type="checkbox" className="accent-clay" checked={edit.referralCard} onChange={(ev) => setEdit({ ...edit, referralCard: ev.target.checked })} /> Has an RMP/PMP referral card</label>
                 {edit.referralCard && <input className="input" aria-label="Referred by" placeholder="Referred by (RMP/PMP name)" maxLength={100} value={edit.referredBy} onChange={(ev) => setEdit({ ...edit, referredBy: ev.target.value })} />}</div>
               <div><label className="label">Who answers this phone</label><input className="input" placeholder="mother, father…" maxLength={40} value={edit.contactLabel} onChange={(ev) => setEdit({ ...edit, contactLabel: ev.target.value })} /></div>
               <div className="col-span-2"><label className="label">Guardian (for a minor)</label><GuardianPick selfId={id} value={edit.guardian} onChange={(g) => setEdit({ ...edit, guardian: g })} /></div>
               <div className="col-span-3"><MessagePrefs language={edit.language} noWhatsapp={edit.noWhatsapp} onChange={(v) => setEdit({ ...edit, ...v })} /></div>
               <div className="col-span-3 flex justify-end gap-2"><button className="btn btn-ghost" onClick={() => setEdit(null)}>Cancel</button>
-                <button className="btn btn-primary" onClick={() => save.mutate({ ...edit, guardian: undefined, guardianId: edit.guardian?.id ?? null, language: edit.language || null, referredBy: edit.referralCard ? edit.referredBy.trim() || null : null, contactLabel: edit.contactLabel.trim() || null, phone: edit.phone || null, ageYears: edit.ageYears === '' ? null : Number(edit.ageYears), sex: edit.sex || null, locality: edit.locality || null, allergies: edit.allergies || null, notes: edit.notes || null })}>Save</button></div>
+                <button className="btn btn-primary" onClick={() => save.mutate({ fullName: edit.fullName.trim(), phone: edit.phone || null, ...basicsBody(edit.basics), sex: edit.basics.sex || null, locality: edit.basics.address.trim() || null,
+                  history: { conditions: edit.conditions.map((name: string) => ({ name })), drugAllergies: edit.allergies.map((name: string) => ({ name })) },
+                  notes: edit.notes || null, referralCard: edit.referralCard, language: edit.language || null, noWhatsapp: edit.noWhatsapp, guardianId: edit.guardian?.id ?? null, referredBy: edit.referralCard ? edit.referredBy.trim() || null : null, contactLabel: edit.contactLabel.trim() || null })}>Save</button></div>
             </div>
           )}
 
