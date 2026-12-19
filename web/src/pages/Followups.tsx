@@ -40,7 +40,9 @@ const TYPE_LABEL: Record<string, string> = { proc: 'Procedure', consult: 'Consul
 /** Consultation or procedure: what the call is about */
 const isProc = (r: any) => PROC.includes(r.kind) || isConfirm(r);
 /** The reason, short: the table's one line */
-const reason = (r: any): string => (r.items?.length > 1 ? `Book ${r.items.length} procedures` : undefined) ?? ({ review: 'Review visit', missed_visit: "Didn't come", missed_sitting: "Didn't come", advised: 'Advised', confirm_week: 'Confirm · week before', confirm_day: 'Confirm · day before', balance: 'Payment due' } as Record<string, string>)[r.kind]
+/** A phone number that dials: on a phone or tablet it opens the dialer; elsewhere the link does nothing harmful. */
+const PhoneLink = ({ phone }: { phone: string }) => <a href={`tel:${phone.replace(/[^\d+]/g, '')}`} className="whitespace-nowrap font-medium tabular-nums text-ink-2 hover:underline" onClick={(e) => e.stopPropagation()}>{phone}</a>;
+const reason = (r: any): string => (r.items?.length > 1 ? `Book ${r.items.length}${r.advised ? ` of ${r.advised.total}` : ''} procedures` : undefined) ?? ({ review: 'Review visit', missed_visit: "Didn't come", missed_sitting: "Didn't come", advised: 'Advised', confirm_week: 'Confirm · week before', confirm_day: 'Confirm · day before', balance: 'Payment due' } as Record<string, string>)[r.kind]
   ?? (/to book/.test(r.what) ? 'Book next session' : 'Book first session');
 const refresh = () => ['followups', 'worklist', 'bookings', 'orders'].forEach((k) => qc.invalidateQueries({ queryKey: [k] }));
 
@@ -123,9 +125,10 @@ export function Calls() {
 
   const columns: Col<any>[] = [
     // the name opens the patient's profile
-    // the name opens the patient's profile; the number is written under it (desktops cannot dial, the desk reads it out)
-    { key: 'name', label: 'Patient', fixed: true, sort: (r) => r.patient.fullName.toLowerCase(), csv: (r) => `${r.patient.fullName} · ${r.patient.phone ?? ''}`, cell: (r) => <span className="block"><button type="button" className="text-left font-semibold hover:underline" onClick={(e) => { e.stopPropagation(); nav(`/patients/${r.patient.id}`); }}>{r.patient.fullName}</button>
-      <span className="block text-[12.5px] tabular-nums text-muted">{r.patient.phone ?? 'No phone'}</span></span> },
+    // the name opens the patient's profile; the number has its own column and dials on a phone or tablet
+    { key: 'name', label: 'Patient', fixed: true, sort: (r) => r.patient.fullName.toLowerCase(), csv: (r) => `${r.patient.fullName} · ${r.patient.phone ?? ''}`, cell: (r) => <span className="block"><button type="button" className="text-left font-semibold text-clay hover:underline" onClick={(e) => { e.stopPropagation(); nav(`/patients/${r.patient.id}`); }}>{r.patient.fullName}</button>
+      </span> },
+    { key: 'phone', label: 'Phone', csv: (r) => r.patient.phone ?? '', cell: (r) => r.patient.phone ? <PhoneLink phone={r.patient.phone} /> : <span className="text-muted">No phone</span> },
     { key: 'reason', label: 'Reason', sort: (r) => reason(r), csv: (r) => `${reason(r)}: ${r.what}`, cell: (r) => { const more = r.items?.length > 1 ? r.items.map((i: any) => i.what.split(' · ')[0]).join(', ') : r.what;
       return <span className="block max-w-[320px]"><span className="whitespace-nowrap font-medium">{reason(r)}</span>{more && more !== reason(r) && more !== 'Review' && <span className="block truncate text-[12.5px] text-muted" title={more}>{more}</span>}</span>; } },
     { key: 'last', label: 'Last call', sort: (r) => r.lastCall?.at ?? '', csv: (r) => lastContact(r), cell: (r) => <span title={lastCallTip(r)} className={`whitespace-nowrap text-ink-2 ${r.lastCall ? 'cursor-help' : ''}`}>{lastContact(r)}{r.lastCall?.attempts > 1 ? <span className="text-muted"> · {r.lastCall.attempts} tries</span> : null}</span> },
@@ -239,7 +242,7 @@ function CallDrawer({ row, start, fees, canWrite, onBook, onBookItem, onEstimate
   ];
   const history: any[] = row.history ?? [];
   return (
-    <Drawer title={row.patient.fullName} subtitle={row.patient.phone ?? 'No phone'} onClose={onClose} width="max-w-md">
+    <Drawer title={<button type="button" className="text-left text-clay hover:underline" onClick={onProfile}>{row.patient.fullName}</button>} subtitle={row.patient.phone ? <PhoneLink phone={row.patient.phone} /> : 'No phone'} onClose={onClose} width="max-w-md">
       <div className="space-y-5">
         <section className="space-y-2">
           <div className="flex items-center gap-2"><Chip tone={typeOf(row) === 'proc' ? 'sage' : typeOf(row) === 'payment' ? 'rose' : 'clay'}>{TYPE_LABEL[typeOf(row)]}</Chip><span className="text-[12.5px] text-muted">{STAGE_LABEL[row.stage]}</span>
@@ -247,6 +250,7 @@ function CallDrawer({ row, start, fees, canWrite, onBook, onBookItem, onEstimate
           {!!agreedDay(row) && !row.sitting && <div className="text-[13px]">Patient named <b>{fmtDate(agreedDay(row))}</b>. Call two days before to fix the time.</div>}
           {canWrite && !items.length && row.kind === 'advised' && row.procedureId && <button type="button" className="btn btn-sm btn-primary" onClick={() => onEstimate(row)}><Icon name="rupee" className="h-3.5 w-3.5" />Generate estimate</button>}
           <div className="text-[15px] font-semibold">{reason(row)}</div>
+          {row.advised && <div className="text-[13px] text-muted">{row.advised.total} procedures were advised in all; {row.advised.settled > 0 ? `${row.advised.settled} already scheduled or done, ` : ''}{items.length || 1} still to book.</div>}
           <dl className="grid grid-cols-[100px_1fr] gap-x-3 gap-y-1.5 text-[13px]">{facts.flatMap(([k, v]) => [<dt key={`t${k}`} className="text-muted">{k}</dt>, <dd key={`d${k}`}>{v}</dd>])}</dl>
           {items.length > 0 && <div className="divide-y divide-line rounded-[8px] border border-line">{items.map((it) => <div key={it.key} className="flex items-center gap-3 px-3 py-2 text-[13px]">
             <span className="min-w-0 flex-1">{it.what}{fees && it.detail?.amountPaise ? <span className="text-muted"> · {money(it.detail.amountPaise)}</span> : null}</span>
@@ -275,7 +279,6 @@ function CallDrawer({ row, start, fees, canWrite, onBook, onBookItem, onEstimate
           {outcome === 'move' && <div className="text-sm text-muted">Pick the new day and time; the patient is called again before it.</div>}
           {outcome !== 'book' && outcome !== 'move' && <div><label className="label" htmlFor="nt">{outcome === 'not_interested' && !o.note ? 'Why (required)' : 'Note (optional)'}</label><input id="nt" className="input" maxLength={180} value={note} onChange={(e) => setNote(e.target.value)} /></div>}
         </section>}
-        <button type="button" className="inline-flex items-center gap-1.5 text-[13px] font-medium text-clay hover:underline" onClick={onProfile}><Icon name="eye" className="h-4 w-4" />View profile</button>
         {canWrite && <div className="modal-foot"><button className="btn btn-ghost" onClick={onClose}>Cancel</button>
           {outcome === 'move' ? <button className="btn btn-primary" onClick={() => { onClose(); onMove?.(); }}><Icon name="calendar" />Move</button>
             : outcome === 'book' ? <button className="btn btn-primary" onClick={() => { onClose(); onBook?.(); }}><Icon name="calendar" />Book appointment</button>

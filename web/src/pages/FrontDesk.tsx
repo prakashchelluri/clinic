@@ -784,7 +784,8 @@ function CheckoutList({ visits, canDesk, canForce, bare = false }: { visits: any
       {visits.map((v) => {
         const recs: any[] = (v.recommendations ?? []); const open = recs.filter((r) => r.status === 'open'); const tst = testsOf(v); const got = tst.filter((r) => r.status === 'done').length; const waitingRep = awaitingReports(v);
         const procs = recs.filter((r) => r.kind === 'procedure'); const fus = recs.filter((r) => r.kind === 'followup'); const tests = recs.filter((r) => r.kind === 'investigation');
-        const doneLabel = (r: any) => r.status === 'scheduled' ? (r.kind === 'procedure' ? 'Scheduled' : 'Booked') : r.status === 'cancelled' ? 'Declined' : r.status === 'done' ? 'Done' : (r.contactLog?.[r.contactLog.length - 1]?.outcome ?? 'Handled');
+        const when = (r: any) => r.nextSitting ? ` · ${r.nextSitting.day === today() ? 'today' : fmtDate(r.nextSitting.day)}, ${fmtTime(r.nextSitting.startTime)}` : '';
+        const doneLabel = (r: any) => r.status === 'scheduled' ? (r.kind === 'procedure' ? `Scheduled${when(r)}` : 'Booked') : r.status === 'cancelled' ? 'Declined' : r.status === 'done' ? 'Done' : (r.contactLog?.[r.contactLog.length - 1]?.outcome ?? 'Handled');
         const Item = ({ tag, tone, title, sub, rs, action, onAction, extra }: { tag: string; tone: 'sky' | 'clay' | 'amber'; title: string; sub?: string; rs: any[]; action: string; onAction: () => void; extra?: React.ReactNode }) => {
           const pending = rs.filter((r) => r.status === 'open'); const ids = pending.map((r) => r.id); const call = tag !== 'tests';
           return pending.length === 0

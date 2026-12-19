@@ -115,7 +115,7 @@ export function JourneyPanel({ v, order, screening, inLine, arrangeSlot, canDesk
         </Step>
         <Step i={3} state={arr[0]} title="Tests & procedures" meta={arr[1]}>
           {seen && recs.length > 0 && (open.length && arrangeSlot ? <div className="mt-2">{arrangeSlot}</div>
-            : <ul className="mt-1 space-y-0.5 text-[12.5px] text-muted">{recs.map((r: any) => <li key={r.id} className="flex items-center gap-1.5">{open.includes(r) ? <i className="mx-[3px] h-2 w-2 rounded-full bg-amber" /> : <Icon name="check" className="h-3.5 w-3.5 text-clay" />}{recName(r)}{open.includes(r) ? ' · pending' : ''}</li>)}</ul>)}
+            : <ul className="mt-1 space-y-0.5 text-[12.5px] text-muted">{recs.map((r: any) => <li key={r.id} className="flex items-center gap-1.5">{open.includes(r) ? <i className="mx-[3px] h-2 w-2 rounded-full bg-amber" /> : <Icon name="check" className="h-3.5 w-3.5 text-clay" />}{recName(r)}{open.includes(r) ? ' · pending' : r.nextSitting ? ` · scheduled ${r.nextSitting.day === new Date().toLocaleDateString('en-CA', { timeZone: 'Asia/Kolkata' }) ? 'today' : new Date(r.nextSitting.day + 'T00:00').toLocaleDateString('en-IN', { day: 'numeric', month: 'short' })}, ${fmtTime(r.nextSitting.startTime)}` : ''}</li>)}</ul>)}
         </Step>
         <Step i={4} state={rep[0]} title="Reports" meta={rep[1]}>
           {order && held && <div className="mt-1.5 space-y-1.5 text-[12.5px] text-muted">{order.tests.map((t: any) => (

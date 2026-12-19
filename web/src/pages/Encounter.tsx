@@ -290,7 +290,8 @@ function FollowUp({ days, disabled, onChange }: { days: number | null; disabled?
       </div>
       <div className="mt-2 flex flex-wrap gap-1.5">{((() => { const n = Math.max(1, Math.min(365, parseInt(v, 10) || 1)); const pl = (w: string) => `${n} ${w}${n === 1 ? '' : 's'}`;
         if (!/^\s*\d+\s*$/.test(v)) return [[7, '1 week'], [14, '2 weeks'], [21, '3 weeks'], [30, '1 month']] as [number, string][]; // nothing typed yet: the usual choices
-        return ([[n, pl('day')], ...(n * 7 <= 365 ? [[n * 7, pl('week')]] : []), ...(n <= 12 ? [[n * 30, pl('month')]] : [])] as [number, string][]); })()).map(([d, l]) => <button key={l} type="button" disabled={disabled} aria-pressed={days === d} className={days === d ? 'pick-chip' : 'toggle-opt'} onClick={() => { setV(afterText(d)); set(days === d ? null : d); }}>{l}</button>)}</div>
+        return ([[n, pl('day')], ...(n * 7 <= 365 ? [[n * 7, pl('week')]] : []), ...(n <= 12 ? [[n * 30, pl('month')]] : [])] as [number, string][]); })()).map(([d, l]) => <button key={l} type="button" disabled={disabled} aria-pressed={days === d} className={days === d ? 'pick-chip' : 'toggle-opt'} onClick={() => { setV(afterText(d)); set(days === d ? null : d); }}>{l}</button>)}
+        <button type="button" disabled={disabled} aria-pressed={!days} className={!days ? 'pick-chip' : 'toggle-opt'} title="This visit needs no review" onClick={() => { setV(''); set(null); }}>No follow-up</button></div>
     </div>
   );
 }
@@ -348,11 +349,6 @@ export function Encounter() {
   // the pad's one design (v68, "Calm"; Classic was removed on 13 Nov 2026)
   const [addedSecs, setAddedSecs] = useState<Set<string>>(new Set()); // optional sections opened from 'Add a section'
   const [tab, setTab] = useState<'pad' | 'visits' | 'photos' | 'docs'>('pad');
-  useEffect(() => {
-    if (!loaded.current || !canFinish || !enc.data || ['completed', 'awaiting_reports'].includes(enc.data.status) || recs.some((r) => r.kind === 'followup')) return;
-    const k = `pad.fu-default.${id}`; try { if (localStorage.getItem(k)) return; localStorage.setItem(k, '1'); } catch { return; }
-    setRecs((cur) => (cur.some((r) => r.kind === 'followup') ? cur : [...cur, { kind: 'followup' as const, intervalDays: 30 }]));
-  }, [recs, enc.data?.status]); // the pad, or one of the patient's collections beside it
   useEffect(() => { if (sp.get('review')) { const n = new URLSearchParams(sp); n.delete('review'); setSp(n, { replace: true }); } }, []);
   const keys = useRef<(ev: KeyboardEvent) => void>(() => {}); // the pad's keys; the handler is set each render below
   useEffect(() => { const f = (ev: KeyboardEvent) => keys.current(ev); window.addEventListener('keydown', f); return () => window.removeEventListener('keydown', f); }, []);

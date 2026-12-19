@@ -31,9 +31,9 @@ export const WEEK_CALL = { from: 2, to: 7 }; export const DAY_CALL = 1;
 type Tab = keyof typeof TABS;
 const P = { id: patient.id, fullName: patient.fullName, phone: patient.phone, patientNo: patient.patientNo, ageYears: patient.ageYears, sex: patient.sex, flags: patient.flags };
 /** recId/procedureId: the plan a Book button books a sitting for; order: the report a "Told" button closes. */
-type Row = { key: string; kind: Kind; refId: string; patient: any; what: string; dueOn: string | null; recId?: string | null; procedureId?: string | null; sittings?: number | null; order?: { encounterId: string; orderNo: number; needsVisit: boolean }; lastCall?: { outcome: string; note: string | null; at: string; by: string; callbackOn: string | null; agreedOn?: string | null; attempts: number } | null; waiting?: boolean; stage?: (typeof STAGES)[number]; /** a patient's procedures to book, all in this one row */ items?: Row[];
+type Row = { key: string; kind: Kind; refId: string; patient: any; what: string; dueOn: string | null; recId?: string | null; procedureId?: string | null; sittings?: number | null; order?: { encounterId: string; orderNo: number; needsVisit: boolean }; lastCall?: { outcome: string; note: string | null; at: string; by: string; callbackOn: string | null; agreedOn?: string | null; attempts: number } | null; waiting?: boolean; stage?: (typeof STAGES)[number]; /** a patient's procedures to book, all in this one row */ items?: Row[]; /** procedures advised in all in those consultations, and how many are already scheduled, done or declined */ advised?: { total: number; settled: number };
   /** for the drawer: when and by whom it was advised, a course's price and gap; every call so far, newest first */
-  detail?: { advisedOn: string; by: string | null; amountPaise?: number | null; gapDays?: number | null; procedure?: string | null; package?: unknown }; history?: { outcome: string; note: string | null; at: string; by: string; callbackOn: string | null }[];
+  detail?: { advisedOn: string; by: string | null; amountPaise?: number | null; gapDays?: number | null; procedure?: string | null; package?: unknown; encounterId?: string; advisedTotal?: number; advisedSettled?: number }; history?: { outcome: string; note: string | null; at: string; by: string; callbackOn: string | null }[];
   /** confirm rows: the booked sitting, so Move can reschedule it and Not coming can postpone it */
   sitting?: { id: string; day: string; startTime: string; endTime: string; practitionerId: string | null; sittingNo: number; of: number | null; weekConfirmedAt: string | null } };
 
@@ -67,6 +67,12 @@ async function build(tx: Tx, t: string, tz: string, dx = true) {
     .where(and(eq(procedureSession.tenantId, t), eq(procedureSession.state, 'missed'), gte(procedureSession.day, addDays(today, -60))));
   const recIds = [...procs.map((x) => x.r.id), ...missed.map((x) => x.ps.recommendationId).filter((x): x is string => !!x)];
   const booked = recIds.length ? new Set((await tx.select({ id: procedureSession.recommendationId }).from(procedureSession).where(and(eq(procedureSession.tenantId, t), inArray(procedureSession.recommendationId, recIds), eq(procedureSession.state, 'confirmed')))).map((x) => x.id)) : new Set<string>();
+  // how many procedures each consultation advised, and how many of those are already settled (scheduled, done or declined): the call list says "3 of 4"
+  const encIds = [...new Set(procs.map((x) => x.r.encounterId))];
+  const advisedIn = new Map<string, { total: number; settled: number }>();
+  if (encIds.length) for (const e of await tx.select({ id: recommendation.encounterId, status: recommendation.status }).from(recommendation).where(and(eq(recommendation.tenantId, t), eq(recommendation.kind, 'procedure'), inArray(recommendation.encounterId, encIds)))) {
+    if (e.status === 'cancelled') continue; const a = advisedIn.get(e.id) ?? { total: 0, settled: 0 }; a.total++; if (['scheduled', 'done'].includes(e.status)) a.settled++; advisedIn.set(e.id, a);
+  }
   const rows: Row[] = [];
   // a review is settled once the patient has a visit booked from today on, however it was booked (Calendar, the desk, the patient link)
   const comingIn = followups.length ? new Set((await tx.select({ id: appointment.patientId }).from(appointment).innerJoin(session, eq(session.id, appointment.sessionId))
@@ -77,7 +83,7 @@ async function build(tx: Tx, t: string, tz: string, dx = true) {
     if (booked.has(x.r.id) || c?.live) continue;
     if (x.r.status === 'scheduled' && !c?.done && !c?.lastDay) continue; // booked once and nothing has happened to it since (old data)
     const what = `${x.proc ?? 'Procedure'}${c?.done ? ` · session ${c.done + 1}${x.r.sittings ? ` of ${x.r.sittings}` : ''} to book` : x.r.sittings ? ` · ${x.r.sittings} session${x.r.sittings === 1 ? '' : 's'}` : ''}`;
-    rows.push({ key: x.r.id, kind: agreed.has(x.r.id) ? 'schedule' : 'advised', refId: x.r.id, patient: x.p, what, dueOn: x.r.dueOn, recId: x.r.id, procedureId: x.r.procedureId, sittings: x.r.sittings, detail: { advisedOn: x.r.createdAt, by: x.doc, amountPaise: x.r.amountPaise, gapDays: x.r.gapDays, procedure: x.proc, package: x.r.package } });
+    rows.push({ key: x.r.id, kind: agreed.has(x.r.id) ? 'schedule' : 'advised', refId: x.r.id, patient: x.p, what, dueOn: x.r.dueOn, recId: x.r.id, procedureId: x.r.procedureId, sittings: x.r.sittings, detail: { advisedOn: x.r.createdAt, by: x.doc, amountPaise: x.r.amountPaise, gapDays: x.r.gapDays, procedure: x.proc, package: x.r.package, encounterId: x.r.encounterId, advisedTotal: advisedIn.get(x.r.encounterId)?.total ?? 1, advisedSettled: advisedIn.get(x.r.encounterId)?.settled ?? 0 } });
   }
   const from = addDays(today, -30);
   const noShows = await tx.select({ a: appointment, p: P, day: session.day, start: session.startTime }).from(appointment).innerJoin(session, eq(session.id, appointment.sessionId)).innerJoin(patient, eq(patient.id, appointment.patientId))
@@ -148,6 +154,12 @@ async function build(tx: Tx, t: string, tz: string, dx = true) {
     const seen = new Set<string>(); g.history = [...(g.history ?? []), ...(r.history ?? [])].sort((x, y) => y.at.localeCompare(x.at)).filter((c) => { const k = `${c.at.slice(0, 16)}|${c.outcome}|${c.by}`; return !seen.has(k) && !!seen.add(k); });
     const last = [g.lastCall, r.lastCall].filter(Boolean).sort((x, y) => y!.at.localeCompare(x!.at))[0];
     g.lastCall = last ? { ...last, attempts: g.history.length } : null;
+  }
+  // a row that gathers a patient's procedures says how many were advised in all, so "Book 3" is read as 3 of 4
+  for (const g of merged) if (g.items?.length) {
+    const enc = new Map<string, any>(); for (const it of g.items) if (it.detail?.encounterId) enc.set(it.detail.encounterId, it.detail);
+    const total = [...enc.values()].reduce((n, d) => n + (d.advisedTotal ?? 0), 0); const settled = [...enc.values()].reduce((n, d) => n + (d.advisedSettled ?? 0), 0);
+    if (total > g.items.length) g.advised = { total, settled };
   }
   return merged;
 }
