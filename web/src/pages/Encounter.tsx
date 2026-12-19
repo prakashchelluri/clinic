@@ -27,7 +27,7 @@ const CanvasDrawer = lazy(() => import('../padCanvas').then((m) => ({ default: m
 
 type Field = { key: string; label: string; type: string; required?: boolean; options?: string[]; unit?: string; placeholder?: string };
 type RxItem = { id?: string; _issued?: boolean; medicineId?: string | null; name: string; dose?: string; route?: string; frequency?: string; durationDays?: number; durationNote?: string | null; instructions?: string; timing?: string | null; qty?: number | null; _qtyTouched?: boolean };
-type Rec = { kind: 'followup' | 'procedure' | 'investigation'; procedureId?: string | null; intervalDays?: number; dueOn?: string; sittings?: number; gapDays?: number; /** patient time per session, when not the one in Settings */ minutes?: number; /** procedures: the doctor's own price, total for all sittings; empty = standard */ amountPaise?: number | null; notes?: string; orderNo?: number; status?: string; id?: string;
+type Rec = { kind: 'followup' | 'procedure' | 'investigation'; procedureId?: string | null; intervalDays?: number; dueOn?: string; sittings?: number; gapDays?: number; /** patient time per session, when not the one in Settings */ minutes?: number; /** how long the doctor is needed in each session; empty = the procedure's own, else the whole session */ doctorMinutes?: number; /** procedures: the doctor's own price, total for all sittings; empty = standard */ amountPaise?: number | null; notes?: string; orderNo?: number; status?: string; id?: string;
   /** procedures added as a package: which package and the pad group; the server sets the share of the price */ package?: { id: string; group: string; name?: string; pricePaise?: number; listPaise?: number; validMonths?: number } | null };
 type Sym = { name: string; since?: string; severity?: string; note?: string };
 type Dx = { name: string; since?: string; severity?: string; status?: string; note?: string };
@@ -315,6 +315,7 @@ function ReasonSheet({ warnings, onCancel, onDone }: { warnings: string[]; onCan
 export function Encounter() {
   const { id } = useParams(); const nav = useNavigate(); const { cfg, perms, me } = useOutletContext<any>();
   /** Days between sittings for a procedure: a clinic package's gap for it, else four weeks. The doctor can change it on the line. */
+  const [notesOpen, setNotesOpen] = useState<Record<string, boolean>>({}); // procedure rows whose note line is shown
   const pkgs: Pkg[] = ((cfg?.tenant?.settings?.packages ?? []) as Pkg[]).filter((k) => k.active !== false);
   const gapFor = (pid?: string | null): number => sessionsOf((cfg?.procedures ?? []).find((x: any) => x.id === pid))[1]?.gapDays || pkgs.flatMap((k) => k.items).find((it) => it.procedureId === pid && it.intervalDays > 0)?.intervalDays || 28;
   const enc = useQuery({ queryKey: ['encounter', id], queryFn: () => get(`/encounters/${id}`) });
@@ -384,7 +385,7 @@ export function Encounter() {
       if (isDoctor && enc.data.status === 'draft' && (isReviewVisit(enc.data.visit, cfg) || (lastDone?.prescription ?? []).length > 0) && !asDx(d.assessment?.diagnosis).length && lastDone?.data?.assessment?.diagnosis) d = { ...d, assessment: { ...(d.assessment ?? {}), diagnosis: lastDone.data.assessment.diagnosis } };
       loaded.current = true; justLoaded.current = true; setData(d); setRx(enc.data.prescription.map(own));
       const opened = new Date(new Date(enc.data.createdAt).toLocaleDateString('en-CA', { timeZone: 'Asia/Kolkata' }) + 'T00:00:00Z').getTime();
-      setRecs(enc.data.recommendations.map((r: any) => ({ id: r.id, status: r.status, orderNo: r.orderNo, kind: r.kind, procedureId: r.procedureId, dueOn: r.dueOn, sittings: r.sittings, gapDays: r.gapDays ?? undefined, minutes: r.minutes ?? undefined, amountPaise: r.amountPaise ?? null, package: r.package ?? null, notes: r.notes,
+      setRecs(enc.data.recommendations.map((r: any) => ({ id: r.id, status: r.status, orderNo: r.orderNo, kind: r.kind, procedureId: r.procedureId, dueOn: r.dueOn, sittings: r.sittings, gapDays: r.gapDays ?? undefined, minutes: r.minutes ?? undefined, doctorMinutes: r.doctorMinutes ?? undefined, amountPaise: r.amountPaise ?? null, package: r.package ?? null, notes: r.notes,
         intervalDays: r.kind === 'followup' && r.dueOn ? Math.round((new Date(r.dueOn + 'T00:00:00Z').getTime() - opened) / 86400000) : undefined })));
       // a copy kept on this computer that is newer than the server's: offer it back; an older one, or one for a signed pad, goes
       let kept: Kept | null = null; try { kept = JSON.parse(localStorage.getItem(localKey) ?? 'null'); } catch { kept = null; }
@@ -764,21 +765,41 @@ export function Encounter() {
         {!readOnly && isDoctor && <span className="ml-auto flex items-center gap-0.5"><SectionTemplates compact kind="notes" sub="N" what="notes" sets={sets.data ?? []} onPick={(x) => setSetNote(applySet(x))} onClear={null} /><SaveTemplate what="notes" onSave={() => saveSection('notes')} /></span>}</div>
         <textarea aria-label="Additional notes" className="input min-h-[72px]" maxLength={2000} placeholder="Enter any specific note here · printed on the prescription" value={data.plan?.notes ?? ''} disabled={readOnly} onChange={(ev) => set('plan', 'notes', ev.target.value)} /></div>
     </div></section> : null,
-    procedures: isDoctor ? <Card key="procedures" id="procedures" title="Surgeries / Procedures" actions={!readOnly && recs.some((r) => r.kind === 'procedure') ? <button type="button" data-act="clear" title="Clear the procedures" aria-label="Clear the procedures" className="btn btn-ghost !min-h-7 gap-1 !px-2 text-[12px] text-muted hover:text-rose" onClick={() => clearSection('the procedures', () => setRecs(recs.filter((r) => r.kind !== 'procedure')))}><Eraser className="h-3.5 w-3.5" aria-hidden />Clear</button> : undefined}>
+    procedures: isDoctor ? <Card key="procedures" id="procedures" title="Surgeries / Procedures" meta="Defaults are filled in. Type over any value that differs for this patient." actions={!readOnly && recs.some((r) => r.kind === 'procedure') ? <button type="button" data-act="clear" title="Clear the procedures" aria-label="Clear the procedures" className="btn btn-ghost !min-h-7 gap-1 !px-2 text-[12px] text-muted hover:text-rose" onClick={() => clearSection('the procedures', () => setRecs(recs.filter((r) => r.kind !== 'procedure')))}><Eraser className="h-3.5 w-3.5" aria-hidden />Clear</button> : undefined}>
       {(() => {
         const setRec = (k: number, p: Partial<Rec>) => setRecs(recs.map((x, j) => (j === k ? { ...x, ...p } : x)));
-        const procRow = (r: Rec, k: number, inPkg: boolean) => (
-          <Row key={k} label={procName(r.procedureId)} onRemove={readOnly ? null : () => removeProc(k)}>
-            <b className="rx-name">{procName(r.procedureId)}</b>
-            {inPkg ? <span className="flex w-24 items-center pr-1 text-xs text-muted"><b className="mr-1 text-ink">{r.sittings}</b>sessions</span>
-              : <label className="flex w-24 items-center pr-1 text-xs text-muted"><NumInput aria-label="Sessions" max={50} className="cell-in !w-12" value={r.sittings ?? ''} disabled={readOnly} onChange={(ev) => setRec(k, { sittings: Number(ev.target.value) })} />sessions</label>}
-            <label className="flex w-20 items-center px-1 text-xs text-muted" title="Patient time per session"><NumInput aria-label="Minutes per session" max={600} className="cell-in !w-12" placeholder={String(cfg?.procedures?.find((x: any) => x.id === r.procedureId)?.typicalMinutes ?? 30)} value={r.minutes ?? ''} disabled={readOnly} onChange={(ev) => setRec(k, { minutes: Number(ev.target.value) || undefined })} />min</label>
-            {(r.sittings ?? 0) > 1 ? <label className="flex w-32 items-center px-1 text-xs text-muted">every<NumInput aria-label="Days between sessions" max={365} className="cell-in !w-12" value={r.gapDays ?? ''} disabled={readOnly} onChange={(ev) => setRec(k, { gapDays: Number(ev.target.value) || undefined })} />days</label> : <span className="w-36" />}
-            {inPkg ? <span className="flex w-44 items-center px-2 text-xs text-muted">In the package</span> : (() => { const std = stdTotal(cfg?.procedures?.find((x: any) => x.id === r.procedureId), Math.max(1, r.sittings ?? 1)); return (
-              <label className="flex w-44 items-center gap-1 px-2 text-xs text-muted" title="The total for all sessions. Leave empty for the clinic's standard price.">₹<NumInput aria-label="Amount, total for all sessions" max={10000000} className={`cell-in !w-24 ${PH}`} placeholder={std ? (std / 100).toLocaleString('en-IN') : 'Amount'} value={r.amountPaise ? String(r.amountPaise / 100) : ''} disabled={readOnly}
-                onChange={(ev) => setRec(k, { amountPaise: ev.target.value ? Math.round(Number(ev.target.value) * 100) : null })} />{r.amountPaise ? 'Custom' : 'Standard'}</label>); })()}
-            <input aria-label="Notes" className={`cell-in !flex-[1_1_60px] ${PH}`} placeholder="Notes" value={r.notes ?? ''} disabled={readOnly} onChange={(ev) => setRec(k, { notes: ev.target.value })} />
-          </Row>);
+        // the clinic's standard for a procedure: what a row shows until the doctor types over it
+        const stdOf = (r: Rec) => { const pr = (cfg?.procedures ?? []).find((x: any) => x.id === r.procedureId); const first = sessionsOf(pr)[0];
+          return { sessions: pr?.typicalSittings ?? 1, minutes: first?.minutes ?? pr?.typicalMinutes ?? 30, gap: gapFor(r.procedureId), doctor: first?.doctorMinutes as number | undefined, price: stdTotal(pr, Math.max(1, r.sittings ?? pr?.typicalSittings ?? 1)), priceFor: (n: number) => stdTotal(pr, Math.max(1, n)) }; };
+        const GRID = 'grid grid-cols-[minmax(150px,1.5fr)_80px_92px_92px_80px_140px_34px_34px] items-start gap-x-2';
+        const CHG = '!border-clay-line !bg-clay-soft font-semibold';
+        const procRow = (r: Rec, k: number, inPkg: boolean) => {
+          const s = stdOf(r); const key = r.procedureId ?? String(k); const noteOpen = notesOpen[key] ?? !!r.notes;
+          const dSess = !inPkg && (r.sittings ?? s.sessions) !== s.sessions; const dMin = !!r.minutes && r.minutes !== s.minutes; const dGap = (r.sittings ?? 0) > 1 && r.gapDays != null && r.gapDays !== s.gap;
+          const dDoc = !!r.doctorMinutes && r.doctorMinutes !== s.doctor; const dPrice = !inPkg && !!r.amountPaise && r.amountPaise !== s.price;
+          const custom = [dSess, dMin, dGap, dDoc, dPrice].filter(Boolean).length;
+          const hint = (on: boolean, text: string) => on && text ? <div className="mt-0.5 text-center text-[11px] font-semibold text-clay-ink">{text}</div> : null;
+          return (
+            <div key={k} className="border-t border-line px-3 py-2.5 first:border-t-0">
+              <div className={GRID}>
+                <div className="min-w-0 pt-1.5"><b className="rx-name block">{procName(r.procedureId)}</b>
+                  {inPkg ? <span className="text-[12px] font-semibold text-muted">In the package</span>
+                    : custom > 0 ? <span className="text-[12px] font-semibold text-clay-ink">Customised · {custom}{!readOnly && <> · <button type="button" className="underline" onClick={() => setRec(k, { sittings: s.sessions, minutes: undefined, doctorMinutes: undefined, gapDays: s.gap, amountPaise: null })}>Reset</button></>}</span>
+                    : <span className="text-[12px] font-semibold text-sage">Standard</span>}</div>
+                <div>{inPkg ? <div className="cell-in !border-transparent text-center">{r.sittings}</div>
+                  : <NumInput aria-label="Sessions" max={50} className={`cell-in text-center ${dSess ? CHG : ''}`} value={r.sittings ?? s.sessions} disabled={readOnly} onChange={(ev) => setRec(k, { sittings: Number(ev.target.value) || s.sessions })} />}{hint(dSess, `Std ${s.sessions}`)}</div>
+                <div title="How long the patient and the room are taken for each session"><NumInput aria-label="Patient time, minutes per session" max={600} className={`cell-in text-center ${dMin ? CHG : ''}`} value={r.minutes ?? s.minutes} disabled={readOnly} onChange={(ev) => { const n = Number(ev.target.value) || undefined; setRec(k, { minutes: n === s.minutes ? undefined : n }); }} />{hint(dMin, `Std ${s.minutes}`)}</div>
+                <div title="How long the doctor is needed in each session, from its start. Reception books the doctor for only this long. Empty: the procedure's own, else the whole session."><NumInput aria-label="Doctor time, minutes per session (optional)" max={600} className={`cell-in text-center ${dDoc ? CHG : ''}`} placeholder={s.doctor ? String(s.doctor) : '—'} value={r.doctorMinutes ?? ''} disabled={readOnly} onChange={(ev) => setRec(k, { doctorMinutes: Number(ev.target.value) || undefined })} />{hint(dDoc, s.doctor ? `Std ${s.doctor}` : '')}</div>
+                <div>{(r.sittings ?? 0) > 1 ? <NumInput aria-label="Days between sessions" max={365} className={`cell-in text-center ${dGap ? CHG : ''}`} value={r.gapDays ?? s.gap} disabled={readOnly} onChange={(ev) => setRec(k, { gapDays: Number(ev.target.value) || s.gap })} /> : <div className="cell-in !border-transparent text-center text-muted">—</div>}{hint(dGap, `Std ${s.gap}`)}</div>
+                <div>{inPkg ? <div className="cell-in !border-transparent text-xs text-muted">In the package</div>
+                  : <label title="The total for all sessions. Type over it to give this patient your own price." className="flex items-center gap-1 text-sm text-ink-2">₹<NumInput aria-label="Amount, total for all sessions" max={10000000} className={`cell-in ${dPrice ? CHG : ''}`} value={String((r.amountPaise ? r.amountPaise : s.price) / 100 || '')} disabled={readOnly}
+                    onChange={(ev) => { const p = ev.target.value ? Math.round(Number(ev.target.value) * 100) : null; setRec(k, { amountPaise: !p || p === s.price ? null : p }); }} /></label>}
+                  {dPrice && <div className="mt-0.5 w-fit rounded bg-amber-soft px-1.5 text-[11px] font-semibold text-amber" title="The standard price, set in Settings">Set {money(s.price)}</div>}</div>
+                <button type="button" className={`btn btn-ghost btn-icon !h-9 !w-9 ${r.notes ? 'text-clay-ink' : ''}`} aria-label={`Note for ${procName(r.procedureId)}`} aria-expanded={noteOpen} onClick={() => setNotesOpen({ ...notesOpen, [key]: !noteOpen })}><Icon name="edit" className="h-3.5 w-3.5" /></button>
+                <span className="grid place-items-center">{!readOnly && <button type="button" className="btn btn-ghost btn-icon !h-9 !w-9" aria-label={`Remove ${procName(r.procedureId)}`} onClick={() => removeProc(k)}><Icon name="x" className="h-3.5 w-3.5" /></button>}</span>
+              </div>
+              {noteOpen && <input aria-label="Notes" className={`cell-in mt-2 ${PH}`} placeholder="Notes" value={r.notes ?? ''} disabled={readOnly} onChange={(ev) => setRec(k, { notes: ev.target.value })} />}
+            </div>); };
         // a procedure taken out of a package: the rest of that package go back to their own standard prices (with Undo)
         const removeProc = (k: number) => {
           const was = recs; const g = recs[k].package?.group;
@@ -787,7 +808,12 @@ export function Encounter() {
         };
         const removeGroup = (g: string) => { const was = recs; setRecs(recs.filter((x) => x.package?.group !== g)); toast('Package removed', 'info', { label: 'Undo', run: () => setRecs(was) }); };
         const groups = [...new Set(recs.filter((r) => r.kind === 'procedure' && r.package).map((r) => r.package!.group))];
-        return <>
+        const procs = recs.filter((r) => r.kind === 'procedure');
+        const total = procs.filter((r) => !r.package).reduce((t, r) => t + (r.amountPaise && r.amountPaise > 0 ? r.amountPaise : stdOf(r).priceFor(r.sittings ?? 1)), 0)
+          + groups.reduce((t, g) => { const p0 = procs.find((r) => r.package?.group === g)!.package!; const k = pkgs.find((x) => x.id === p0.id); return t + (p0.pricePaise ?? k?.pricePaise ?? 0); }, 0);
+        const head = (t: string, sub?: string) => <div><div>{t}</div>{sub && <div className="text-[11px] font-normal text-muted">{sub}</div>}</div>;
+        return <div className="overflow-x-auto"><div className="min-w-[780px]">
+          {procs.length > 0 && <div className={`${GRID} !items-end border-b border-line px-3 pb-1.5 text-[12.5px] font-semibold text-ink-2`}>{head('Procedure')}{head('Sessions')}{head('Patient time', 'min each')}{head('Doctor time', 'min · optional')}{head('Gap', 'days')}{head('Total price', 'all sessions')}<span /><span /></div>}
           {groups.map((g) => { const rows = recs.map((r, k) => [r, k] as const).filter(([r]) => r.kind === 'procedure' && r.package?.group === g);
             const p0 = rows[0][0].package!; const k = pkgs.find((x) => x.id === p0.id); const name = p0.name ?? k?.name ?? 'Package';
             const price = p0.pricePaise ?? k?.pricePaise; const full = p0.listPaise ?? (k ? fullPrice(k, cfg?.procedures ?? []) : 0); const months = p0.validMonths ?? k?.validMonths;
@@ -802,7 +828,8 @@ export function Encounter() {
                 {rows.map(([r, k]) => procRow(r, k, true))}
               </div>); })}
           {recs.map((r, k) => r.kind !== 'procedure' || r.package ? null : procRow(r, k, false))}
-        </>;
+          {procs.length > 0 && <div className="flex items-center justify-between border-t border-line px-3 pt-2.5 text-sm"><span className="text-muted">{procs.length} {procs.length === 1 ? 'procedure' : 'procedures'}</span><b>Total {money(total)}</b></div>}
+        </div></div>;
       })()}
       {!readOnly && <SearchLine placeholder="Search procedures or packages" options={[...pkgs.map((k) => `${k.name} (package)`), ...(cfg?.procedures ?? []).map((x: any) => x.name)]}
         common={[...pkgs.filter((k) => !recs.some((r) => r.package?.id === k.id)).map((k) => `${k.name} (package)`), ...(cfg?.procedures ?? []).filter((x: any) => !recs.some((r) => r.kind === 'procedure' && r.procedureId === x.id)).map((x: any) => x.name)]} onAdd={(t) => {

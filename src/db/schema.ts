@@ -349,6 +349,7 @@ export const procedureSession = pgTable('procedure_session', {
   day: date('day').notNull(),
   startTime: text('start_time').notNull(),
   endTime: text('end_time').notNull(),
+  doctorMinutes: integer('doctor_minutes'), // the doctor is needed this long from the start; empty = the whole sitting
   state: text('state').notNull().default('confirmed'), // confirmed | in_progress | completed | missed | cancelled | postponed
   stateReason: text('state_reason'),
   notes: text('notes'),
@@ -387,6 +388,7 @@ export const recommendation = pgTable('recommendation', {
   sittings: integer('sittings'),
   gapDays: integer('gap_days'),            // procedures: days between sittings; the next falls due this long after the last one done
   minutes: integer('minutes'),             // procedures: patient time per session, when the doctor changed it from Settings
+  doctorMinutes: integer('doctor_minutes'), // procedures: how long the doctor is needed in each session (from the start); empty = the whole session
   amountPaise: integer('amount_paise'),     // procedures: the doctor's own price, total for all sittings; null = the clinic's standard price
   package: jsonb('package').$type<PlanPackage>(), // procedures: the package this plan is part of (its share of the package price is amountPaise)
   practitionerId: uuid('practitioner_id'),   // procedures added from the patient record: the doctor who conducts them (else the consultation's doctor)

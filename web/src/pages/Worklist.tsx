@@ -68,7 +68,7 @@ export function ScheduleModal({ rec, sitting, at, onClose, cfg: cfgP }: { rec: a
           <div><label className="label" htmlFor="sc-by">Done by</label><select id="sc-by" className="input" value={doc} onChange={(e) => { setDoc(e.target.value); setPick(null); }}>{!doc && <option value="">Pick who does it</option>}{people.map((p: any) => <option key={p.id} value={p.id}>{p.name}</option>)}</select>
             {tech && <><label className="label mt-2" htmlFor="sc-rev">Doctor to review (optional)</label><select id="sc-rev" className="input" value={reviewer} onChange={(e) => setReviewer(e.target.value)}><option value="">No one</option>{docs.map((p: any) => <option key={p.id} value={p.id}>{p.name}</option>)}</select></>}</div>
         </div>
-        {(() => { const dm = proc?.sessions?.[(existing.data ?? []).filter((s: any) => s.state !== 'cancelled').length]?.doctorMinutes; return dm ? <div className="text-xs text-muted">The doctor is needed for about {dm} min of this session.</div> : null; })()}
+        {(() => { const dm = rec.doctorMinutes ?? proc?.sessions?.[(existing.data ?? []).filter((s: any) => s.state !== 'cancelled').length]?.doctorMinutes; return dm ? <div className="text-xs text-muted">The doctor is needed for about {dm} min of this session, from its start; the doctor can still be booked for the rest of it.</div> : null; })()}
         <div>
           <label className="label">Free slots by room</label>
           {slots.isLoading ? <Skeleton rows={2} /> : Object.keys(byRoom).length === 0 ? <div className="text-sm text-muted">No free slot in a suitable room on this day. Try another day or duration, or set a time manually below.</div> : (

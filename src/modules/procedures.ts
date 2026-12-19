@@ -145,8 +145,14 @@ const HARD = ['patient', 'leave', 'other'];
 const isHard = (c: { kind: string }) => HARD.includes(c.kind);
 
 /** Room, doctor and patient conflicts for a proposed slot. App-level check inside the transaction; rooms are row-locked. */
-async function conflicts(tx: Tx, t: string, day: string, start: string, end: string, roomId?: string | null, practitionerId?: string | null, ignoreId?: string, patientId?: string | null) {
-  const s = toMin(start), e = toMin(end);
+/** The doctor's part of a sitting: needed doctorMinutes from the start (never longer than the sitting); empty = the whole sitting. A technician's sitting has none. */
+const doctorWindow = (doctorMinutes: number | null | undefined, minutes: number, tech: boolean) => (!tech && doctorMinutes ? Math.min(doctorMinutes, minutes) : null);
+const docEndOf = (start: string, end: string, dm: number | null) => (dm ? toHHMM(toMin(start) + dm) : end);
+/** The doctor time of a plan's session: what the doctor set on the plan, else the procedure's own for that session in Settings. */
+const planDoctorMinutes = (rec: { doctorMinutes?: number | null } | null | undefined, proc: any, sittingNo: number, minutes: number, tech: boolean) => doctorWindow(rec?.doctorMinutes ?? sessionDef(proc, sittingNo)?.doctorMinutes, minutes, tech);
+/** doctorEnd: where the new sitting's doctor time ends (default: its end). Only that window is checked against the doctor's other sittings and blocks. */
+async function conflicts(tx: Tx, t: string, day: string, start: string, end: string, roomId?: string | null, practitionerId?: string | null, ignoreId?: string, patientId?: string | null, doctorEnd?: string) {
+  const s = toMin(start), e = toMin(end), de = doctorEnd ? toMin(doctorEnd) : e;
   const out: { kind: string; who: string; startTime: string; endTime: string }[] = [];
   if (roomId) await tx.execute(sql`select id from room where id = ${roomId} for update`);
   const rows = await tx.select({ ps: procedureSession, roomName: room.name, patient: patient.fullName }).from(procedureSession).leftJoin(room, eq(room.id, procedureSession.roomId)).innerJoin(patient, eq(patient.id, procedureSession.patientId))
@@ -156,7 +162,8 @@ async function conflicts(tx: Tx, t: string, day: string, start: string, end: str
     const overlaps = toMin(r.ps.startTime) < e && toMin(r.ps.endTime) > s;
     if (!overlaps) continue;
     if (roomId && r.ps.roomId === roomId) out.push({ kind: 'room', who: `${r.roomName} · ${r.patient}`, startTime: r.ps.startTime, endTime: r.ps.endTime });
-    if (practitionerId && r.ps.practitionerId === practitionerId) out.push({ kind: 'doctor', who: r.patient, startTime: r.ps.startTime, endTime: r.ps.endTime });
+    const theirEnd = r.ps.doctorMinutes ? toMin(r.ps.startTime) + r.ps.doctorMinutes : toMin(r.ps.endTime);
+    if (practitionerId && r.ps.practitionerId === practitionerId && toMin(r.ps.startTime) < de && theirEnd > s) out.push({ kind: 'doctor', who: r.patient, startTime: r.ps.startTime, endTime: r.ps.endTime });
     if (patientId && r.ps.patientId === patientId) out.push({ kind: 'patient', who: r.patient, startTime: r.ps.startTime, endTime: r.ps.endTime });
   }
   if (roomId) {
@@ -169,7 +176,7 @@ async function conflicts(tx: Tx, t: string, day: string, start: string, end: str
     const hours = tech?.kind === 'technician' ? tech.routine?.days?.[String(new Date(day + 'T00:00:00Z').getUTCDay())] : undefined;
     if (tech?.kind === 'technician' && tech.routine && !hours?.some(([a, b]) => toMin(a) <= s && toMin(b) >= e)) out.push({ kind: 'off_hours', who: 'not working then', startTime: start, endTime: end });
     const blocks = await tx.select().from(calendarBlock).where(and(eq(calendarBlock.tenantId, t), eq(calendarBlock.day, day), eq(calendarBlock.practitionerId, practitionerId), sql`${calendarBlock.kind} in ('break','leave','other')`));
-    for (const b of blocks) if (toMin(b.startTime) < e && toMin(b.endTime) > s) out.push({ kind: b.kind, who: b.note ?? b.kind, startTime: b.startTime, endTime: b.endTime });
+    for (const b of blocks) if (toMin(b.startTime) < de && toMin(b.endTime) > s) out.push({ kind: b.kind, who: b.note ?? b.kind, startTime: b.startTime, endTime: b.endTime });
   }
   return out;
 }
@@ -181,13 +188,14 @@ async function conflicts(tx: Tx, t: string, day: string, start: string, end: str
  */
 async function bookNextByPlan(tx: Tx, ctx: Ctx, done: typeof procedureSession.$inferSelect, gapDays: number) {
   const t = ctx.tenantId; const want = toMin(done.startTime);
-  const rec = await tx.select({ practitionerId: recommendation.practitionerId, encounterId: recommendation.encounterId }).from(recommendation).where(eq(recommendation.id, done.recommendationId)).then((r) => r[0]);
+  const rec = await tx.select({ practitionerId: recommendation.practitionerId, encounterId: recommendation.encounterId, doctorMinutes: recommendation.doctorMinutes }).from(recommendation).where(eq(recommendation.id, done.recommendationId)).then((r) => r[0]);
   const doctor = done.practitionerId ?? (rec ? await courseDoctor(tx, rec) : null); // every session has a doctor; an old one without takes the course's
   const worksSunday = doctor ? !!(await tx.select({ r: practitioner.routine }).from(practitioner).where(eq(practitioner.id, doctor)).then((r) => r[0]?.r?.days?.['0']?.length)) : false;
   const proc = done.procedureId ? await tx.select().from(procedureCatalog).where(eq(procedureCatalog.id, done.procedureId)).then((r) => r[0]) : null;
   const def = sessionDef(proc, done.sittingNo + 1); // the next session as set up in Settings: its own length
   const span = def ? def.minutes + (proc?.bufferMinutes ?? 0) : toMin(done.endTime) - toMin(done.startTime);
   const first = addDays(done.day, gapDays);
+  const dm = planDoctorMinutes(rec, proc, done.sittingNo + 1, span - (proc?.bufferMinutes ?? 0), !!done.practitionerId && !!(await tx.select({ k: practitioner.kind }).from(practitioner).where(eq(practitioner.id, done.practitionerId)).then((r) => r[0]?.k === 'technician')));
   const need = proc?.requiredCapability; // a room that lost the equipment is not booked into again
   const roomId = need && done.roomId && !(await tx.select({ c: room.capabilities }).from(room).where(eq(room.id, done.roomId)).then((r) => r[0]?.c.includes(need))) ? null : done.roomId;
   // a free time first; if the week has none, the first time with only soft clashes (marked, never blocked)
@@ -198,13 +206,13 @@ async function bookNextByPlan(tx: Tx, ctx: Ctx, done: typeof procedureSession.$i
     const starts = [want, ...Array.from({ length: 22 }, (_, i) => want + (i % 2 ? -1 : 1) * 30 * (Math.floor(i / 2) + 1))].filter((m) => m >= 9 * 60 && m + span <= DAY_END);
     for (const m of starts) {
       const startTime = toHHMM(m); const endTime = toHHMM(m + span);
-      const clash = await conflicts(tx, t, day, startTime, endTime, roomId, doctor, undefined, done.patientId);
+      const clash = await conflicts(tx, t, day, startTime, endTime, roomId, doctor, undefined, done.patientId, docEndOf(startTime, endTime, dm));
       if (soft ? clash.some(isHard) : clash.length) continue;
       const [{ n }] = await tx.select({ n: sql<number>`coalesce(max(${procedureSession.sittingNo}), 0)::int` }).from(procedureSession).where(and(eq(procedureSession.recommendationId, done.recommendationId), sql`${procedureSession.state} <> 'cancelled'`));
       const [ps] = await tx.insert(procedureSession).values({ tenantId: t, recommendationId: done.recommendationId, patientId: done.patientId, procedureId: done.procedureId, practitionerId: doctor, roomId,
-        sittingNo: n + 1, day, startTime, endTime, autoBooked: true, supervisorId: done.supervisorId, ...(await approval(tx, { ...ctx, practitionerId: null } as Ctx, doctor ? (await people(tx, t, doctor, done.supervisorId, null)).approver : null, day, true)), bookedBy: ctx.userId }).returning(); // never approved just because a doctor marked theirs done
+        sittingNo: n + 1, day, startTime, endTime, doctorMinutes: dm, autoBooked: true, supervisorId: done.supervisorId, ...(await approval(tx, { ...ctx, practitionerId: null } as Ctx, doctor ? (await people(tx, t, doctor, done.supervisorId, null)).approver : null, day, true)), bookedBy: ctx.userId }).returning(); // never approved just because a doctor marked theirs done
       await planSittingReminder(tx, t, ps.id);
-      if (doctor) await tx.insert(calendarBlock).values({ tenantId: t, practitionerId: doctor, roomId, day, startTime, endTime, kind: 'procedure', note: `${proc?.name ?? 'Procedure'} · session ${n + 1}`, procedureSessionId: ps.id });
+      if (doctor) await tx.insert(calendarBlock).values({ tenantId: t, practitionerId: doctor, roomId, day, startTime, endTime: docEndOf(startTime, endTime, dm), kind: 'procedure', note: `${proc?.name ?? 'Procedure'} · session ${n + 1}`, procedureSessionId: ps.id });
       await emit(tx, ctx, 'procedure_session.scheduled', 'procedure_session', ps.id, { day, startTime, endTime, roomId, practitionerId: doctor, byPlan: true });
       return ps;
     }
@@ -237,14 +245,15 @@ const book = async (req: { ctx: Ctx; body: unknown }, tx: Tx) => {
   const [{ n }] = await tx.select({ n: sql<number>`coalesce(max(${procedureSession.sittingNo}), 0)::int` }).from(procedureSession).where(and(eq(procedureSession.recommendationId, rec.id), sql`${procedureSession.state} <> 'cancelled'`));
   const minutes = body.autoMinutes ? rec.minutes ?? sessionDef(proc, n + 1)?.minutes ?? body.minutes : body.minutes; // the doctor's time, else that session's length from Settings, unless the desk picked one
   const endTime = toHHMM(toMin(body.startTime) + minutes + (proc?.bufferMinutes ?? 0));
-  const c = await conflicts(tx, t, body.day, body.startTime, endTime, body.roomId, body.practitionerId, undefined, rec.patientId);
+  const dm = planDoctorMinutes(rec, proc, n + 1, minutes, who.tech);
+  const c = await conflicts(tx, t, body.day, body.startTime, endTime, body.roomId, body.practitionerId, undefined, rec.patientId, docEndOf(body.startTime, endTime, dm));
   if (c.length && (!body.force || c.some(isHard))) throw new HttpError(409, 'CONFLICT', { conflicts: c });
   // booked with the patient (at the desk or on the phone): that confirms the date for the calls already inside the time left
   const ahead = daysFrom(todayIn(req.ctx.timezone), body.day); const now = new Date().toISOString();
   const [ps] = await tx.insert(procedureSession).values({ tenantId: t, recommendationId: rec.id, patientId: rec.patientId, procedureId: rec.procedureId, practitionerId: body.practitionerId ?? null, roomId: body.roomId ?? null,
-    sittingNo: n + 1, day: body.day, startTime: body.startTime, endTime, notes: body.notes, supervisorId: who.tech ? body.supervisorId ?? null : null, weekConfirmedAt: ahead <= 7 && !body.planned ? now : null, patientConfirmedAt: ahead <= 1 && !body.planned ? now : null, ...(await approval(tx, req.ctx, who.approver, body.day, true)) }).returning();
+    sittingNo: n + 1, day: body.day, startTime: body.startTime, endTime, doctorMinutes: dm, notes: body.notes, supervisorId: who.tech ? body.supervisorId ?? null : null, weekConfirmedAt: ahead <= 7 && !body.planned ? now : null, patientConfirmedAt: ahead <= 1 && !body.planned ? now : null, ...(await approval(tx, req.ctx, who.approver, body.day, true)) }).returning();
   await planSittingReminder(tx, t, ps.id);
-  if (body.practitionerId) await tx.insert(calendarBlock).values({ tenantId: t, practitionerId: body.practitionerId, roomId: body.roomId ?? null, day: body.day, startTime: body.startTime, endTime, kind: 'procedure', note: `${proc?.name ?? 'Procedure'} · session ${n + 1}`, procedureSessionId: ps.id });
+  if (body.practitionerId) await tx.insert(calendarBlock).values({ tenantId: t, practitionerId: body.practitionerId, roomId: body.roomId ?? null, day: body.day, startTime: body.startTime, endTime: docEndOf(body.startTime, endTime, dm), kind: 'procedure', note: `${proc?.name ?? 'Procedure'} · session ${n + 1}`, procedureSessionId: ps.id });
   await tx.update(recommendation).set({ status: 'scheduled', dueOn: body.day }).where(eq(recommendation.id, rec.id));
   await emit(tx, req.ctx, 'procedure_session.scheduled', 'procedure_session', ps.id, { day: body.day, startTime: body.startTime, endTime, roomId: body.roomId, practitionerId: body.practitionerId, forced: c.length > 0 });
   return { ...ps, warnings: c };
@@ -267,14 +276,16 @@ const move = async (req: { ctx: Ctx; body: unknown; params: unknown }, tx: Tx) =
     if (!rm?.capabilities.includes(proc.requiredCapability)) throw new HttpError(409, 'ROOM_LACKS_CAPABILITY', { required: proc.requiredCapability, room: rm?.name });
   }
   const endTime = toHHMM(toMin(body.startTime) + body.minutes + (proc?.bufferMinutes ?? 0));
-  const c = await conflicts(tx, t, body.day, body.startTime, endTime, body.roomId, body.practitionerId, id, ps.patientId);
+  const recM = await tx.select().from(recommendation).where(eq(recommendation.id, ps.recommendationId)).then((r) => r[0]);
+  const dm = planDoctorMinutes(recM, proc, ps.sittingNo, body.minutes, who.tech);
+  const c = await conflicts(tx, t, body.day, body.startTime, endTime, body.roomId, body.practitionerId, id, ps.patientId, docEndOf(body.startTime, endTime, dm));
   if (c.length && (!body.force || c.some(isHard))) throw new HttpError(409, 'CONFLICT', { conflicts: c });
   // a move inside the week counts as the week's confirmation; the day-before call is still made (the clinic may have moved it)
   const ahead = daysFrom(todayIn(req.ctx.timezone), body.day);
-  const [moved] = await tx.update(procedureSession).set({ autoBooked: false, day: body.day, startTime: body.startTime, endTime, roomId: body.roomId ?? null, practitionerId: body.practitionerId ?? null, state: 'confirmed', stateReason: null, patientConfirmedAt: null, weekConfirmedAt: ahead <= 7 && !body.planned ? new Date().toISOString() : null, notes: body.notes ?? ps.notes, supervisorId: who.tech ? reviewer ?? null : null, ...(await approval(tx, req.ctx, who.approver, body.day, ps.approval === 'draft')) }).where(eq(procedureSession.id, id)).returning();
+  const [moved] = await tx.update(procedureSession).set({ autoBooked: false, day: body.day, startTime: body.startTime, endTime, doctorMinutes: dm, roomId: body.roomId ?? null, practitionerId: body.practitionerId ?? null, state: 'confirmed', stateReason: null, patientConfirmedAt: null, weekConfirmedAt: ahead <= 7 && !body.planned ? new Date().toISOString() : null, notes: body.notes ?? ps.notes, supervisorId: who.tech ? reviewer ?? null : null, ...(await approval(tx, req.ctx, who.approver, body.day, ps.approval === 'draft')) }).where(eq(procedureSession.id, id)).returning();
   await planSittingReminder(tx, t, id);
   await tx.delete(calendarBlock).where(eq(calendarBlock.procedureSessionId, id));
-  if (body.practitionerId) await tx.insert(calendarBlock).values({ tenantId: t, practitionerId: body.practitionerId, roomId: body.roomId ?? null, day: body.day, startTime: body.startTime, endTime, kind: 'procedure', note: `${proc?.name ?? 'Procedure'} · session ${ps.sittingNo}`, procedureSessionId: id });
+  if (body.practitionerId) await tx.insert(calendarBlock).values({ tenantId: t, practitionerId: body.practitionerId, roomId: body.roomId ?? null, day: body.day, startTime: body.startTime, endTime: docEndOf(body.startTime, endTime, dm), kind: 'procedure', note: `${proc?.name ?? 'Procedure'} · session ${ps.sittingNo}`, procedureSessionId: id });
   const rec = await tx.select().from(recommendation).where(eq(recommendation.id, ps.recommendationId)).then((r) => r[0]);
   if (rec) await tx.update(recommendation).set({ status: 'scheduled', dueOn: body.day, contactLog: [...rec.contactLog, { at: new Date().toISOString(), by: req.ctx.name, outcome: 'Session rescheduled', note: `${ps.day} ${ps.startTime} → ${body.day} ${body.startTime}${body.reason ? ` · ${body.reason}` : ''}` }] }).where(eq(recommendation.id, rec.id));
   await emit(tx, req.ctx, 'procedure_session.rescheduled', 'procedure_session', id, { from: { day: ps.day, startTime: ps.startTime, roomId: ps.roomId }, to: { day: body.day, startTime: body.startTime, roomId: body.roomId }, reason: body.reason, forced: c.length > 0 });
@@ -297,6 +308,7 @@ export async function fitHour(tx: Tx, ctx: Ctx, target: { ps: Sitting | null; re
   const minutes = ps ? Math.max(5, toMin(ps.endTime) - toMin(ps.startTime) - buffer) : rec.minutes ?? sessionDef(proc, nextNo)?.minutes ?? proc?.typicalMinutes ?? 30;
   const usual = ps ? { performer: ps.practitionerId ?? await courseDoctor(tx, rec), reviewer: ps.supervisorId } : await defaultPeople(tx, t, rec, proc);
   const doctor = usual.performer;
+  const dm = planDoctorMinutes(rec, proc, ps ? ps.sittingNo : nextNo, minutes, !!doctor && (await tx.select({ k: practitioner.kind }).from(practitioner).where(eq(practitioner.id, doctor)).then((r) => r[0]?.k === 'technician')));
   if (!doctor) throw new HttpError(409, 'NO_FIT', { why: 'pick a doctor for this session first' });
   const rooms = (await tx.select().from(room).where(and(eq(room.tenantId, t), eq(room.active, true)))).filter((r) => !proc?.requiredCapability || r.capabilities.includes(proc.requiredCapability))
     .sort((a, b) => Number(b.id === ps?.roomId) - Number(a.id === ps?.roomId));
@@ -308,7 +320,7 @@ export async function fitHour(tx: Tx, ctx: Ctx, target: { ps: Sitting | null; re
     if (day === today && m < nowMin) { why = 'that time is past'; continue; }
     if (m + minutes + buffer > DAY_END) { why = `${minutes} min runs past ${toHHMM(DAY_END)}, closing time`; break; }
     for (const r of rooms) {
-      const c = await conflicts(tx, t, day, toHHMM(m), toHHMM(m + minutes + buffer), r.id, doctor, ps?.id, rec.patientId);
+      const c = await conflicts(tx, t, day, toHHMM(m), toHHMM(m + minutes + buffer), r.id, doctor, ps?.id, rec.patientId, docEndOf(toHHMM(m), toHHMM(m + minutes + buffer), dm));
       if (!c.length) return { rec, proc, args: { day, startTime: toHHMM(m), minutes, roomId: r.id, practitionerId: doctor, supervisorId: usual.reviewer, force: false } };
       if (soft && !fallback && !c.some(isHard)) fallback = { day, startTime: toHHMM(m), minutes, roomId: r.id, practitionerId: doctor, supervisorId: usual.reviewer, force: true };
       why = c[0].kind === 'room' ? `${c[0].who.replace(' · ', ' has ')} till ${c[0].endTime}` : c[0].kind === 'doctor' ? `the doctor has ${c[0].who} till ${c[0].endTime}` : c[0].kind === 'leave' ? 'the doctor is away' : c[0].who;
@@ -338,9 +350,12 @@ export function procedureRoutes(app: FastifyInstance) {
     const today = todayIn(req.ctx.timezone);
     const from = q.day < today ? Infinity : q.day === today ? toMin(nowHHMM(req.ctx.timezone)) : 0;
     const buf = proc.bufferMinutes ?? 0;
+    const recS = q.recommendationId ? await tx.select().from(recommendation).where(and(eq(recommendation.id, q.recommendationId), eq(recommendation.tenantId, t))).then((r) => r[0]) : null;
+    const techS = q.practitionerId ? (await tx.select({ k: practitioner.kind }).from(practitioner).where(eq(practitioner.id, q.practitionerId)).then((r) => r[0]?.k)) === 'technician' : false;
+    const dm = planDoctorMinutes(recS, proc, 1, minutes, techS);
     for (const r of rooms) for (let m = 9 * 60; m + minutes + buf <= 20 * 60; m += 30) {
       if (m < from) continue;
-      const c = await conflicts(tx, t, q.day, toHHMM(m), toHHMM(m + minutes + buf), r.id, q.practitionerId ?? null);
+      const c = await conflicts(tx, t, q.day, toHHMM(m), toHHMM(m + minutes + buf), r.id, q.practitionerId ?? null, undefined, null, docEndOf(toHHMM(m), toHHMM(m + minutes + buf), dm));
       if (!c.length) slots.push({ roomId: r.id, room: r.name, startTime: toHHMM(m), endTime: toHHMM(m + minutes) });
     }
     // the course's doctor, so the booking drawer starts with them picked
@@ -415,13 +430,15 @@ export function procedureRoutes(app: FastifyInstance) {
     if (!body.practitionerId) throw new HttpError(400, 'DOCTOR_REQUIRED'); // every session has someone who does it
     const reviewer = body.supervisorId !== undefined ? body.supervisorId : ps.supervisorId === body.practitionerId ? null : ps.supervisorId;
     const p = await people(tx, t, body.practitionerId, reviewer, ps.procedureId);
-    const c = await conflicts(tx, t, ps.day, ps.startTime, ps.endTime, null, body.practitionerId, id);
+    const recA = await tx.select().from(recommendation).where(eq(recommendation.id, ps.recommendationId)).then((r) => r[0]);
+    const dm = planDoctorMinutes(recA, proc, ps.sittingNo, toMin(ps.endTime) - toMin(ps.startTime) - (proc?.bufferMinutes ?? 0), p.tech);
+    const c = await conflicts(tx, t, ps.day, ps.startTime, ps.endTime, null, body.practitionerId, id, undefined, docEndOf(ps.startTime, ps.endTime, dm));
     if (c.length && (!body.force || c.some(isHard))) throw new HttpError(409, 'CONFLICT', { conflicts: c });
     const who = body.practitionerId !== ps.practitionerId || reviewer !== ps.supervisorId ? await approval(tx, req.ctx, p.approver, ps.day, ps.approval === 'draft') : {};
-    const [row] = await tx.update(procedureSession).set({ practitionerId: body.practitionerId, ...who, ...(body.supervisorId !== undefined || !p.tech ? { supervisorId: reviewer } : {}) }).where(eq(procedureSession.id, id)).returning();
+    const [row] = await tx.update(procedureSession).set({ practitionerId: body.practitionerId, doctorMinutes: dm, ...who, ...(body.supervisorId !== undefined || !p.tech ? { supervisorId: reviewer } : {}) }).where(eq(procedureSession.id, id)).returning();
     await planSittingReminder(tx, t, id);
     await tx.delete(calendarBlock).where(eq(calendarBlock.procedureSessionId, id));
-    if (body.practitionerId) await tx.insert(calendarBlock).values({ tenantId: t, practitionerId: body.practitionerId, roomId: ps.roomId, day: ps.day, startTime: ps.startTime, endTime: ps.endTime, kind: 'procedure', note: `${proc?.name ?? 'Procedure'} · session ${ps.sittingNo}`, procedureSessionId: id });
+    if (body.practitionerId) await tx.insert(calendarBlock).values({ tenantId: t, practitionerId: body.practitionerId, roomId: ps.roomId, day: ps.day, startTime: ps.startTime, endTime: docEndOf(ps.startTime, ps.endTime, dm), kind: 'procedure', note: `${proc?.name ?? 'Procedure'} · session ${ps.sittingNo}`, procedureSessionId: id });
     await emit(tx, req.ctx, 'procedure_session.doctor_assigned', 'procedure_session', id, { practitionerId: body.practitionerId });
     return row;
   });

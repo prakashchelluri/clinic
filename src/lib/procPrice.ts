@@ -1,7 +1,7 @@
 // A procedure's standard price for N sessions, its session plan, and how long a course of it is valid.
 import { addDays, addMonths } from './core.js';
 
-type Proc = { pricePaise: number | null; totalPaise?: number | null; pricing?: string; typicalSittings?: number; sessions?: { name: string; minutes: number; gapDays: number; note?: string }[]; validFor?: number | null; validUnit?: string | null } | null | undefined;
+type Proc = { pricePaise: number | null; totalPaise?: number | null; pricing?: string; typicalSittings?: number; sessions?: { name: string; minutes: number; gapDays: number; note?: string; doctorMinutes?: number }[]; validFor?: number | null; validUnit?: string | null } | null | undefined;
 
 /** The full course price set in Settings for its full set of sessions; another number of sessions is priced at the per-session share. */
 export const stdTotal = (p: Proc, sittings: number) =>
