@@ -195,7 +195,7 @@ export function FrontDesk() {
   };
   const sendNow = (v: any) => upVisit.mutate({ id: v.id, status: 'in_consult' }, { onSuccess: () => toast(`${v.patient.fullName} (${v.opNumber}) sent in`, 'info', { label: 'Undo', run: () => upVisit.mutate({ id: v.id, status: v.status }) }), onError: (e) => toast(errText(e), 'err') });
   const juniors: { id: string; name: string }[] = cfg?.juniors ?? [];
-  const toJunior = (v: any, j?: { id: string; name: string }) => upVisit.mutate({ id: v.id, status: 'intake', ...(j ? { details: { screenWith: j.id, screenWithName: j.name } } : {}) }, { onSuccess: () => toast(`${v.patient.fullName} (${v.opNumber}) sent to ${j ? j.name : 'the junior doctor'} for pre-screening`, 'info', { label: 'Undo', run: () => upVisit.mutate({ id: v.id, status: v.status }) }), onError: (e) => toast(errText(e), 'err') });
+  const toJunior = (v: any, j?: { id: string; name: string }) => upVisit.mutate({ id: v.id, status: 'intake', ...(j ? { details: { screenWith: j.id, screenWithName: j.name } } : {}) }, { onSuccess: () => toast(`${v.patient.fullName} (${v.opNumber}) sent to ${j ? j.name : 'the doctor'} for screening`, 'info', { label: 'Undo', run: () => upVisit.mutate({ id: v.id, status: v.status }) }), onError: (e) => toast(errText(e), 'err') });
   const onSchedule = canDesk && tab !== 'history'; // the desk always has the calendar and the rail; List only swaps the grid for rows
   // One Action panel (v62): what the desk does next, in one card. Send in (one filled button: the first who can go in),
   // this hour's procedures, patients back with reports, tests and procedures advised, money to collect.
@@ -224,7 +224,7 @@ export function FrontDesk() {
               <span className="min-w-0"><span className="block truncate text-[14px] font-medium">{v.patient.fullName}</span><span className="block truncate text-[12px] text-muted">{meta([many ? v.doctor ?? 'no doctor' : null, jr ? `with ${v.details?.screenWithName ?? 'the junior doctor'}` : screened ? 'screened' : waitText(minsSince(v.arrivedAt)), due ? `${money(due)} due` : null])}</span>{(() => { const o = orderOf(v); return o && <span className="mt-1 flex flex-wrap gap-1"><Chip tone="sky">Back with reports</Chip><Chip tone={o.got === o.tests.length ? 'sage' : 'amber'}>{o.got} of {o.tests.length} in</Chip></span>; })()}</span>
             </button>
             {!jr && <button className={`btn btn-sm shrink-0 ${v.id === firstNext ? 'btn-primary' : ''}`} disabled={!s.ok} title={s.why} onClick={() => sendIn(v)}>Send in</button>}
-            {!jr && !screened && (juniors.length > 1 ? <MoreMenu text="Pre-screening" label="Send for pre-screening" items={juniors.map((j) => ({ label: j.name, onClick: () => toJunior(v, j) }))} /> : <button type="button" className="btn btn-sm shrink-0" title="The junior doctor sees them before the doctor" onClick={() => toJunior(v, juniors[0])}>Pre-screening</button>)}
+            {!jr && !screened && (juniors.length > 1 ? <MoreMenu text="Screening" label="Send for screening: pick the doctor" items={juniors.map((j) => ({ label: j.name, onClick: () => toJunior(v, j) }))} /> : <button type="button" className="btn btn-sm shrink-0" title="A doctor sees them first for the screening checklist" onClick={() => toJunior(v, juniors[0])}>Screening</button>)}
           </div>); })}
         {procsNow.length > 0 && <>{head('Procedures this hour', procsNow.length)}
           {procsNow.map((p) => (
@@ -262,7 +262,7 @@ export function FrontDesk() {
         sub={meta([v.patient.patientNo, v.patient.phone, `arrived ${hhmm(v.arrivedAt)} · waited ${minsSince(v.arrivedAt)} min`, v.category, v.details?.complaint, v.details?.weight_kg && `${v.details.weight_kg} kg`, v.details?.bp && `BP ${v.details.bp}`])}
         actions={<>
           {isJunior && ['waiting', 'intake', 'screened'].includes(v.status) && <button className={`btn btn-sm ${v.status === 'screened' ? '' : 'btn-primary'}`} onClick={() => openEncounter.mutate(v.id)}>{v.status === 'intake' ? 'Open' : v.status === 'screened' ? 'Edit' : 'Intake'}</button>}
-          {isDoctorUser && <button className="btn btn-sm" disabled={withJr} title={withJr ? 'With the junior doctor right now' : 'Open the consultation yourself; the desk is told'} onClick={() => openEncounter.mutate(v.id)}>Open</button>}
+          {isDoctorUser && (() => { const mine = withJr && v.details?.screenWith === me?.id; return <button className={`btn btn-sm ${mine ? 'btn-primary' : ''}`} disabled={withJr && !mine} title={withJr && !mine ? `With ${v.details?.screenWithName ?? 'another doctor'} for screening` : mine ? 'Screen the patient, then send them back to the queue' : 'Open the consultation yourself; the desk is told'} onClick={() => openEncounter.mutate(v.id)}>{mine ? 'Screen' : 'Open'}</button>; })()}
           {canDesk && <button className="btn btn-sm btn-primary" disabled={withJr || needsJr || full || upVisit.isPending} title={withJr ? 'With the junior doctor right now' : needsJr ? 'Screening first: the junior doctor sees them before the doctor' : full ? `${inside} already inside: the room takes ${ROOM_MAX}. Send the next one in when someone comes out.` : 'Send the patient in to the doctor'} onClick={() => upVisit.mutate({ id: v.id, status: 'in_consult' })}>{full ? 'Room full' : 'Send in'}</button>}
           {canDesk && <MoreMenu items={[{ label: 'Profile', onClick: () => nav(`/patients/${v.patient.id}`) }, { label: 'Move up', hidden: i === 0, onClick: () => upVisit.mutate({ id: v.id, afterVisitId: i >= 2 ? waiting[i - 2].id : null }) }, { label: 'Change doctor', hidden: !(d?.doctors ?? []).length, onClick: () => setMoving(v) }, { label: 'Left without consultation', danger: true, onClick: () => markLeft(v) }]} />}
         </>} />); }
@@ -598,7 +598,7 @@ export function ArrivalSheet({ init, cfg, perms, todayAppts, waitingByDoctor, on
   useEffect(() => setPartOk(false), [collect, fee]);
   const modes = [...new Set(pays.filter((_, i) => amtOf(i) > 0).map((x) => MODE[x.method]))].join(' + ');
   const dc = useQuery({ queryKey: ['dayclose', 'status'], queryFn: () => get('/dayclose') }); const closedToday = !!(dc.data as any)?.closed; // no money can be taken once the day is closed
-  const blocker = closedToday && fee > 0 ? 'Today has been closed: no fee can be taken. Pick a free visit type, or check in after the day is reopened.' : !practitionerId && dayWs.data ? 'No doctor is working now' : practitionerId && !working(practitionerId) ? 'Pick a doctor who is working now' : !chosen ? 'Pick a visit type' : newP && flagDraftBad(newFlags) ? 'Say why the patient is to be handled carefully' : badVital ? badVital : isFirst && !first.sex ? 'Pick male, female or other' : isFirst && !first.ageYears && !first.dob ? 'Enter age or date of birth' : newP && newP.fullName.trim().length < 2 ? 'Enter the patient\'s name (at least 2 letters)' : newP && newP.phone.length !== 10 ? 'Enter the 10-digit mobile number' : noRef ? (noRef.method === 'upi' ? 'Type the UPI transaction ID' : 'Type the card approval number') : taking && collect <= 0 ? 'Enter the amount collected' : taking && collect > fee ? `That is more than the ${money(fee)} fee` : short && !partOk ? 'Tick to take less than the fee' : '';
+  const blocker = closedToday && fee > 0 ? 'Today has been closed: no fee can be taken. Pick a free visit type, or check in after the day is reopened.' : !practitionerId && dayWs.data ? 'No doctor is working now' : practitionerId && !working(practitionerId) ? 'Pick a doctor who is working now' : !chosen ? 'Pick a visit type' : newP && flagDraftBad(newFlags) ? 'Say why the patient is to be handled carefully' : badVital ? badVital : isFirst && !first.sex ? 'Pick male, female or other' : isFirst && !first.ageYears && !first.dob ? 'Enter age or date of birth' : !reports && !list.length && !draft.text.trim() ? 'Enter the main complaint' : !reports && vitalList.some((f) => !(vit[f.key] ?? '').trim()) ? 'Enter all the vitals' : newP && newP.fullName.trim().length < 2 ? 'Enter the patient\'s name (at least 2 letters)' : newP && newP.phone.length !== 10 ? 'Enter the 10-digit mobile number' : noRef ? (noRef.method === 'upi' ? 'Type the UPI transaction ID' : 'Type the card approval number') : taking && collect <= 0 ? 'Enter the amount collected' : taking && collect > fee ? `That is more than the ${money(fee)} fee` : short && !partOk ? 'Tick to take less than the fee' : '';
   const facts = sug.data?.facts;
   const doctorName = (id?: string) => cfg?.practitioners.find((x: any) => x.id === id)?.name;
   const cats: any[] = cfg?.historyCategories ?? [];
@@ -638,6 +638,12 @@ export function ArrivalSheet({ init, cfg, perms, todayAppts, waitingByDoctor, on
     </Modal>
   );
 
+  const basicsEl = isFirst && (<>
+    <div className="h-px bg-line" />
+    <BasicDetails idPrefix="fv" addressHint={p?.locality || undefined} value={{ dob: first.dob, age: first.ageYears, unit: first.ageUnit, sex: first.sex, address: locality }}
+      onChange={(v) => { if (v.address !== undefined) setLocality(v.address); const { address: _a, age, unit, ...rest } = v; setFirst((x) => ({ ...x, ...rest, ...(age !== undefined ? { ageYears: age } : {}), ...(unit ? { ageUnit: unit } : {}) })); }} />
+  </>);
+
   return (
     <Modal title="Check in" subtitle={newP ? 'New patient' : undefined} onClose={onClose} width="max-w-6xl">
       <div className="-mx-6 -mb-6 bg-surface-2 px-6 pb-6 pt-4 anim-fade-up max-sm:-mx-5 max-sm:px-4">
@@ -646,17 +652,19 @@ export function ArrivalSheet({ init, cfg, perms, todayAppts, waitingByDoctor, on
 
             {/* 1 · who */}
             {newP ? (
-              <Sec n={1} title="New patient" hint="Name and mobile number; the rest is asked below.">
+              <Sec n={1} title="Patient details" hint="Required: mobile number, name, age or date of birth, and sex.">
                 <div className="grid items-end gap-3 sm:grid-cols-[190px_minmax(0,1fr)_auto]">
                   <div><Label htmlFor="np-phone" required>Mobile number</Label><input id="np-phone" autoFocus={newP.phone.length !== 10} className="input" inputMode="numeric" placeholder="10 digits" aria-invalid={!!phoneProblem(newP.phone)} value={newP.phone} onChange={(e) => { setDup(null); setNewP({ ...newP, phone: cleanPhone(e.target.value) }); }} />{phoneProblem(newP.phone) && <div className="mt-1 text-xs text-rose">{phoneProblem(newP.phone)}</div>}</div>
                   <div><Label htmlFor="np-name" required>Full name</Label><input id="np-name" autoFocus={newP.phone.length === 10} className="input" maxLength={100} value={newP.fullName} onChange={(e) => { setDup(null); setNewP({ ...newP, fullName: e.target.value }); }} /></div>
                   <button className="btn btn-ghost" onClick={() => setNewP(null)}>Back to search</button>
                 </div>
                 <FlagPick value={newFlags} onChange={setNewFlags} />
+                {basicsEl}
               </Sec>
             ) : (
               <section aria-label="Patient" className="flex flex-col gap-3 rounded-[18px] bg-surface px-5 py-4 ring-1 ring-line">
                <div className="flex items-center gap-4">
+                <span className="grid h-7 w-7 shrink-0 place-items-center rounded-[9px] bg-ink text-[13px] font-extrabold text-paper">1</span>
                 <Avatar name={p?.fullName ?? init.name ?? '?'} size="h-12 w-12 text-sm" />
                 <div className="min-w-0 flex-1">
                   <div className="flex flex-wrap items-center gap-2"><b className="text-[19px] font-extrabold leading-tight">{p?.fullName ?? init.name}</b><FlagChips flags={p?.flags} />
@@ -678,12 +686,13 @@ export function ArrivalSheet({ init, cfg, perms, todayAppts, waitingByDoctor, on
                  </div> : <div className="flex items-center gap-2"><span className="flex-1 text-muted">A new consultation: the reports stay with the doctor's list.</span><button type="button" className="btn btn-ghost btn-sm" onClick={() => setBack(null)}>Undo</button></div>}
                </div>}
                {addRep && <ReportDialog order={addRep.o} testId={addRep.testId} inVisit onClose={() => { setAddRep(null); qc.invalidateQueries({ queryKey: ['orders'] }); }} />}
+               {basicsEl}
               </section>
             )}
             {dup && <div className="flex flex-wrap items-center gap-2 text-sm rounded-xl bg-amber-soft px-3.5 py-2.5" role="alert"><Icon name="spark" className="h-4 w-4 text-amber" /><span>This looks like a patient already registered: {dup.fullName ?? ''} ({dup.patientNo}){dup.phone ? ` · ${dup.phone}` : ''}{dup.ageYears ? ` · ${dup.ageYears} yrs` : ''}.</span><button className="btn btn-sm ml-auto" onClick={() => { setPatientId(dup.id); setNewP(null); setDup(null); }}>Use existing</button><button className="btn btn-sm" onClick={() => { setForceNew(true); setDup(null); }}>It is someone else</button></div>}
 
             {/* complaints */}
-            <Sec n={n++} title="Complaints">
+            <Sec n={n++} title="Complaints" hint={reports ? undefined : 'Required: at least one complaint.'}>
               {reports && <div className="rounded-[12px] bg-amber-soft px-3.5 py-2.5 text-[13px] text-amber"><b>Back with reports:</b> {reports.tests}. No new complaint is needed; the doctor opens the same consultation.{reports.free ? ' Within the free-return days, so no fee unless the visit type says otherwise.' : ' Outside the free-return days: the usual fee applies.'}</div>}
               <div className="flex flex-col gap-2">
                 {list.map((c, i) => (
@@ -701,21 +710,8 @@ export function ArrivalSheet({ init, cfg, perms, todayAppts, waitingByDoctor, on
               </div>
             </Sec>
 
-            {/* 2 · first visit: asked once */}
-            {isFirst && (
-              <Sec n={n++} title="About the patient" hint="Asked once, on the first visit; the doctor sees it on every visit.">
-                <BasicDetails idPrefix="fv" addressHint={p?.locality || undefined} value={{ dob: first.dob, age: first.ageYears, unit: first.ageUnit, sex: first.sex, address: locality }}
-                  onChange={(v) => { if (v.address !== undefined) setLocality(v.address); const { address: _a, age, unit, ...rest } = v; setFirst((x) => ({ ...x, ...rest, ...(age !== undefined ? { ageYears: age } : {}), ...(unit ? { ageUnit: unit } : {}) })); }} />
-                <div className="h-px bg-line" />
-                <div className="grid gap-5 xl:grid-cols-[minmax(0,1.6fr)_minmax(0,1fr)]">
-                  <Checks label="Existing conditions" options={opts('conditions')} value={first.conditions} onChange={(v) => setFirst((x) => ({ ...x, conditions: v }))} />
-                  <Tags id="fv-allergy" label="Drug allergies" options={opts('drugAllergies')} value={first.allergies} onChange={(v) => setFirst((x) => ({ ...x, allergies: v }))} />
-                </div>
-              </Sec>
-            )}
-
             {/* vitals */}
-            <Sec n={n++} title="Vitals" compact
+            <Sec n={n++} title="Vitals" hint={reports ? undefined : 'Required: fill every vital.'} compact
               aside={bmi ? <span className="rounded-[8px] bg-clay-soft px-2.5 py-1 text-[12px] font-bold text-clay-ink">BMI {bmi}</span> : undefined}>
               <div className="grid grid-cols-2 gap-2.5 sm:grid-cols-3 lg:grid-cols-5">
                 {vitalList.map((f) => {
@@ -730,6 +726,16 @@ export function ArrivalSheet({ init, cfg, perms, todayAppts, waitingByDoctor, on
               </div>
               {badVital && <p className="-mt-1 text-[12.5px] font-semibold text-rose">{badVital}</p>}
             </Sec>
+
+            {/* existing conditions: optional, asked once on the first visit */}
+            {isFirst && (
+              <Sec n={n++} title="Existing conditions" hint="Optional. Asked once, on the first visit; the doctor sees it on every visit.">
+                <div className="grid gap-5 xl:grid-cols-[minmax(0,1.6fr)_minmax(0,1fr)]">
+                  <Checks label="Existing conditions" options={opts('conditions')} value={first.conditions} onChange={(v) => setFirst((x) => ({ ...x, conditions: v }))} />
+                  <Tags id="fv-allergy" label="Drug allergies" options={opts('drugAllergies')} value={first.allergies} onChange={(v) => setFirst((x) => ({ ...x, allergies: v }))} />
+                </div>
+              </Sec>
+            )}
 
           </div>
 

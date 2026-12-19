@@ -75,7 +75,7 @@ function DiscountBox({ v, unit, onV, onUnit, label, disabled, maxPaise }: { v: s
  * up to four payment modes; part payment leaves the rest due. Prices come from the price list: a reduction is a discount,
  * and above the clinic limit (or from someone without the discount permission) it waits for an approver.
  */
-export function TakePayment({ patientId, patientName, ahead, onlyBill, tickTests, onClose }: { patientId: string; patientName: string; ahead?: { recommendationId: string }; onlyBill?: string; tickTests?: boolean; onClose: () => void }) {
+export function TakePayment({ patientId, patientName, ahead, onlyBill, tickTests, onOther, onClose }: { patientId: string; patientName: string; ahead?: { recommendationId: string }; onlyBill?: string; tickTests?: boolean; onOther?: () => void; onClose: () => void }) {
   const { cfg, perms } = useOutletContext<any>();
   const t = useQuery({ queryKey: ['timeline', patientId], queryFn: () => get(`/patients/${patientId}/timeline`) });
   const cs = useQuery({ queryKey: ['courses', patientId], queryFn: () => get(`/courses?patientId=${patientId}`) });
@@ -84,7 +84,8 @@ export function TakePayment({ patientId, patientName, ahead, onlyBill, tickTests
   const bl = useQuery({ queryKey: ['bills', 'patient', patientId], queryFn: () => get(`/patients/${patientId}/bills`) });
   const ready = t.data && cs.data && asks.data && adv.data && bl.data; const gstOn = !!cfg?.tenant?.settings?.gstin;
   return (
-    <Modal title={onlyBill ? "Collect payment" : "Generate Invoice"} subtitle={`${patientName} · prices from the clinic price list${gstOn ? ', GST included' : ''}`} onClose={onClose} width="max-w-6xl">
+    <Modal title="Record payment" subtitle={`${patientName} · pick what it is for; the invoice is made for you${gstOn ? ', GST included' : ''}`} onClose={onClose} width="max-w-6xl">
+      {onOther && <div className="-mt-1 mb-2 text-[13px] text-muted">Not for an item? <button type="button" className="font-medium text-clay hover:underline" onClick={onOther}>Pay what is due or keep it on account</button></div>}
       {!ready ? <div className="text-sm text-muted">Loading…</div> : <BillForm patientId={patientId} patientName={patientName} ahead={ahead} onlyBill={onlyBill} tickTests={tickTests} invoiceNo={Object.fromEntries((bl.data?.bills ?? []).map((b: any) => [b.id, b.invoiceNo]))} tl={t.data} courses={cs.data} asks={asks.data} advPaise={adv.data.balancePaise} dayClosed={!!adv.data.dayClosed} cfg={cfg} perms={perms} onClose={onClose} />}
     </Modal>
   );

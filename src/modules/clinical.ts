@@ -41,8 +41,9 @@ const Rec = z.object({ id: z.string().uuid().optional(), kind: z.enum(['followup
   package: z.object({ id: z.string().min(1).max(40), group: z.string().min(1).max(40) }).passthrough().nullish() });
 const Save = z.object({ data: z.record(z.string(), z.any()).default({}), prescription: z.array(RxItem).default([]), recommendations: z.array(Rec).default([]), complete: z.boolean().default(false), screened: z.boolean().default(false), reviewed: z.boolean().default(false) });
 
-/** Assistant-only users save intake and hand back to the doctor; a doctor who also holds assistant stays in consult. */
-function isIntakeOnly(req: any) { return req.ctx.roles.includes('assistant') && !req.perms.some((p: string) => p === '*' || p === 'encounter.*' || p === 'encounter.complete'); }
+/** Screening belongs to the visit: reception sent this patient to this doctor (details.screenWith) and the visit is with them now.
+ *  Every doctor, junior or senior, has the same pad; only a visit sent for screening opens in screening mode and ends with "back to the queue". */
+function screeningFor(req: any, v: any) { const w = (v.details as any)?.screenWith; return v.status === 'intake' && (w ? w === req.ctx.userId : req.ctx.roles.includes('assistant')); }
 
 
 export function clinicalRoutes(app: FastifyInstance) {
@@ -51,7 +52,7 @@ export function clinicalRoutes(app: FastifyInstance) {
     const t = req.ctx.tenantId; const visitId = (req.params as any).visitId;
     const v = await tx.select().from(visit).where(and(eq(visit.id, visitId), eq(visit.tenantId, t))).then((r) => r[0]);
     if (!v) throw new HttpError(404, 'VISIT_NOT_FOUND');
-    const intakeOnly = isIntakeOnly(req);
+    const intakeOnly = screeningFor(req, v);
     // Someone is with the junior doctor right now: the doctor's screen waits for the screening to finish.
     if (!intakeOnly && v.status === 'intake') throw new HttpError(409, 'WITH_JUNIOR');
     // Brings the patient in. Reception may already have sent them (details.calledBy = desk); otherwise the doctor is pulling them in and the desk is told.
@@ -82,8 +83,6 @@ export function clinicalRoutes(app: FastifyInstance) {
         provenance: { source: intakeOnly ? 'intake' : 'typed', openedBy: req.ctx.userId } }).returning();
       await bringIn(intakeOnly ? 'intake' : 'in_consult');
       await emit(tx, req.ctx, 'encounter.opened', 'encounter', enc.id, { visitId, by: req.ctx.role });
-    } else if (intakeOnly && ['waiting', 'screened'].includes(v.status) && enc.status === 'draft') { // the junior can reopen a screened patient; never pulls one back from the doctor
-      await bringIn('intake');
     }
     await markOpened();
     return getEncounter(tx, t, enc.id);
@@ -200,10 +199,10 @@ export function clinicalRoutes(app: FastifyInstance) {
       await tx.update(visit).set({ status: 'done' }).where(eq(visit.id, enc.visitId));
       await emit(tx, req.ctx, testsPending ? 'encounter.awaiting_reports' : 'encounter.completed', 'encounter', id, { visitId: enc.visitId, patientId: enc.patientId, rxItems: body.prescription.length, recommendations: body.recommendations.length, overrides: Array.isArray(data.overrides) ? data.overrides.length : 0, ...(amending ? { amended: true } : {}) });
       await queueRxMessage(tx, req.ctx, id); // the prescription and any "how to apply" leaflets go out on WhatsApp
-    } else if (isIntakeOnly(req) && body.screened) {
+    } else if (body.screened) {
       // only "Save & return to queue" hands the patient on; autosave or leaving the pad keeps them with the junior
       const cur = await tx.select({ details: visit.details, status: visit.status }).from(visit).where(eq(visit.id, enc.visitId)).then((r) => r[0]);
-      if (cur?.status === 'intake') await tx.update(visit).set({ status: 'screened', details: { ...(cur?.details ?? {}), screenedAt: new Date().toISOString(), screenedBy: req.ctx.name } }).where(eq(visit.id, enc.visitId)); // screening done, the doctor's line
+      if (cur && screeningFor(req, cur)) await tx.update(visit).set({ status: 'screened', details: { ...(cur?.details ?? {}), screenedAt: new Date().toISOString(), screenedBy: req.ctx.name } }).where(eq(visit.id, enc.visitId)); // screening done, the doctor's line
     }
     return getEncounter(tx, t, id);
   });

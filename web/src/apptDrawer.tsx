@@ -50,12 +50,9 @@ export function AppointmentDrawer({ id, cfg, canWrite, onClose, onArrive }: { id
             <StatusChip s={a.status} />
             <span className="truncate text-xs text-muted">{a.source === 'repeat' ? 'Repeat booking' : a.source === 'walk_in' ? 'Walk-in' : a.source === 'whatsapp' ? 'Booked on WhatsApp' : 'Booked by phone'} · {when(a.createdAt)}</span>
           </div>
-          <div>
-            <div className="flex flex-wrap gap-1.5 text-xs">
-              <Chip>{a.history.total} booking{a.history.total === 1 ? '' : 's'}</Chip>
-              {a.history.noShows > 0 && <Chip tone={a.history.noShows >= warnAt ? 'rose' : 'amber'}>No-show {a.history.noShows} time{a.history.noShows === 1 ? '' : 's'}</Chip>}
-            </div>
-          </div>
+          {a.history.noShows > 0 && <div className="flex flex-wrap gap-1.5 text-xs">
+            <Chip tone={a.history.noShows >= warnAt ? 'rose' : 'amber'}>No-show {a.history.noShows} time{a.history.noShows === 1 ? '' : 's'}</Chip>
+          </div>}
           <div className="glass !rounded-[10px] p-4">
             <div className="flex items-baseline justify-between gap-2"><b>{dayLabel(a.window.day)} · {fmtTime(a.window.startTime)}–{fmtTime(a.window.endTime)}</b><span className="text-xs text-muted">arrive by {fmtTime(minus(a.window.startTime, arriveEarly))}</span></div>
             <div className="mt-1 flex items-center gap-2 text-sm text-muted">{a.service && <i className="h-2.5 w-2.5 rounded-[3px]" style={{ background: a.service.color }} />}{a.service?.name ?? 'No visit type'} · {a.window.doctor ?? 'Any doctor'}</div>

@@ -87,7 +87,7 @@ export function identityRoutes(app: FastifyInstance) {
     settings = { ...settings, ...(seeFees ? {} : { labTestPrices: undefined }), packages: packagesOf(settings).map((k) => seeFees ? k : { ...k, pricePaise: null }) }; // always bundles; a package saved before bundles reads as a bundle of one
     const priced = seeFees ? { feeCategories: fees, medicines: meds, procedures: procs, services }
       : { feeCategories: fees.map((c) => ({ ...c, amountPaise: c.amountPaise === 0 ? 0 : null })), medicines: meds.map((m) => ({ ...m, mrpPaise: null })), procedures: procs.map((p) => ({ ...p, pricePaise: null })), services: services.map((x) => ({ ...x, pricePaise: null })) };
-    const juniors = (await tx.select({ id: appUser.id, name: appUser.name, roles: appUser.roles }).from(appUser).where(and(eq(appUser.tenantId, t), eq(appUser.active, true)))).filter((u) => u.roles.includes('assistant')).map((u) => ({ id: u.id, name: u.name })); // who the desk can send for pre-screening
+    const juniors = (await tx.select({ id: appUser.id, name: appUser.name, roles: appUser.roles }).from(appUser).where(and(eq(appUser.tenantId, t), eq(appUser.active, true)))).filter((u) => u.roles.includes('assistant') || u.roles.includes('doctor')).map((u) => ({ id: u.id, name: u.name })); // who the desk can send for screening: any doctor, junior or senior
     return { tenant: { id: ten.id, name: ten.name, slug: ten.slug, timezone: ten.timezone, settings },
       testData: owner ? await testDataAllowed(tx, t, req.ctx.tenantKind) : false,
       branches, practitioners: practitioners.filter((p) => p.kind !== 'technician'), technicians: practitioners.filter((p) => p.kind === 'technician'), juniors, ...priced, forms, specialties: specs, rooms, whatsappReady: whatsappReady(),
