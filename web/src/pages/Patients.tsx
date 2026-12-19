@@ -17,7 +17,7 @@ import { CourseDialog, useCourses } from '../courses';
 import { FlagChips, FlagEditor, GuardianPick, FlagPick, NO_FLAGS, flagBody, flagDraftBad } from '../flags';
 import { DataTable, filterValue, pageOf, type FilterDef } from '../table';
 import { ProcedurePlans } from '../procPlans';
-import { ExtraDetails, MessagePrefs, NO_EXTRAS, extrasBody, extrasOf, type Extras } from '../components/PatientExtras';
+import { ExtraDetails, NO_EXTRAS, extrasBody, extrasOf, type Extras } from '../components/PatientExtras';
 import { BasicDetails, Checks, Tags, Label, NO_BASICS, basicsBody, basicsOf, cleanPhone, phoneProblem, type Basics } from '../components/PatientBasics';
 
 const SEEN: FilterDef<any> = { key: 'seen', label: 'Last visit', icon: 'clock', options: [{ value: '', label: 'Any time' }, { value: 'month', label: 'In the last 30 days' }, { value: 'quarter', label: 'In the last 90 days' }, { value: 'year_plus', label: 'Over a year ago' }, { value: 'never', label: 'Never visited' }] };
@@ -130,7 +130,7 @@ function Timeline({ id }: { id: string }) {
             <div className="flex flex-wrap items-center gap-x-2 gap-y-1">
               <h2 className="text-[19px] font-extrabold leading-tight [overflow-wrap:anywhere]">{p.fullName}</h2>
               <span className="text-[14px] font-medium text-muted">{[p.ageYears ? `${p.ageYears}` : '', p.sex ?? ''].filter(Boolean).join(' ')}</span>
-              <FlagChips flags={{ ...p.flags, careful: undefined }} />{p.referralCard && <Chip tone="sky">Special card{p.referredBy ? ` · Referred by ${p.referredBy}` : ''}</Chip>}{p.language && p.language !== 'en' && <Chip>{p.language === 'te' ? 'Telugu' : 'Hindi'}</Chip>}{p.noWhatsapp && <Chip>Don't send WhatsApp messages</Chip>}
+              <FlagChips flags={{ ...p.flags, careful: undefined }} />{p.referralCard && <Chip tone="sky">Special card{p.referredBy ? ` · Referred by ${p.referredBy}` : ''}</Chip>}
               {p.flags?.careful && <span role="note" className="rounded-md bg-amber-soft px-2 py-0.5 text-[12.5px] text-amber" title={`Set by ${p.flags.careful.by}, ${fmtDate(p.flags.careful.at)}`}><b>Needs extra care:</b> {p.flags.careful.note}</span>}
             </div>
             <div className="mt-0.5 text-[13px] text-muted">{[p.phone ?? 'no phone', p.patientNo, p.dob ? `born ${fmtDate(p.dob)}` : null, p.locality, visits.length ? `${visits.length} visit${visits.length === 1 ? '' : 's'}` : 'no visits yet'].filter(Boolean).join(' · ')}
