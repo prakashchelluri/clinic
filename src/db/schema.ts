@@ -83,7 +83,7 @@ export const medicine = pgTable('medicine', {
   mrpPaise: integer('mrp_paise').notNull().default(0), // price per unit, GST included
   gstBp: integer('gst_bp').notNull().default(1200),   // 1200 = 12%
   hsn: text('hsn'),
-  defaults: jsonb('defaults').$type<{ dose?: string; route?: string; frequency?: string; durationDays?: number; instructions?: string }>(),
+  defaults: jsonb('defaults').$type<{ dose?: string; route?: string; frequency?: string; durationDays?: number; instructions?: string; bottleMl?: number; dosing?: { mg: number; per?: number; mgPerKg: number; basis: 'dose' | 'day'; maxMg?: number } | null }>(),
   packSize: integer('pack_size').notNull().default(1),         // tablets in the strip the MRP is for; 1 for a tube or bottle
   reorderLevel: integer('reorder_level').notNull().default(0), // low stock below this many packs
   leafletUrl: text('leaflet_url'),   // "how to apply" sheet sent on WhatsApp with the prescription

@@ -3,6 +3,8 @@ import { useMutation } from '@tanstack/react-query';
 import { post, patch, api, errText, qc } from './api';
 import { Drawer, Icon, Tabs, toast, ask, NumInput, MoneyInput, toPaise } from './ui';
 import { ALLERGY_CLASSES } from './rxSafety';
+import { DosingFields } from './dosing';
+import { weighable } from './rxLine';
 
 /** A medicine as Inventory keeps it: what it is and costs, what the doctor's pad fills in, and the leaflet the patient gets.
  *  One drawer, three tabs; the stock itself (batches, movements) is the medicine's own page in Inventory. */
@@ -65,6 +67,11 @@ export function MedicineDrawer({ value, onClose, onSaved }: { value: any; onClos
             <div><label className="label" htmlFor="md-days">Days</label><NumInput id="md-days" max={365} className="input" value={edit.defaults.durationDays ?? ''} onChange={(e) => setD('durationDays', e.target.value ? Number(e.target.value) : undefined)} /></div>
           </div>
           <div><label className="label" htmlFor="md-ins">Instructions</label><input id="md-ins" className="input" placeholder="after food" value={edit.defaults.instructions ?? ''} onChange={(e) => setD('instructions', e.target.value)} /></div>
+          {weighable(edit.form) && <>
+            <div className="card-title !mt-4">Dose by body weight</div>
+            <div className="-mt-1 text-xs text-muted">Fill strength and mg per kg, and the pad works out the dose from the patient’s weight.</div>
+            <DosingFields key={edit.form} form={edit.form} value={{ dosing: edit.defaults.dosing ?? null, bottleMl: edit.defaults.bottleMl }} onChange={(v) => setEdit((p: any) => ({ ...p, defaults: { ...p.defaults, ...v } }))} />
+          </>}
         </div>}
         {tab === 'leaflet' && <div className="space-y-2">
           <div className="text-sm text-ink-2">A “how to use” sheet sent on WhatsApp with every prescription that has this medicine.</div>
