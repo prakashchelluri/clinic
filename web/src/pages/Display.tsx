@@ -7,7 +7,7 @@ import { WORDS, asLang } from '../i18n/patient';
 
 type Lane = { doctor: string; now: string | null; next: string[]; withJunior: string[] };
 
-const clock = () => new Date().toLocaleTimeString('en-IN', { hour: 'numeric', minute: '2-digit', hour12: true, timeZone: 'Asia/Kolkata' }).replace(/\s?([AaPp])\.?[Mm]\.?/, (_, a: string) => ` ${a.toLowerCase()}m`);
+const clock = (at: number = Date.now()) => new Date(at).toLocaleTimeString('en-IN', { hour: 'numeric', minute: '2-digit', hour12: true, timeZone: 'Asia/Kolkata' }).replace(/\s?([AaPp])\.?[Mm]\.?/, (_, a: string) => ` ${a.toLowerCase()}m`);
 /** Only these mean the link itself is wrong; anything else is a blip and the board stays up. */
 const badLink = (e: unknown) => e instanceof ApiError && [401, 403, 404].includes(e.status);
 
@@ -19,7 +19,7 @@ export function Display() {
   // browsers play sound only after one tap on the page: ask for it once
   const [sound, setSound] = useState(false);
   // the clock ticks on its own, whether or not the queue changes
-  const [time, setTime] = useState(clock);
+  const [time, setTime] = useState(() => clock());
   useEffect(() => { const t = setInterval(() => setTime(clock()), 30_000); return () => clearInterval(t); }, []);
   useEffect(() => {
     if (!q.data) return;
@@ -35,23 +35,23 @@ export function Display() {
   return (
     <div className="min-h-dvh bg-[#15181B] px-8 py-6 text-white" style={{ fontFeatureSettings: '"tnum" 1' }}>
       {!sound && <button type="button" className="fixed inset-0 z-50 grid place-items-center bg-[#15181B]/90 text-center text-white" onClick={() => { chime('ready'); setSound(true); }}>
-        <span><span className="block text-[40px] font-semibold">{say('tapSound')}</span><span className="mt-3 block text-[20px] text-white/70">{say('chimeHint')}</span></span>
+        <span><span className="block text-[40px] font-semibold">{say('tapSound')}</span><span className="mt-3 block text-xl text-white/70">{say('chimeHint')}</span></span>
       </button>}
-      <div className="flex items-center justify-between text-[22px] text-white/70"><span className="font-semibold text-white">{d.clinic}</span><span className="flex items-center gap-4">{q.isError && <span className="text-[16px] text-[#F2B8A2]" role="status">Reconnecting…</span>}{time}</span></div>
+      <div className="flex items-center justify-between text-2xl text-white/70"><span className="font-semibold text-white">{d.clinic}</span><span className="flex items-center gap-4">{q.isError && <span className="text-lg text-[#F2B8A2]" role="status">Reconnecting… Last updated {clock(q.dataUpdatedAt)}</span>}{time}</span></div>
       <div className={`mt-8 grid gap-6 ${many ? 'md:grid-cols-2' : ''}`}>
         {d.lanes.length === 0 && d.unassigned.length === 0 && <div className="py-24 text-center text-[28px] text-white/50">{say('nobody')}</div>}
         {d.lanes.map((l) => (
           <section key={l.doctor} className="rounded-2xl border border-white/10 bg-white/5 p-8">
-            <div className="text-[22px] font-medium text-white/70">{l.doctor}</div>
-            <div className="mt-6 text-[20px] uppercase tracking-[0.12em] text-white/50">{say('now')}</div>
+            <div className="text-2xl font-medium text-white/70">{l.doctor}</div>
+            <div className="mt-6 text-xl uppercase tracking-[0.12em] text-white/50">{say('now')}</div>
             <div className={`mt-1 font-semibold leading-none tracking-tight ${many ? 'text-[96px]' : 'text-[140px]'} ${l.now ? 'text-[#F2B8A2]' : 'text-white/30'}`}>{l.now ?? '—'}</div>
-            <div className="mt-8 text-[20px] uppercase tracking-[0.12em] text-white/50">{say('next')}</div>
+            <div className="mt-8 text-xl uppercase tracking-[0.12em] text-white/50">{say('next')}</div>
             <div className="mt-2 flex flex-wrap gap-4">{l.next.length ? l.next.map((n, i) => <span key={n} className={`rounded-xl px-5 py-2 font-semibold ${i === 0 ? 'bg-white text-[#15181B] text-[40px]' : 'bg-white/10 text-white/80 text-[32px]'}`}>{n}</span>) : <span className="text-[28px] text-white/40">—</span>}</div>
-            {l.withJunior.length > 0 && <div className="mt-6 text-[20px] text-white/50">{say('withJunior')}: {l.withJunior.join(', ')}</div>}
+            {l.withJunior.length > 0 && <div className="mt-6 text-xl text-white/50">{say('withJunior')}: {l.withJunior.join(', ')}</div>}
           </section>))}
       </div>
-      {d.unassigned.length > 0 && <section className="mt-6 rounded-2xl border border-white/10 bg-white/5 p-8"><div className="text-[20px] uppercase tracking-[0.12em] text-white/50">{say('waiting')}</div><div className="mt-2 flex flex-wrap gap-4">{d.unassigned.map((n, i) => <span key={n} className={`rounded-xl px-5 py-2 font-semibold ${i === 0 ? 'bg-white text-[#15181B] text-[40px]' : 'bg-white/10 text-white/80 text-[32px]'}`}>{n}</span>)}</div></section>}
-      <div className="mt-10 text-center text-[24px] text-white/70">{say('waitForToken')}</div>
+      {d.unassigned.length > 0 && <section className="mt-6 rounded-2xl border border-white/10 bg-white/5 p-8"><div className="text-xl uppercase tracking-[0.12em] text-white/50">{say('waiting')}</div><div className="mt-2 flex flex-wrap gap-4">{d.unassigned.map((n, i) => <span key={n} className={`rounded-xl px-5 py-2 font-semibold ${i === 0 ? 'bg-white text-[#15181B] text-[40px]' : 'bg-white/10 text-white/80 text-[32px]'}`}>{n}</span>)}</div></section>}
+      <div className="mt-10 text-center text-3xl text-white/70">{say('waitForToken')}</div>
     </div>
   );
 }

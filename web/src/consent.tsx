@@ -51,7 +51,7 @@ function SignaturePad({ pad, onInk }: { pad: React.RefObject<HTMLCanvasElement |
   }, [pad]);
   const at = (e: React.PointerEvent<HTMLCanvasElement>) => { const c = e.currentTarget; const r = c.getBoundingClientRect(); return [(e.clientX - r.left) * (c.width / r.width), (e.clientY - r.top) * (c.height / r.height)] as const; };
   return (
-    <canvas ref={pad} aria-label="Signature pad: the patient signs here" className="block h-40 w-full cursor-crosshair rounded-[10px] border border-line bg-white" style={{ touchAction: 'none' }}
+    <canvas ref={pad} aria-label="Signature pad: the patient signs here" className="block h-40 w-full cursor-crosshair rounded-2xl border border-line bg-white" style={{ touchAction: 'none' }}
       onPointerDown={(e) => { e.currentTarget.setPointerCapture(e.pointerId); drawing.current = true; const g = e.currentTarget.getContext('2d')!; const [x, y] = at(e); g.beginPath(); g.moveTo(x, y); g.lineTo(x + 0.1, y + 0.1); g.stroke(); onInk(true); }}
       onPointerMove={(e) => { if (!drawing.current) return; const g = e.currentTarget.getContext('2d')!; const [x, y] = at(e); g.lineTo(x, y); g.stroke(); }}
       onPointerUp={() => { drawing.current = false; }} onPointerCancel={() => { drawing.current = false; }} />
@@ -106,7 +106,7 @@ export function ConsentForm({ title, subtitle, text, patient, procedureSessionId
       </div>
       {how === 'sign' ? (<>
         <p className="mb-2 text-sm text-ink-2">Hand the tablet to the patient. They read this and sign in the box with a finger.</p>
-        <div className="mb-3 max-h-44 overflow-y-auto rounded-[10px] border border-line bg-surface-2 p-3 text-[13.5px] leading-relaxed whitespace-pre-line text-ink">{text}</div>
+        <div className="mb-3 max-h-44 overflow-y-auto rounded-2xl border border-line bg-surface-2 p-3 text-sm leading-relaxed whitespace-pre-line text-ink">{text}</div>
         <SignaturePad pad={pad} onInk={setInk} />
         <div className="modal-foot">
           <button className="btn btn-ghost" disabled={!ink || saving} onClick={clear}>Clear</button>

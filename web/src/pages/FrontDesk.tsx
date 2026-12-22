@@ -182,12 +182,12 @@ export function FrontDesk() {
   const groups = ({ now: [], intake: [I], waiting: [W], scheduled: [S], doctor: [D], completed: [C], needs: [N], checkout: [], reports: [], all: [W, D, S, C], history: [] } as Record<Tab, { group: string; rows: Row[] }[]>)[tab].filter((g) => g.rows.length);
   const emptyText: Record<Tab, string> = { now: '', intake: 'No patients with the junior doctor', waiting: 'No patients waiting', scheduled: 'Everyone booked has arrived', doctor: 'Consultation room is free', completed: 'Nothing completed yet', checkout: 'Nothing pending after the doctor', reports: 'No reports are being waited for', all: 'Nothing on this day', needs: 'All clear', history: '' };
 
-  const who = (p: any, vid?: string) => <>{vid && canDesk ? <button type="button" className="text-[14px] font-bold hover:underline" title="Show the journey" onClick={() => setPickV(vid)}>{p.fullName}</button> : <b className="text-[14px]">{p.fullName}</b>}<FlagChips flags={p.flags} /><span className="text-muted">{[p.ageYears, p.sex].filter(Boolean).join(' ')}</span></>;
+  const who = (p: any, vid?: string) => <>{vid && canDesk ? <button type="button" className="text-base font-bold hover:underline" title="Show the journey" onClick={() => setPickV(vid)}>{p.fullName}</button> : <b className="text-base">{p.fullName}</b>}<FlagChips flags={p.flags} /><span className="text-muted">{[p.ageYears, p.sex].filter(Boolean).join(' ')}</span></>;
   const meta = (xs: (string | null | undefined | false)[]) => xs.filter(Boolean).join(' · ');
   const Row = ({ token, tokenCls = '', top, sub, actions, cls = '' }: { token: React.ReactNode; tokenCls?: string; top: React.ReactNode; sub: React.ReactNode; actions: React.ReactNode; cls?: string }) => (
     <div className={`flex flex-wrap items-center gap-x-4 gap-y-1.5 border-t border-line/70 px-5 py-3.5 first:border-t-0 hover:bg-surface-2 anim-fade-up ${cls}`}>
-      <span className={`w-[76px] shrink-0 text-[16px] font-bold tracking-tight ${tokenCls}`}>{token}</span>
-      <div className="min-w-0 flex-1"><div className="flex flex-wrap items-center gap-x-2 gap-y-1">{top}</div><div className="mt-0.5 text-[12px] text-muted">{sub}</div></div>
+      <span className={`w-[76px] shrink-0 text-lg font-bold tracking-tight ${tokenCls}`}>{token}</span>
+      <div className="min-w-0 flex-1"><div className="flex flex-wrap items-center gap-x-2 gap-y-1">{top}</div><div className="mt-0.5 text-xs text-muted">{sub}</div></div>
       <div className="flex shrink-0 flex-wrap items-center justify-end gap-1.5">{actions}</div>
     </div>);
   // Next for each doctor: the first in the line who can go in now
@@ -227,7 +227,7 @@ export function FrontDesk() {
   const many = (d?.doctors ?? []).length > 1;
   const procsNow = ((calq.data?.procedures ?? []) as any[]).filter((p) => p.state === 'in_progress' || (p.state === 'confirmed' && Math.abs(toMin(p.startTime) - nowMin()) <= 60))
     .filter((p) => !f || norm(p.patient ?? '').includes(norm(f))).sort((x, y) => x.startTime.localeCompare(y.startTime));
-  const head = (t: string, n?: number) => <div className="border-t border-line px-4 pb-1.5 pt-3 text-[12.5px] font-semibold text-muted first:border-t-0">{t}{n ? ` · ${n}` : ''}</div>;
+  const head = (t: string, n?: number) => <div className="border-t border-line px-4 pb-1.5 pt-3 text-xs font-semibold text-muted first:border-t-0">{t}{n ? ` · ${n}` : ''}</div>;
   // procedure sessions the desk still has to send for the doctor's approval (the same count as the Procedures menu badge)
   const mc = useQuery({ queryKey: ['followups', 'menu'], queryFn: () => get('/followups/menu-counts'), enabled: can(perms, 'worklist.write'), refetchInterval: pollEvery(30000) });
   const reportsFailed = reportsQ.isError && !reportsQ.data ? () => void reportsQ.refetch() : undefined;
@@ -242,8 +242,8 @@ export function FrontDesk() {
   const waitingRow = (v: any, inQueue = false) => { const s = canSend(v); const jr = v.status === 'intake'; const screened = v.status === 'screened'; const due = dueOf(v); const makeNext = inQueue && !jr && !nextIds.has(v.id) && roomFull(v); return (
     <div key={v.id} className={`flex items-center gap-2 border-t border-line px-3 py-2.5 ${selV?.id === v.id ? 'bg-surface-2' : ''}`}>
       <button type="button" className="flex min-w-0 flex-1 items-center gap-2.5 text-left" title="Show the journey" onClick={() => { setQueueOpen(false); setPickV(v.id); }}>
-        <span className="grid h-7 min-w-7 shrink-0 place-items-center rounded-[6px] bg-paper-2 px-1.5 text-[12.5px] font-semibold">{v.opNumber}</span>
-        <span className="min-w-0"><span className="block text-[14px] font-medium">{v.patient.fullName}</span><span className="block text-[12px] text-muted">{meta([many ? v.doctor ?? 'no doctor' : null, jr ? `with ${v.details?.screenWithName ?? 'the junior doctor'}` : screened ? 'screened' : waitText(minsSince(v.arrivedAt)), due ? `${money(due)} due` : null])}</span>{!jr && !makeNext && !s.ok && !upVisit.isPending && <span className="block text-[12px] text-amber">{s.why}</span>}{(() => { const o = orderOf(v); return o && <span className="mt-1 flex flex-wrap gap-1"><Chip tone="sky">Back with reports</Chip><Chip tone={o.got === o.tests.length ? 'sage' : 'amber'}>{o.got} of {o.tests.length} in</Chip></span>; })()}</span>
+        <span className="grid h-7 min-w-7 shrink-0 place-items-center rounded-md bg-paper-2 px-1.5 text-xs font-semibold">{v.opNumber}</span>
+        <span className="min-w-0"><span className="block text-base font-medium">{v.patient.fullName}</span><span className="block text-xs text-muted">{meta([many ? v.doctor ?? 'no doctor' : null, jr ? `with ${v.details?.screenWithName ?? 'the junior doctor'}` : screened ? 'screened' : waitText(minsSince(v.arrivedAt)), due ? `${money(due)} due` : null])}</span>{!jr && !makeNext && !s.ok && !upVisit.isPending && <span className="block text-xs text-amber">{s.why}</span>}{(() => { const o = orderOf(v); return o && <span className="mt-1 flex flex-wrap gap-1"><Chip tone="sky">Back with reports</Chip><Chip tone={o.got === o.tests.length ? 'sage' : 'amber'}>{o.got} of {o.tests.length} in</Chip></span>; })()}</span>
       </button>
       {makeNext ? <button type="button" className="btn btn-sm shrink-0" title="Goes in when the room is free" disabled={upVisit.isPending} onClick={() => upVisit.mutate({ id: v.id, afterVisitId: null }, { onSuccess: () => toast(`${v.patient.fullName} (${v.opNumber}) is next`), onError: (e) => toast(errText(e), 'err') })}>Make next</button>
         : !jr && <button type="button" className={`btn btn-sm shrink-0 ${nextIds.has(v.id) ? 'btn-primary' : ''}`} disabled={!s.ok} title={s.why} onClick={() => void sendIn(v)}>Send in</button>}
@@ -261,20 +261,20 @@ export function FrontDesk() {
   const dueBeforeConsult = withDue.filter((v) => v.status !== 'done');
   const taskCount = procsNow.length + reportsArrived.length + dueBeforeConsult.length + (toSend.n > 0 ? 1 : 0);
   const task = (key: string, title: string, note: string, action: React.ReactNode) => (
-    <div key={key} className="flex items-center gap-2 border-t border-line px-3 py-2.5"><span className="min-w-0 flex-1"><span className="block text-[14px] font-medium">{title}</span><span className="block text-[12px] text-muted">{note}</span></span>{action}</div>);
+    <div key={key} className="flex items-center gap-2 border-t border-line px-3 py-2.5"><span className="min-w-0 flex-1"><span className="block text-base font-medium">{title}</span><span className="block text-xs text-muted">{note}</span></span>{action}</div>);
   const nextUp = waiting.filter((v) => nextIds.has(v.id));
   const waitingPanel = (
     <aside className="flex flex-col gap-4">
       <section className="fd-sheet overflow-hidden">
         {head('Send in')}
-        {nextUp.length === 0 && <div className="px-4 pb-3 text-[13px] text-muted">{waiting.length === 0 ? (f ? 'No waiting patients match the search.' : 'No patients waiting') : 'Nobody is ready to go in'}</div>}
+        {nextUp.length === 0 && <div className="px-4 pb-3 text-sm text-muted">{waiting.length === 0 ? (f ? 'No waiting patients match the search.' : 'No patients waiting') : 'Nobody is ready to go in'}</div>}
         {nextUp.map((v) => waitingRow(v))}
-        {waiting.length > 0 && <button type="button" className="flex w-full items-center justify-between border-t border-line px-4 py-2.5 text-left text-[13px] font-semibold hover:bg-surface-2" onClick={() => { setQueueFind(''); setQueueOpen(true); }}><span>View queue · {waiting.length}</span><Icon name="chevR" className="h-4 w-4 text-muted" /></button>}
+        {waiting.length > 0 && <button type="button" className="flex w-full items-center justify-between border-t border-line px-4 py-2.5 text-left text-sm font-semibold hover:bg-surface-2" onClick={() => { setQueueFind(''); setQueueOpen(true); }}><span>View queue · {waiting.length}</span><Icon name="chevR" className="h-4 w-4 text-muted" /></button>}
         <PostConsultation visits={toComplete} reports={reportsAway} canPay={can(perms, 'payment.record')} dueOf={dueOf} busy={backIn.isPending} reportsFailed={reportsFailed}
           onCollect={(v, tests) => setCollecting({ ...v, tickTests: tests })} onOpen={setPickV} onCheckIn={checkInReports} />
         <div className="border-t-[6px] border-paper-2">{head('Tasks', taskCount)}</div>
         {tasksFailed.length > 0 && <LoadError what="all the tasks" className="!py-2" onRetry={() => tasksFailed.forEach((x) => void x.refetch())} />}
-        {taskCount === 0 && tasksFailed.length === 0 && <div className="px-4 pb-3 text-[13px] text-muted">No tasks</div>}
+        {taskCount === 0 && tasksFailed.length === 0 && <div className="px-4 pb-3 text-sm text-muted">No tasks</div>}
         {procsNow.map((p) => task(p.id, `${p.patient} · ${p.procedure}`, [p.startTime, p.room].filter(Boolean).join(' · '),
           p.state === 'in_progress' ? <Chip>in progress</Chip> : <button type="button" className="btn btn-sm shrink-0" title="Open the session: consent, then start" onClick={() => setProcOpen(p.id)}>Start</button>))}
         {reportsArrived.map((o: any) => task(o.encounterId, `${o.patient.fullName} · report came in`, 'Patient has not arrived',
@@ -286,7 +286,7 @@ export function FrontDesk() {
       </section>
       {queueOpen && <Drawer title={`Waiting · ${waiting.length}`} subtitle="In queue order" onClose={() => setQueueOpen(false)} width="max-w-md">
         <SearchInput className="mb-3 w-full" placeholder="Token, name or phone" value={queueFind} onChange={setQueueFind} />
-        {queueRows.length === 0 ? <div className="py-4 text-center text-[13px] text-muted">No waiting patient matches</div> : queueRows.map((v) => waitingRow(v, true))}
+        {queueRows.length === 0 ? <div className="py-4 text-center text-sm text-muted">No waiting patient matches</div> : queueRows.map((v) => waitingRow(v, true))}
       </Drawer>}
       {procOpen && <ProcedureDrawer key={procOpen} id={procOpen} canAct={can(perms, 'worklist.write')} onClose={() => { setProcOpen(null); refresh(); }} />}
     </aside>);
@@ -297,7 +297,7 @@ export function FrontDesk() {
         top={<>{who(v.patient, v.id)}{withJr ? <Chip tone="sky">with junior</Chip> : v.details?.reportsEncounterId ? <Chip tone="amber">back with reports</Chip> : v.status === 'screened' ? <Chip tone="sage">screened</Chip> : v.priority > 0 ? <Chip tone="amber">priority</Chip> : i === 0 ? <Chip tone="clay">next</Chip> : null}{v.doctor ? <Chip>{v.doctor}</Chip> : <Chip tone="rose">no doctor</Chip>}</>}
         sub={meta([v.patient.patientNo, v.patient.phone, `arrived ${hhmm(v.arrivedAt)} · waited ${minsSince(v.arrivedAt)} min`, v.category, v.details?.complaint, v.details?.weight_kg && `${v.details.weight_kg} kg`, v.details?.bp && `BP ${v.details.bp}`])}
         actions={<>
-          {(() => { const why = canDesk && needsJr ? 'Screening first: the junior doctor sees them' : canDesk && full ? `Room full: ${inside} already inside` : (canDesk && withJr) || (isDoctorUser && withJr && v.details?.screenWith !== me?.userId) ? `With ${v.details?.screenWithName ?? 'the junior doctor'} for screening` : ''; return why && <span className="max-w-[230px] text-right text-[12px] text-muted">{why}</span>; })()}
+          {(() => { const why = canDesk && needsJr ? 'Screening first: the junior doctor sees them' : canDesk && full ? `Room full: ${inside} already inside` : (canDesk && withJr) || (isDoctorUser && withJr && v.details?.screenWith !== me?.userId) ? `With ${v.details?.screenWithName ?? 'the junior doctor'} for screening` : ''; return why && <span className="max-w-[230px] text-right text-xs text-muted">{why}</span>; })()}
           {isJunior && ['waiting', 'intake', 'screened'].includes(v.status) && <button className={`btn btn-sm ${v.status === 'screened' ? '' : 'btn-primary'}`} onClick={() => openEncounter.mutate(v.id)}>{v.status === 'intake' ? 'Open' : v.status === 'screened' ? 'Edit' : 'Intake'}</button>}
           {isDoctorUser && (() => { const mine = withJr && v.details?.screenWith === me?.userId; return <button className={`btn btn-sm ${mine ? 'btn-primary' : ''}`} disabled={withJr && !mine} title={withJr && !mine ? `With ${v.details?.screenWithName ?? 'another doctor'} for screening` : mine ? 'Screen the patient, then send them back to the queue' : 'Open the consultation yourself; the desk is told'} onClick={() => openEncounter.mutate(v.id)}>{mine ? 'Screen' : 'Open'}</button>; })()}
           {canDesk && <button className="btn btn-sm btn-primary" disabled={withJr || needsJr || full || upVisit.isPending} title={withJr ? 'With the junior doctor right now' : needsJr ? 'Screening first: the junior doctor sees them before the doctor' : full ? `${inside} already inside: the room takes ${ROOM_MAX}. Send the next one in when someone comes out.` : 'Send the patient in to the doctor'} onClick={() => void sendIn(v)}>{full ? 'Room full' : 'Send in'}</button>}
@@ -348,7 +348,7 @@ export function FrontDesk() {
       {tab === 'history' && <div className="anim-fade-up mb-4 flex flex-wrap items-center gap-2 no-print"><button className="btn" onClick={() => setTab(canDesk ? 'now' : 'waiting')}><Icon name="chevL" className="h-4 w-4" />Back to today</button><div ref={setSlot} className="flex flex-wrap items-center gap-2" /></div>}
       {canDesk && arrive && <ArrivalSheet key={`${arriveKey}:${arrive.patientId ?? ''}:${arrive.appointmentId ?? ''}:${arrive.reports?.encounterId ?? ''}`} init={arrive} cfg={cfg} perms={perms} todayAppts={scheduled} waitingByDoctor={Object.fromEntries((d?.doctors ?? []).map((x: any) => [x.id, visitsAll.filter((v) => ['waiting', 'intake', 'screened'].includes(v.status) && v.practitionerId === x.id).length]))} onClose={() => { setArrive(null); setArriveKey((k) => k + 1); refresh(); }} />}
 
-      {calling.length > 0 && <div role="alert" className="mb-3 flex flex-wrap items-center gap-3 rounded-[12px] border border-line-2 bg-paper-2 px-4 py-3 text-[14px] anim-fade-up"><Icon name="bell" className="h-5 w-5 text-clay" />{calling.map((v) => <span key={v.id}><b>{v.doctor ?? 'The doctor'}</b> is calling <b>{v.patient.fullName}</b> · token {v.opNumber}</span>)}<button className="btn btn-sm ml-auto" onClick={() => setCalling([])}>Sent</button></div>}
+      {calling.length > 0 && <div role="alert" className="mb-3 flex flex-wrap items-center gap-3 rounded-3xl border border-line-2 bg-paper-2 px-4 py-3 text-base anim-fade-up"><Icon name="bell" className="h-5 w-5 text-clay" />{calling.map((v) => <span key={v.id}><b>{v.doctor ?? 'The doctor'}</b> is calling <b>{v.patient.fullName}</b> · token {v.opNumber}</span>)}<button className="btn btn-sm ml-auto" onClick={() => setCalling([])}>Sent</button></div>}
       {d && stale.length > 0 && <Stale onRetry={() => stale.forEach((x) => void x.refetch())} />}
       {!d ? (q.isError ? <LoadError what="the queue" className="fd-sheet !py-10" onRetry={() => q.refetch()} /> : <Skeleton rows={3} />) : (
         <div>
@@ -360,14 +360,14 @@ export function FrontDesk() {
                 : [['waiting', 'Waiting', waiting.length, false, d && waiting.length > 0 && <span className={longest >= 30 ? 'text-amber' : ''} title="The patient who has waited longest since arriving">longest {waitText(longest)}</span>], ...(screening !== 'off' || intake.length ? [['intake', 'Initial screening', intake.length, false]] : []), ['doctor', 'With doctor', inConsult.length, false], ['checkout', 'Pending tests', checkout.length, false], ['reports', 'Reports awaited', reportsOpen.length, false], ['completed', 'Done', completed.length + noShows.length, false], ['all', 'All', visits.length + scheduled.length + noShows.length, false]]) as [Tab, string, number, boolean, React.ReactNode?][]}
               extra={<>{docFilter && tab !== 'now' && view !== 'schedule' && <span className="fd-chip">{docOptions.find((o) => o.value === docFilter)?.label}<button type="button" aria-label="Show all doctors" onClick={() => setDocFilter(null)}>×</button></span>}
               <span className="fd-day">{dayLabel}</span>
-              {canDesk && (tab === 'waiting' || tab === 'scheduled') && (tab === 'waiting' ? waiting : scheduled).length > 0 && <button type="button" className="shrink-0 self-center whitespace-nowrap px-3 py-1.5 text-[13px] font-semibold text-muted hover:text-ink" aria-pressed={!!sel} title={tab === 'scheduled' ? 'Tick several bookings and mark them no-show together; the late ones come pre-ticked' : 'Tick several waiting patients and mark them as left together'} onClick={() => setSel(sel ? null : new Set(tab === 'scheduled' ? late.map((a) => a.id) : []))}>{sel ? 'Done' : 'Select'}</button>}</>} />}
-            {sel && <div className="mb-3 flex flex-wrap items-center gap-2 rounded-[12px] bg-ink px-3 py-2 text-[13px] text-paper anim-fade-up" role="toolbar" aria-label="Selected rows">
+              {canDesk && (tab === 'waiting' || tab === 'scheduled') && (tab === 'waiting' ? waiting : scheduled).length > 0 && <button type="button" className="shrink-0 self-center whitespace-nowrap px-3 py-1.5 text-sm font-semibold text-muted hover:text-ink" aria-pressed={!!sel} title={tab === 'scheduled' ? 'Tick several bookings and mark them no-show together; the late ones come pre-ticked' : 'Tick several waiting patients and mark them as left together'} onClick={() => setSel(sel ? null : new Set(tab === 'scheduled' ? late.map((a) => a.id) : []))}>{sel ? 'Done' : 'Select'}</button>}</>} />}
+            {sel && <div className="mb-3 flex flex-wrap items-center gap-2 rounded-3xl bg-ink px-3 py-2 text-sm text-paper anim-fade-up" role="toolbar" aria-label="Selected rows">
               <b>{sel.size} selected</b>
-              <button type="button" className="rounded-[8px] px-2.5 py-1 font-semibold text-paper/80 hover:bg-paper/10" onClick={() => setSel(new Set((tab === 'waiting' ? waiting.map((v) => v.id) : scheduled.map((a) => a.id))))}>All</button>
-              {tab === 'scheduled' && late.length > 0 && <button type="button" className="rounded-[8px] px-2.5 py-1 font-semibold text-paper/80 hover:bg-paper/10" onClick={() => setSel(new Set(late.map((a) => a.id)))}>Overdue only</button>}
-              <button type="button" className="rounded-[8px] px-2.5 py-1 font-semibold text-paper/80 hover:bg-paper/10" onClick={() => setSel(new Set())}>None</button>
+              <button type="button" className="rounded-xl px-2.5 py-1 font-semibold text-paper/80 hover:bg-paper/10" onClick={() => setSel(new Set((tab === 'waiting' ? waiting.map((v) => v.id) : scheduled.map((a) => a.id))))}>All</button>
+              {tab === 'scheduled' && late.length > 0 && <button type="button" className="rounded-xl px-2.5 py-1 font-semibold text-paper/80 hover:bg-paper/10" onClick={() => setSel(new Set(late.map((a) => a.id)))}>Overdue only</button>}
+              <button type="button" className="rounded-xl px-2.5 py-1 font-semibold text-paper/80 hover:bg-paper/10" onClick={() => setSel(new Set())}>None</button>
               <span className="ml-auto" />
-              <button type="button" className="inline-flex h-8 items-center gap-1.5 rounded-[8px] bg-paper px-3 font-semibold text-ink hover:bg-paper-2 disabled:opacity-50" disabled={!sel.size || bulk.isPending} onClick={bulkAsk}>{tab === 'scheduled' ? 'Mark no show' : 'Mark as left'}{sel.size ? ` · ${sel.size}` : ''}</button>
+              <button type="button" className="inline-flex h-8 items-center gap-1.5 rounded-xl bg-paper px-3 font-semibold text-ink hover:bg-paper-2 disabled:opacity-50" disabled={!sel.size || bulk.isPending} onClick={bulkAsk}>{tab === 'scheduled' ? 'Mark no show' : 'Mark as left'}{sel.size ? ` · ${sel.size}` : ''}</button>
             </div>}
             {onSchedule ? <div className="grid items-start gap-4 xl:grid-cols-[minmax(0,1fr)_340px]">
               <DaySchedule today={day} visitsToday={visitsAll} doctors={d?.doctors ?? []} rooms={(cfg?.rooms ?? []).filter((r: any) => r.active !== false)} selectedId={selV?.id ?? null} nextIds={nextIds}
@@ -376,7 +376,7 @@ export function FrontDesk() {
                 tools={<>{/* Calendar | List swaps only this section; the Action panel beside it stays */}
                   <PageSearchBox placeholder="Search by name, phone or patient ID" className="fd-sch-find !h-8" />
                   <button type="button" className="btn btn-sm btn-icon !h-8 !w-8" aria-label="History: past days" title="History: past days, who came, who left, who did not come" onClick={() => setTab('history')}><Icon name="clock" className="h-4 w-4" /></button>
-                  <span className="inline-flex overflow-hidden rounded-[6px] border border-line-2" role="group" aria-label="Show as">
+                  <span className="inline-flex overflow-hidden rounded-md border border-line-2" role="group" aria-label="Show as">
                     {([['schedule', 'calendar', 'Calendar'], ['table', 'list', 'List']] as const).map(([v, ic, l], i) => <button key={v} type="button" aria-pressed={view === v} aria-label={l} title={l} onClick={() => setView(v)} className={`grid h-8 w-8 place-items-center ${i ? 'border-l border-line-2' : ''} ${view === v ? 'bg-paper-2 text-ink' : 'text-muted hover:text-ink'}`}><Icon name={ic} className="h-4 w-4" /></button>)}
                   </span></>} />
               {waitingPanel}</div>
@@ -390,9 +390,9 @@ export function FrontDesk() {
           {moving && <Modal title="Change doctor" subtitle={`${moving.patient.fullName} · token ${moving.opNumber}`} onClose={() => setMoving(null)} width="max-w-sm">
             <div role="radiogroup" aria-label="Doctor" className="flex flex-col gap-1.5">
               {(d?.doctors ?? []).map((x: any) => { const n = visitsAll.filter((w) => w.practitionerId === x.id && ['waiting', 'intake', 'screened'].includes(w.status)).length; const on = moving.practitionerId === x.id; return (
-                <button key={x.id} type="button" role="radio" aria-checked={on} disabled={on || upVisit.isPending} className="flex items-center justify-between rounded-[12px] px-3 py-2.5 text-left text-[14px] font-semibold ring-1 ring-line hover:bg-surface-2 disabled:opacity-60"
+                <button key={x.id} type="button" role="radio" aria-checked={on} disabled={on || upVisit.isPending} className="flex items-center justify-between rounded-3xl px-3 py-2.5 text-left text-base font-semibold ring-1 ring-line hover:bg-surface-2 disabled:opacity-60"
                   onClick={() => { const v = moving; upVisit.mutate({ id: v.id, practitionerId: x.id }, { onSuccess: () => { setMoving(null); toast(`${v.patient.fullName} moved to ${x.name}'s queue`, 'info', { label: 'Undo', run: () => upVisit.mutate({ id: v.id, practitionerId: v.practitionerId ?? null }) }); }, onError: (e) => toast(errText(e), 'err') }); }}>
-                  <span>{x.name}{on ? ' (now)' : ''}</span><span className="text-[12.5px] font-medium text-muted">{n} waiting</span></button>); })}
+                  <span>{x.name}{on ? ' (now)' : ''}</span><span className="text-xs font-medium text-muted">{n} waiting</span></button>); })}
             </div></Modal>}
           {booking && <Drawer title="Book" subtitle={`${booking.day === day ? 'Today' : new Date(booking.day + 'T00:00:00').toLocaleDateString('en-IN', { weekday: 'short', day: 'numeric', month: 'short' })} · ${fmtTime(booking.startTime)}–${fmtTime(booking.endTime)}${(d?.doctors ?? []).find((x: any) => x.id === booking.practitionerId) ? ` · ${(d?.doctors ?? []).find((x: any) => x.id === booking.practitionerId).name}` : ''}`} onClose={() => setBooking(null)} width="max-w-md">
             <BookForm session={booking} arriveEarly={cfg?.tenant?.settings?.scheduling?.arriveEarlyMinutes ?? 30} onDone={() => { qc.invalidateQueries({ queryKey: ['calendar'] }); refresh(); setBooking(null); }} /></Drawer>}
@@ -438,13 +438,13 @@ function HistoryPanel({ find, onBook }: { canDesk: boolean; find: string; onBook
   const happened = (r: any) => r.kind === 'noshow' ? 'Did not arrive' : r.outcome === 'left' ? 'Left without seeing the doctor' : (r.recommendations ?? []).map((x: any) => x.kind === 'procedure' ? x.procedure : x.kind === 'investigation' ? `Test ${x.notes}` : `Review ${x.dueOn ?? ''}`).join('; ') || 'Medicines only';
   const paidOf = (r: any) => r.charges.find((c: any) => c.status === 'paid' && c.amountPaise > 0);
   const columns: Col<any>[] = [
-    { key: 'date', label: 'Date', fixed: true, sort: (r) => `${r.date} ${r.token}`, csv: (r) => r.date, cell: (r) => <div className="whitespace-nowrap"><div className="font-semibold">{dayOf(r.date)}</div><div className="text-[12px] text-muted">{weekdayOf(r.date)}</div></div> },
+    { key: 'date', label: 'Date', fixed: true, sort: (r) => `${r.date} ${r.token}`, csv: (r) => r.date, cell: (r) => <div className="whitespace-nowrap"><div className="font-semibold">{dayOf(r.date)}</div><div className="text-xs text-muted">{weekdayOf(r.date)}</div></div> },
     { key: 'token', label: 'Token', sort: (r) => r.token, csv: (r) => r.token, cell: (r) => <b className="tabular-nums">{r.token}</b> },
-    { key: 'patient', label: 'Patient', sort: (r) => r.patient.fullName.toLowerCase(), csv: (r) => r.patient.fullName, cell: (r) => <div><div className="font-bold">{r.patient.fullName} <span className="font-medium text-muted">{[r.patient.ageYears, r.patient.sex].filter(Boolean).join(' ')}</span></div><div className="text-[12px] text-muted">{r.patient.phone ?? ''}</div></div> },
+    { key: 'patient', label: 'Patient', sort: (r) => r.patient.fullName.toLowerCase(), csv: (r) => r.patient.fullName, cell: (r) => <div><div className="font-bold">{r.patient.fullName} <span className="font-medium text-muted">{[r.patient.ageYears, r.patient.sex].filter(Boolean).join(' ')}</span></div><div className="text-xs text-muted">{r.patient.phone ?? ''}</div></div> },
     { key: 'outcome', label: 'Outcome', sort: (r) => r.outcome, csv: (r) => r.outcome, align: 'center', cell: outcomeChip },
     { key: 'doctor', label: 'Doctor', sort: (r) => r.doctor ?? '', csv: (r) => r.doctor ?? '', cell: (r) => <span className="whitespace-nowrap">{r.doctor ?? '—'}</span> },
     { key: 'what', label: 'What happened', hideOnPhone: true, csv: happened, cell: (r) => { const paid = paidOf(r); const adj = r.charges.find((c: any) => ['waived', 'refunded'].includes(c.status));
-      return <div className="text-[12.5px]">{r.kind === 'noshow' ? <span className="text-muted">Did not arrive</span> : r.outcome === 'left' ? <span className="text-muted">Left without seeing the doctor{paid ? ` · ${money(paid.amountPaise)} paid` : ''}</span> : (
+      return <div className="text-xs">{r.kind === 'noshow' ? <span className="text-muted">Did not arrive</span> : r.outcome === 'left' ? <span className="text-muted">Left without seeing the doctor{paid ? ` · ${money(paid.amountPaise)} paid` : ''}</span> : (
         <div className="flex flex-wrap gap-1">{r.recommendations.length ? r.recommendations.map((x: any) => <Chip key={x.id} tone={x.kind === 'procedure' ? 'sky' : x.kind === 'investigation' ? 'clay' : 'amber'}>{x.kind === 'procedure' ? x.procedure ?? 'Procedure' : x.kind === 'investigation' ? `Test: ${x.notes}` : `Review ${x.dueOn ? fmtDate(x.dueOn) : ''}`}</Chip>) : <span className="text-muted">Medicines only</span>}</div>)}
         {adj && <div className="mt-1"><Chip tone="amber">{adj.status}{adj.reason ? ` · ${adj.reason}` : ''}</Chip></div>}</div>; } },
     { key: 'action', label: '', fixed: true, align: 'right', cell: (r) => { const paid = paidOf(r);
@@ -459,7 +459,7 @@ function HistoryPanel({ find, onBook }: { canDesk: boolean; find: string; onBook
         loading={h.isLoading && !badDates} error={h.error} onRetry={() => h.refetch()} onRow={(r) => nav(`/patients/${r.patient.id}`)}
         search={{ placeholder: 'Search all days: name, phone or token' }} sort={{ key: 'date', dir: -1 }}
         filters={[PERIOD, SHOW, ...(docs.length > 1 ? [DOC] : [])]}
-        toolbar={period === 'custom' && <span className="inline-flex items-center gap-1.5 text-[12.5px] text-muted">
+        toolbar={period === 'custom' && <span className="inline-flex items-center gap-1.5 text-xs text-muted">
           <DateInput aria-label="From date" className={`dt-select ${badDates ? '!border-rose' : ''}`} value={custom.from} max={t0} onChange={(e) => setDate('from', e.target.value)} />to
           <DateInput aria-label="To date" className={`dt-select ${badDates ? '!border-rose' : ''}`} value={custom.to} max={t0} onChange={(e) => setDate('to', e.target.value)} /></span>}
         empty={{ title: badDates ? 'Check the dates' : 'Nothing found for this period', hint: badDates ? 'The “from” date is after the “to” date.' : 'Try a longer period, or Everything under Show.' }} />
@@ -483,9 +483,9 @@ export const ageFrom = (dob: string, now = new Date()) => { const [y, m, d] = do
 /** One numbered part of check-in: the number, a title that reads first, one line of help, then the fields. */
 function Sec({ title, hint, aside, compact = false, children }: { title: React.ReactNode; hint?: string; aside?: React.ReactNode; compact?: boolean; children: React.ReactNode }) {
   return (
-    <section className={`flex flex-col rounded-[18px] bg-surface ring-1 ring-line ${compact ? 'gap-2.5 px-5 py-3.5' : 'gap-4 p-5'}`}>
+    <section className={`flex flex-col rounded-3xl bg-surface ring-1 ring-line ${compact ? 'gap-2.5 px-5 py-3.5' : 'gap-4 p-5'}`}>
       <div className="flex items-start gap-3">
-        <div className="min-w-0 flex-1"><h3 className="text-[16px] font-extrabold leading-tight text-ink">{title}</h3>{hint && <p className="mt-0.5 text-[13px] text-muted">{hint}</p>}</div>
+        <div className="min-w-0 flex-1"><h3 className="text-lg font-extrabold leading-tight text-ink">{title}</h3>{hint && <p className="mt-0.5 text-sm text-muted">{hint}</p>}</div>
         {aside}
       </div>
       {children}
@@ -496,9 +496,9 @@ function Sec({ title, hint, aside, compact = false, children }: { title: React.R
 /** Joined buttons for one choice out of a few (sex, payment method). */
 function Seg({ label, value, options, onChange, full = false }: { label: string; value: string; options: [string, string][]; onChange: (v: string) => void; full?: boolean }) {
   return (
-    <div role="radiogroup" aria-label={label} className={`${full ? 'flex w-full' : 'inline-flex'} gap-0.5 rounded-[11px] bg-surface-2 p-[3px]`}>
+    <div role="radiogroup" aria-label={label} className={`${full ? 'flex w-full' : 'inline-flex'} gap-0.5 rounded-3xl bg-surface-2 p-[3px]`}>
       {options.map(([v, l]) => <button key={v} type="button" role="radio" aria-checked={value === v} onClick={() => onChange(v)}
-        className={`h-9 flex-1 rounded-[8px] px-4 text-[13px] font-bold transition-colors ${value === v ? 'bg-surface text-ink shadow-[0_1px_2px_rgba(16,32,24,.14),0_0_0_1px_rgba(16,32,24,.06)]' : 'text-ink-2 hover:text-ink'}`}>{l}</button>)}
+        className={`h-9 flex-1 rounded-xl px-4 text-sm font-bold transition-colors ${value === v ? 'bg-surface text-ink shadow-[0_1px_2px_rgba(16,32,24,.14),0_0_0_1px_rgba(16,32,24,.06)]' : 'text-ink-2 hover:text-ink'}`}>{l}</button>)}
     </div>
   );
 }
@@ -631,7 +631,7 @@ export function ArrivalSheet({ init, cfg, perms, todayAppts, waitingByDoctor, on
     <div key={f.key} className="min-w-0"><Label htmlFor={`v-${f.key}`} required={f.key === 'weight_kg' && !reports}>{f.label}</Label>
                       <div className="relative"><input id={`v-${f.key}`} aria-invalid={!!bad} style={{ paddingRight: (f.unit?.length ?? 0) > 2 ? 58 : 40 }} className={`input ${bad ?'!shadow-[inset_0_0_0_1.5px_var(--color-rose)]' : ''}`} inputMode={f.type === 'number' ? 'decimal' : 'text'} placeholder={f.key === 'bp' ? f.ph ?? '' : ''} value={vit[f.key] ?? ''} maxLength={f.type === 'number' || f.key === 'bp' ? 7 : 20}
                         onChange={(e) => setVit({ ...vit, [f.key]: f.type === 'number' ? e.target.value.replace(/[^\d.]/g, '').replace(/(\..*)\./g, '$1') : f.key === 'bp' ? e.target.value.replace(/[^\d/]/g, '') : e.target.value })} />
-                        <span className="pointer-events-none absolute right-3 top-1/2 -translate-y-1/2 text-[12px] font-semibold text-muted">{f.unit}</span></div></div>
+                        <span className="pointer-events-none absolute right-3 top-1/2 -translate-y-1/2 text-xs font-semibold text-muted">{f.unit}</span></div></div>
   ); };
 
   const basicsEl = isFirst && (<>
@@ -659,19 +659,19 @@ export function ArrivalSheet({ init, cfg, perms, todayAppts, waitingByDoctor, on
                 {basicsEl}
               </Sec>
             ) : (
-              <section aria-label="Patient" className="flex flex-col gap-3 rounded-[18px] bg-surface px-5 py-4 ring-1 ring-line">
+              <section aria-label="Patient" className="flex flex-col gap-3 rounded-3xl bg-surface px-5 py-4 ring-1 ring-line">
                <div className="flex items-center gap-4">
                 <div className="min-w-0 flex-1">
-                  <div className="flex flex-wrap items-center gap-2"><b className="text-[19px] font-extrabold leading-tight">{p?.fullName ?? init.name}</b><FlagChips flags={p?.flags} />
+                  <div className="flex flex-wrap items-center gap-2"><b className="text-xl font-extrabold leading-tight">{p?.fullName ?? init.name}</b><FlagChips flags={p?.flags} />
                     {tl.data && (tl.data.visits.length ? <Chip tone="sage">Returning · visit {tl.data.visits.length + 1}</Chip> : <Chip tone="amber">First visit</Chip>)}
                     {appt && <Chip tone="sky">Booked {appt.window?.startTime ? fmtTime(appt.window.startTime) : ''}{doctorName(appt.window?.practitionerId) ? ` · ${doctorName(appt.window?.practitionerId)}` : ''}</Chip>}</div>
-                  <div className="mt-0.5 text-[13px] text-muted">{p ? [p.patientNo, p.phone ?? 'no phone', !isFirst && p.ageYears ? `${p.ageYears} ${p.sex ?? ''}` : null, p.locality, lastV ? `Last seen ${lastDays === 0 ? 'today' : `${lastDays} day${lastDays === 1 ? '' : 's'} ago`}` : null].filter(Boolean).join(' · ') : sug.isError ? '' : 'loading…'}</div>
+                  <div className="mt-0.5 text-sm text-muted">{p ? [p.patientNo, p.phone ?? 'no phone', !isFirst && p.ageYears ? `${p.ageYears} ${p.sex ?? ''}` : null, p.locality, lastV ? `Last seen ${lastDays === 0 ? 'today' : `${lastDays} day${lastDays === 1 ? '' : 's'} ago`}` : null].filter(Boolean).join(' · ') : sug.isError ? '' : 'loading…'}</div>
                   {[sug, tl, ordersQ].some((x) => x.isError && !x.data) && <LoadError what="everything about this patient" className="!justify-start !px-0 !py-1.5" onRetry={() => [sug, tl, ordersQ].forEach((x) => { if (x.isError) void x.refetch(); })} />}
-                  {openPlans.length > 0 && <div className="mt-1 text-[12.5px] text-ink-2">Open plan: {openPlans.map((r: any) => r.kind === 'procedure' ? 'procedure' : r.kind === 'followup' ? `review ${r.dueOn ? fmtDate(r.dueOn) : ''}` : `test ${r.notes}`).join(', ')}</div>}
+                  {openPlans.length > 0 && <div className="mt-1 text-xs text-ink-2">Open plan: {openPlans.map((r: any) => r.kind === 'procedure' ? 'procedure' : r.kind === 'followup' ? `review ${r.dueOn ? fmtDate(r.dueOn) : ''}` : `test ${r.notes}`).join(', ')}</div>}
                 </div>
                 {!init.patientId && <button className="btn btn-ghost shrink-0" onClick={() => { setPatientId(undefined); setBack(null); }}>Change</button>}
                </div>
-               {heldEnc && !init.reports && <div className="rounded-[12px] bg-amber-soft px-3.5 py-2.5 text-[13px]" role="status">
+               {heldEnc && !init.reports && <div className="rounded-3xl bg-amber-soft px-3.5 py-2.5 text-sm" role="status">
                  {back === null ? <div className="flex flex-wrap items-center gap-2"><span className="min-w-0 flex-1"><b>Back with reports?</b> Tests ordered {fmtDate((heldTests[0] as any).orderedAt)}: {heldTests.flatMap((o) => o.tests.map((t) => t.name)).join(', ')}.</span>
                    <button type="button" className="btn btn-sm btn-primary" onClick={() => setBack(true)}>Yes, back with reports</button><button type="button" className="btn btn-sm" onClick={() => setBack(false)}>No, something new</button></div>
                  : back ? <div className="flex flex-col gap-1.5">
@@ -689,7 +689,7 @@ export function ArrivalSheet({ init, cfg, perms, todayAppts, waitingByDoctor, on
 
             {/* complaints */}
             <Sec title={reports ? 'Complaints' : <Required>Complaints</Required>}>
-              {reports && <div className="rounded-[12px] bg-amber-soft px-3.5 py-2.5 text-[13px] text-amber"><b>Back with reports:</b> {reports.tests}. No new complaint is needed; the doctor opens the same consultation.{reports.free ? ' Within the free-return days, so no fee unless the visit type says otherwise.' : ' Outside the free-return days: the usual fee applies.'}</div>}
+              {reports && <div className="rounded-3xl bg-amber-soft px-3.5 py-2.5 text-sm text-amber"><b>Back with reports:</b> {reports.tests}. No new complaint is needed; the doctor opens the same consultation.{reports.free ? ' Within the free-return days, so no fee unless the visit type says otherwise.' : ' Outside the free-return days: the usual fee applies.'}</div>}
               <div className="flex flex-col gap-2">
                 {list.map((c, i) => (
                   <div key={i} className="grid grid-cols-[minmax(0,1fr)_150px_40px] items-center gap-2.5 anim-scale-in">
@@ -708,14 +708,14 @@ export function ArrivalSheet({ init, cfg, perms, todayAppts, waitingByDoctor, on
 
             {/* vitals */}
             <Sec title="Vitals" compact
-              aside={bmi ? <span className="rounded-[8px] bg-clay-soft px-2.5 py-1 text-[12px] font-bold text-clay-ink">BMI {bmi}</span> : undefined}>
+              aside={bmi ? <span className="rounded-xl bg-clay-soft px-2.5 py-1 text-xs font-bold text-clay-ink">BMI {bmi}</span> : undefined}>
               {wf && <div className="flex flex-wrap items-end gap-3"><div className="w-44">{vitalField(wf)}</div>
                 {lastKg && !vit.weight_kg && <button type="button" className="btn btn-sm mb-1 border-dashed" onClick={() => setVit({ ...vit, weight_kg: String(lastKg) })}>Last {lastKg} kg · {lastDays} day{lastDays === 1 ? '' : 's'} ago</button>}
-                {others.length > 0 && <button type="button" className="mb-1 ml-auto text-[13.5px] font-semibold text-clay hover:underline" onClick={() => setMoreVitals(!moreVitals)}>{open ? 'Hide more vitals' : '+ More vitals'}</button>}</div>}
+                {others.length > 0 && <button type="button" className="mb-1 ml-auto text-sm font-semibold text-clay hover:underline" onClick={() => setMoreVitals(!moreVitals)}>{open ? 'Hide more vitals' : '+ More vitals'}</button>}</div>}
               {open && <div className="grid grid-cols-2 gap-2.5 sm:grid-cols-4">
                 {others.map((f) => vitalField(f))}
               </div>}
-              {badVital && <p className="-mt-1 text-[12.5px] font-semibold text-rose">{badVital}</p>}
+              {badVital && <p className="-mt-1 text-xs font-semibold text-rose">{badVital}</p>}
             </Sec>
 
             {/* existing conditions: optional, asked once on the first visit */}
@@ -731,35 +731,35 @@ export function ArrivalSheet({ init, cfg, perms, todayAppts, waitingByDoctor, on
           </div>
 
           {/* the rail: doctor, fee and the one button, always in view */}
-          <aside aria-label="Visit and fee" className="flex flex-col gap-4 rounded-[18px] bg-surface p-5 ring-1 ring-line shadow-[0_24px_50px_-30px_rgba(16,32,24,.35)] lg:sticky lg:top-0">
-            <h3 className="text-[18px] font-extrabold">Visit</h3>
+          <aside aria-label="Visit and fee" className="flex flex-col gap-4 rounded-3xl bg-surface p-5 ring-1 ring-line shadow-[0_24px_50px_-30px_rgba(16,32,24,.35)] lg:sticky lg:top-0">
+            <h3 className="text-2xl font-extrabold">Visit</h3>
             {onDuty.length > 1 && <div><span className="label"><Required>Doctor</Required></span>
               <div role="radiogroup" aria-label="Doctor" className="flex flex-col gap-1.5">
                 {cfg?.practitioners.map((x: any) => { const on = practitionerId === x.id; return (
-                  <button key={x.id} type="button" role="radio" aria-checked={on} disabled={!working(x.id)} onClick={() => setPractitionerId(x.id)} className={`grid w-full grid-cols-[16px_minmax(0,1fr)_auto] items-center gap-2.5 rounded-[12px] px-3 py-2.5 text-left text-[13.5px] font-semibold text-ink disabled:cursor-not-allowed disabled:opacity-50 ${on ? 'bg-clay-soft/50 ring-[1.5px] ring-clay' : 'ring-1 ring-line hover:bg-surface-2'}`}>
-                    <i className={`h-4 w-4 rounded-full ${on ? 'shadow-[inset_0_0_0_5px_var(--color-clay)]' : 'shadow-[inset_0_0_0_1.5px_var(--color-line-2)]'}`} /><span className="truncate">{x.name}</span><span className="text-[12.5px] font-medium text-muted">{!working(x.id) ? 'not working now' : lastV?.practitionerId === x.id ? <span className="font-semibold text-clay">Last seen</span> : ''}</span></button>); })}
+                  <button key={x.id} type="button" role="radio" aria-checked={on} disabled={!working(x.id)} onClick={() => setPractitionerId(x.id)} className={`grid w-full grid-cols-[16px_minmax(0,1fr)_auto] items-center gap-2.5 rounded-3xl px-3 py-2.5 text-left text-sm font-semibold text-ink disabled:cursor-not-allowed disabled:opacity-50 ${on ? 'bg-clay-soft/50 ring-[1.5px] ring-clay' : 'ring-1 ring-line hover:bg-surface-2'}`}>
+                    <i className={`h-4 w-4 rounded-full ${on ? 'shadow-[inset_0_0_0_5px_var(--color-clay)]' : 'shadow-[inset_0_0_0_1.5px_var(--color-line-2)]'}`} /><span className="truncate">{x.name}</span><span className="text-xs font-medium text-muted">{!working(x.id) ? 'not working now' : lastV?.practitionerId === x.id ? <span className="font-semibold text-clay">Last seen</span> : ''}</span></button>); })}
               </div></div>}
             <div><Label htmlFor="visit-type" required>Visit type</Label>
               <Select id="visit-type" className="input" value={chosen} onChange={(e) => setCat(e.target.value)}>{cfg?.feeCategories.map((c: any) => <option key={c.code} value={c.code}>{c.name} · {money(c.amountPaise)}</option>)}</Select>
-              {facts && <p className="mt-1.5 text-[12.5px] text-muted">{facts.days_since_last_paid_consult < 9999 ? `Last paid consultation ${facts.days_since_last_paid_consult} days ago` : 'No paid consultation before'} → {sug.data.suggested.name}.</p>}</div>
+              {facts && <p className="mt-1.5 text-xs text-muted">{facts.days_since_last_paid_consult < 9999 ? `Last paid consultation ${facts.days_since_last_paid_consult} days ago` : 'No paid consultation before'} → {sug.data.suggested.name}.</p>}</div>
             {taking && <div className="flex flex-col gap-2.5"><span className="label !mb-0">Paid by</span>
               {pays.map((x, i) => (
                 <div key={i} className={`flex flex-col gap-1.5 ${i ? 'border-t border-line pt-2.5' : ''}`}>
                   <div className="flex items-center gap-1.5"><Seg full label={`Payment ${i + 1} method`} value={x.method} options={[['cash', 'Cash'], ['upi', 'UPI'], ['card', 'Card'], ['bank', 'Bank']]} onChange={(m) => setPay(i, { method: m })} />
                     {pays.length > 1 && <button type="button" className="btn btn-ghost btn-icon shrink-0" aria-label={`Remove payment ${i + 1}`} onClick={() => setPays(pays.filter((_, j) => j !== i))}><Icon name="x" className="h-4 w-4" /></button>}</div>
                   <div className={`grid gap-1.5 ${amt ? 'grid-cols-[minmax(0,1fr)_minmax(0,1.4fr)]' : ''}`}>
-                    {amt && <div><span className="label !text-[11.5px]">{pays.length > 1 ? 'Amount' : 'Collect now'}</span><MoneyInput label={`Payment ${i + 1} amount`} value={x.amount ?? String(amtOf(i) / 100)} onChange={(v) => setPay(i, { amount: v })} /></div>}
-                    {x.method !== 'cash' && <div><span className="label !text-[11.5px]">{x.method === 'upi' ? 'UPI transaction ID *' : x.method === 'card' ? 'Card approval no. *' : 'Bank reference'}</span><input className="input min-w-0" aria-label={`Payment ${i + 1} reference`} maxLength={60} value={x.ref} onChange={(e) => setPay(i, { ref: e.target.value })} /></div>}
+                    {amt && <div><span className="label !text-xs">{pays.length > 1 ? 'Amount' : 'Collect now'}</span><MoneyInput label={`Payment ${i + 1} amount`} value={x.amount ?? String(amtOf(i) / 100)} onChange={(v) => setPay(i, { amount: v })} /></div>}
+                    {x.method !== 'cash' && <div><span className="label !text-xs">{x.method === 'upi' ? 'UPI transaction ID *' : x.method === 'card' ? 'Card approval no. *' : 'Bank reference'}</span><input className="input min-w-0" aria-label={`Payment ${i + 1} reference`} maxLength={60} value={x.ref} onChange={(e) => setPay(i, { ref: e.target.value })} /></div>}
                   </div>
                 </div>))}
-              {!amt && <button type="button" className="self-start text-[13px] font-semibold text-clay hover:underline" onClick={() => setPartOpen(true)}>Part payment or split</button>}
-              {amt && pays.length < 4 && <button type="button" className="self-start text-[13px] font-semibold text-clay hover:underline" onClick={() => setPays([...pays.map((x, i) => ({ ...x, amount: x.amount ?? String(amtOf(i) / 100) })), { method: pays.some((x) => x.method === 'cash') ? 'upi' : 'cash', amount: fee > collect ? String((fee - collect) / 100) : '', ref: '' }])}>+ Split across another mode</button>}
-              {pays.length > 1 && <p className={`text-[12.5px] font-semibold ${collect === fee ? 'text-sage' : 'text-amber'}`}>{pays.map((x, i) => `${money(amtOf(i))} ${MODE[x.method]}`).join(' + ')} = {money(collect)} of {money(fee)}</p>}
+              {!amt && <button type="button" className="self-start text-sm font-semibold text-clay hover:underline" onClick={() => setPartOpen(true)}>Part payment or split</button>}
+              {amt && pays.length < 4 && <button type="button" className="self-start text-sm font-semibold text-clay hover:underline" onClick={() => setPays([...pays.map((x, i) => ({ ...x, amount: x.amount ?? String(amtOf(i) / 100) })), { method: pays.some((x) => x.method === 'cash') ? 'upi' : 'cash', amount: fee > collect ? String((fee - collect) / 100) : '', ref: '' }])}>+ Split across another mode</button>}
+              {pays.length > 1 && <p className={`text-xs font-semibold ${collect === fee ? 'text-sage' : 'text-amber'}`}>{pays.map((x, i) => `${money(amtOf(i))} ${MODE[x.method]}`).join(' + ')} = {money(collect)} of {money(fee)}</p>}
             </div>}
-            {!taking && <p className="border-t border-dashed border-line-2 pt-3.5 text-[12.5px] font-semibold text-ink-2">{fee === 0 ? `Nothing to collect for ${catRow?.name?.split(' (')[0] ?? 'this visit'}` : 'No fee · back with reports'}</p>}
-            {short && <label className="-mt-2 flex cursor-pointer items-start gap-2 rounded-[10px] bg-amber-soft px-3 py-2 text-[12.5px] font-semibold text-amber"><input type="checkbox" className="mt-0.5 h-4 w-4 shrink-0 accent-clay" checked={partOk} onChange={(e) => setPartOk(e.target.checked)} />Fee is {money(fee)}. Taking {money(collect)} leaves {money(fee - collect)} due.</label>}
-            <p role="status" className="min-h-[18px] text-[12.5px] font-semibold text-amber">{blocker}</p>
-            <button className="btn btn-primary !h-12 w-full justify-center text-[15px]" disabled={submit.isPending || !!blocker} onClick={() => submit.mutate()}><Icon name="check" />Check in{taking ? ` · ${money(collect)}` : ''}</button>
+            {!taking && <p className="border-t border-dashed border-line-2 pt-3.5 text-xs font-semibold text-ink-2">{fee === 0 ? `Nothing to collect for ${catRow?.name?.split(' (')[0] ?? 'this visit'}` : 'No fee · back with reports'}</p>}
+            {short && <label className="-mt-2 flex cursor-pointer items-start gap-2 rounded-2xl bg-amber-soft px-3 py-2 text-xs font-semibold text-amber"><input type="checkbox" className="mt-0.5 h-4 w-4 shrink-0 accent-clay" checked={partOk} onChange={(e) => setPartOk(e.target.checked)} />Fee is {money(fee)}. Taking {money(collect)} leaves {money(fee - collect)} due.</label>}
+            <p role="status" className="min-h-[18px] text-xs font-semibold text-amber">{blocker}</p>
+            <button className="btn btn-primary !h-12 w-full justify-center text-md" disabled={submit.isPending || !!blocker} onClick={() => submit.mutate()}><Icon name="check" />Check in{taking ? ` · ${money(collect)}` : ''}</button>
           </aside>
         </div>
       </div>
@@ -825,7 +825,7 @@ function CheckoutList({ visits, canDesk, canForce, part }: { visits: any[]; canD
         const Item = ({ tag, tone, title, sub, rs, action, onAction, extra, note, more = [] }: { note?: React.ReactNode; tag: string; tone: 'sky' | 'clay' | 'amber'; title: string; sub?: React.ReactNode; rs: any[]; action?: string; onAction?: () => void; extra?: React.ReactNode; more?: { label: string; onClick: () => void }[] }) => {
           const pending = rs.filter((r) => r.status === 'open'); const ids = pending.map((r) => r.id); const call = tag !== 'tests';
           return pending.length === 0
-            ? <div className="flex flex-wrap items-center gap-2 rounded-2xl px-3 py-2 text-sm"><Chip>{rs[0]?.status === 'scheduled' ? 'booked' : 'done'}</Chip><span className="min-w-0 flex-1 text-muted">{title} · {doneLabel(rs[0])}{sub && <span className="block text-[12.5px]">{sub}</span>}</span>{canDesk && extra}{canDesk && action?.startsWith('Collect') && <button className="btn btn-sm btn-primary" onClick={onAction}>{action}</button>}{canDesk && more.length > 0 ? <MoreMenu items={more} /> : <Icon name="check" className="h-4 w-4 text-muted" />}{note}</div>
+            ? <div className="flex flex-wrap items-center gap-2 rounded-2xl px-3 py-2 text-sm"><Chip>{rs[0]?.status === 'scheduled' ? 'booked' : 'done'}</Chip><span className="min-w-0 flex-1 text-muted">{title} · {doneLabel(rs[0])}{sub && <span className="block text-xs">{sub}</span>}</span>{canDesk && extra}{canDesk && action?.startsWith('Collect') && <button className="btn btn-sm btn-primary" onClick={onAction}>{action}</button>}{canDesk && more.length > 0 ? <MoreMenu items={more} /> : <Icon name="check" className="h-4 w-4 text-muted" />}{note}</div>
             : <div className="flex flex-wrap items-center gap-2 rounded-2xl bg-surface/70 px-3 py-2.5 text-sm"><Chip tone={tone}>{tag}</Chip><span className="min-w-0 grow basis-56"><b>{title}</b>{sub && <span className="text-muted"> · {sub}</span>}</span>
               {canDesk && <span className="ml-auto flex items-center gap-2">{extra}{action && <button className="btn btn-sm btn-primary" disabled={upd.isPending} onClick={onAction}>{action}</button>}
                 <MoreMenu items={[...more, ...(call ? [{ label: 'Not today · call in 3 days', onClick: () => later(pending, v.patient.id, 3) }, { label: 'Not today · call in a week', onClick: () => later(pending, v.patient.id, 7) }, { label: 'Not today · call in a month', onClick: () => later(pending, v.patient.id, 30) }] : [{ label: 'Explain later', onClick: () => later(pending, v.patient.id, 0) }]),
@@ -833,7 +833,7 @@ function CheckoutList({ visits, canDesk, canForce, part }: { visits: any[]; canD
         };
         return (
           <div key={v.id} className={bare ? '' : 'card !p-4'}>
-            <div className={`flex flex-wrap items-center gap-2 ${bare ? 'hidden' : ''}`}><b className="text-[16px]">{v.patient.fullName}</b><FlagChips flags={v.patient.flags} /><span className="text-xs text-muted">{v.opNumber} · seen {v.completedAt ? hhmm(v.completedAt) : ''}{v.doctor ? ` by ${v.doctor}` : ''}{v.patient.phone ? ` · ${v.patient.phone}` : ''}</span><span className="ml-auto" />{open.length ? <Chip tone="amber">{open.length} open</Chip> : <Chip>ready to close</Chip>}</div>
+            <div className={`flex flex-wrap items-center gap-2 ${bare ? 'hidden' : ''}`}><b className="text-lg">{v.patient.fullName}</b><FlagChips flags={v.patient.flags} /><span className="text-xs text-muted">{v.opNumber} · seen {v.completedAt ? hhmm(v.completedAt) : ''}{v.doctor ? ` by ${v.doctor}` : ''}{v.patient.phone ? ` · ${v.patient.phone}` : ''}</span><span className="ml-auto" />{open.length ? <Chip tone="amber">{open.length} open</Chip> : <Chip>ready to close</Chip>}</div>
             <div className={`space-y-1.5 ${bare ? '' : 'mt-2.5'}`}>
               {show('procedures') && procs.map((r) => {
                 const c = courses.find((x) => x.recommendationId === r.id);
@@ -900,7 +900,7 @@ function ReportsQueue({ orders, visits, canDesk, freeDays, onArrive, onSendIn, f
         return (
           <div key={o.key} className="card flex flex-wrap items-center gap-x-4 gap-y-2 !py-3">
             <div className="min-w-0 flex-1">
-              <div className="flex flex-wrap items-center gap-2"><b className="text-[14px]">{o.patient.fullName}</b><span className="text-xs text-muted">{o.patient.patientNo}{o.doctor ? ` · ${o.doctor}` : ''} · ordered {fmtDate(o.orderedAt)}</span>
+              <div className="flex flex-wrap items-center gap-2"><b className="text-base">{o.patient.fullName}</b><span className="text-xs text-muted">{o.patient.patientNo}{o.doctor ? ` · ${o.doctor}` : ''} · ordered {fmtDate(o.orderedAt)}</span>
                 {o.late.length > 0 && <Chip tone="rose">overdue: {o.late.join(', ')}</Chip>}{o.state === 'ready' && <Chip tone="sage">all results in</Chip>}{o.state === 'partial' && <Chip tone="amber">{o.got} of {o.tests.length} in</Chip>}{o.state === 'pending' && <Chip>waiting for the lab</Chip>}{['reviewed', 'doctor_call'].includes(o.state) && <Chip tone="sky">reviewed · patient to be told</Chip>}</div>
               <div className="mt-0.5 text-xs text-muted">{o.tests.map((t: any) => `${t.name} (${t.receivedAt ? 'in' : t.expectedOn ? `expected ${fmtDate(t.expectedOn)}` : 'pending'})`).join(' · ')}</div>
             </div>

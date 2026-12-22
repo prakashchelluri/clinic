@@ -4,6 +4,7 @@ import { useOutletContext } from 'react-router';
 import { get, post, qc, errText } from './api';
 import { can } from './App';
 import { Chip, Icon, LoadError, MoneyInput, Section, Skeleton, ask, fmtDate, money, toPaise, toast } from './ui';
+import { Stale } from './table';
 
 const ROWS: [string, string][] = [['consultation', 'Consultations'], ['procedure', 'Procedures'], ['pharmacy', 'Pharmacy'], ['other', 'Advances & other'], ['refunds', 'Refunds given back']];
 
@@ -28,7 +29,7 @@ export function EndOfDay({ day }: { day: string }) {
   const untyped = d.countKeys.filter((k: string) => (diary[k] ?? '') === '');
   return (
     <div className="space-y-4">
-      {q.isError && <LoadError what="the latest figures; what you see may be out of date" onRetry={() => q.refetch()} />}
+      {q.isError && <Stale onRetry={() => q.refetch()} />}
       {locked && <div className="card flex items-center gap-2 text-sm"><Icon name="lock" className="h-4 w-4" />Closed by {d.closed.closedBy} on {fmtDate(d.closed.createdAt)}. This day takes no new payments; a mistake is put right by a refund today.</div>}
       <Section title="Money collected">
         <div className="overflow-x-auto"><table className="table min-w-[560px]"><thead><tr><th className="pl-4">Type</th><th className="text-right">Cash</th><th className="text-right">UPI</th><th className="text-right">Card</th><th className="text-right">EMI / other</th><th className="text-right pr-4">Total</th></tr></thead>

@@ -43,7 +43,7 @@ export function SendIn({ ok, why, onClick, small = true }: { ok: boolean; why: s
   return <><button className={`fd-send btn ${small ? 'btn-sm' : ''} btn-primary`} disabled={!ok} title={why} onClick={onClick}>
     <span className="fd-door"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.6" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M4 12h12M11 6l6 6-6 6" /></svg></span>
     {!ok && why.startsWith('Room') ? 'Room full' : 'Send in'}</button>
-    {!ok && why !== 'Send the patient in to the doctor' && <span className="self-center text-[12.5px] font-medium text-amber">{why}</span>}</>;
+    {!ok && why !== 'Send the patient in to the doctor' && <span className="self-center text-xs font-medium text-amber">{why}</span>}</>;
 }
 
 /** The stage tiles: one ink drop slides and stretches to the chosen stage; a count that goes up pulses once. */
@@ -66,7 +66,7 @@ export function StageStrip({ items, tab, onTab, extra }: { items: [string, strin
       {items.map(([k, l, n, hot, sub]) => (
         <button key={`${k}:${pulse[k] ?? 0}`} data-k={k} role="tab" aria-selected={tab === k} className={`fd-tile shrink-0 ${pulse[k] ? 'fd-pulse' : ''}`} onClick={() => onTab(k)}>
           <span className="fd-lbl">{l}</span>
-          <span className={`text-[22px] font-extrabold leading-none tabular-nums ${hot && tab !== k ? 'text-clay' : ''}`}><Num value={n} /></span>{sub && <span className="fd-sub">{sub}</span>}</button>))}
+          <span className={`text-2xl font-extrabold leading-none tabular-nums ${hot && tab !== k ? 'text-clay' : ''}`}><Num value={n} /></span>{sub && <span className="fd-sub">{sub}</span>}</button>))}
       {extra}
     </div>);
 }
@@ -78,7 +78,7 @@ function Step({ i = 0, state, title, meta, last, children }: { i?: number; state
     <li className="grid grid-cols-[22px_minmax(0,1fr)] gap-x-3.5">
       <div className="flex flex-col items-center" style={{ '--i': i } as React.CSSProperties}><i className={`fd-dot mt-[3px] h-3.5 w-3.5 shrink-0 rounded-full ${dot} ${state === 'skip' ? 'opacity-50' : ''}`} />{!last && <i className={`fd-rail min-h-[18px] w-0.5 flex-1 ${state === 'done' ? 'bg-clay' : 'bg-line'}`} />}</div>
       <div className={`min-w-0 ${last ? '' : 'pb-4'}`}>
-        <div className={`flex flex-wrap items-baseline gap-x-2 text-[14px] font-bold ${state === 'next' || state === 'skip' ? 'text-muted' : ''}`}>{title}{meta && <span className="text-[12.5px] font-medium text-muted">{meta}</span>}</div>
+        <div className={`flex flex-wrap items-baseline gap-x-2 text-base font-bold ${state === 'next' || state === 'skip' ? 'text-muted' : ''}`}>{title}{meta && <span className="text-xs font-medium text-muted">{meta}</span>}</div>
         {children}
       </div>
     </li>);
@@ -119,33 +119,33 @@ export function JourneyPanel({ v, order, screening, inLine, arrangeSlot, canDesk
   const prc: [StepState, string] = !seen ? ['next', ''] : openProcs ? ['now', `${openProcs} pending`] : ['done', 'none pending'];
   // the desk's buttons, once the doctor has finished and something is still to be done or shown
   const arranged = !!arrangeSlot && seen && (open.length > 0 || procs.length > 0);
-  const list = (rows: any[]) => <ul className="mt-1 space-y-2 text-[13px]">{rows.map((r: any) => { const p = procState(r);
+  const list = (rows: any[]) => <ul className="mt-1 space-y-2 text-sm">{rows.map((r: any) => { const p = procState(r);
     return <li key={r.id} className="flex flex-wrap items-center gap-x-2 gap-y-1">
       <span className="flex min-w-0 flex-1 items-start gap-2"><i className={`mt-1.5 h-2 w-2 shrink-0 rounded-full ${p.icon === 'sage' ? 'bg-sage' : p.icon === 'rose' ? 'bg-rose' : p.icon === 'amber' ? 'bg-amber' : 'bg-line-2'}`} />
-        <span className="min-w-0"><b className="text-ink">{recName(r)}</b><div className={`text-[12.5px] ${p.tone}`}>{p.text}</div>{p.sub && <div className="text-[12px] text-muted">{p.sub}</div>}</span></span>
+        <span className="min-w-0"><b className="text-ink">{recName(r)}</b><div className={`text-xs ${p.tone}`}>{p.text}</div>{p.sub && <div className="text-xs text-muted">{p.sub}</div>}</span></span>
       {p.action && canDesk && <button className="btn btn-sm" onClick={() => nav(`/patients/${v.patient.id}`)}>{p.action}</button>}
     </li>; })}</ul>;
 
   return (
     <Drawer onClose={onClose} width="max-w-md"
-      title={<span className="flex flex-wrap items-center gap-2"><span className="rounded-lg bg-paper-2 px-2 py-0.5 text-[14px] font-extrabold tabular-nums">{v.opNumber}</span><button type="button" className="text-left hover:underline" onClick={() => nav(`/patients/${v.patient.id}`)}>{v.patient.fullName}</button><FlagChips flags={v.patient.flags} /></span>}
+      title={<span className="flex flex-wrap items-center gap-2"><span className="rounded-lg bg-paper-2 px-2 py-0.5 text-base font-extrabold tabular-nums">{v.opNumber}</span><button type="button" className="text-left hover:underline" onClick={() => nav(`/patients/${v.patient.id}`)}>{v.patient.fullName}</button><FlagChips flags={v.patient.flags} /></span>}
       subtitle={[[v.patient.ageYears, v.patient.sex].filter(Boolean).join(' '), v.patient.patientNo, v.patient.phone].filter(Boolean).join(' · ')}>
       <div className="flex flex-1 flex-col gap-4">
 
       {action}
       <PatientActions patientId={v.patient.id} name={v.patient.fullName} billKey={keyHint} />
       {/* what the patient came with, on its own; vitals live on the patient profile */}
-      {complaints.length > 0 && <section><div className="mb-1.5 text-[12.5px] font-semibold text-muted">Complaints</div><div className="flex flex-wrap gap-1.5">{complaints.map((c) => <Chip key={c}>{c}</Chip>)}</div></section>}
+      {complaints.length > 0 && <section><div className="mb-1.5 text-xs font-semibold text-muted">Complaints</div><div className="flex flex-wrap gap-1.5">{complaints.map((c) => <Chip key={c}>{c}</Chip>)}</div></section>}
       <ol className="m-0 list-none p-0">
         <Step i={0} state="done" title="Checked in" meta={`${hhmm(v.arrivedAt)} · ${v.category}`} />
         {screened && <Step i={1} state={vit[0]} title={junior ?? 'Junior doctor'} meta={vit[1]}>{toJunior && <div className="mt-2">{toJunior}</div>}</Step>}
         <Step i={2} state={doc[0]} title={v.doctor ?? 'Doctor'} meta={doc[1]}>
-          {seen && v.rxCount > 0 && <div className="mt-0.5 text-[12.5px] text-muted">{plural(v.rxCount, 'medicine')} · the pharmacy has the Rx</div>}
+          {seen && v.rxCount > 0 && <div className="mt-0.5 text-xs text-muted">{plural(v.rxCount, 'medicine')} · the pharmacy has the Rx</div>}
           {canDesk && waiting && (() => { const c = canSend(v); return <div className="mt-2 flex flex-wrap gap-2"><SendIn ok={c.ok} why={c.why} onClick={() => onSendIn(v.id)} />{!screened && toJunior}</div>; })()}
         </Step>
         {tests.length > 0 && <Step i={3} state={tst[0]} title="Tests" meta={tst[1]}>
           {arranged && openTests > 0 && <div className="mt-2">{arrangeSlot('tests')}</div>}
-          <div className="mt-1.5 space-y-1.5 text-[12.5px] text-muted">{tests.map((r: any) => { const t = order?.tests.find((x: any) => x.name === r.notes);
+          <div className="mt-1.5 space-y-1.5 text-xs text-muted">{tests.map((r: any) => { const t = order?.tests.find((x: any) => x.name === r.notes);
             return <div key={r.id} className="flex items-center gap-2"><span className="min-w-0 flex-1"><b className="text-ink">{recName(r)}</b>{t && held && <> · {t.receivedAt ? <b className="text-sage">Report in</b> : t.expectedOn ? `expected ${new Date(t.expectedOn).toLocaleDateString('en-IN', { day: 'numeric', month: 'short' })}` : 'report pending'}</>}</span>
               {canDesk && held && t && !t.receivedAt && <button type="button" className="btn btn-sm shrink-0" onClick={() => setUpload(t.id)}><Icon name="plus" className="h-3.5 w-3.5" />Upload report</button>}</div>; })}
             {held && <div>The consultation stays open until the doctor sees the reports.</div>}</div>
@@ -190,14 +190,14 @@ export function PatientActions({ patientId, name, more = [], billKey }: { patien
         {more.length > 0 && <><button ref={moreBtn} type="button" className="btn !flex-none" aria-haspopup="menu" aria-expanded={moreOpen} onClick={() => setMoreOpen(!moreOpen)}>More<Icon name="chevR" className="h-3.5 w-3.5 rotate-90" /></button>
           <Floating anchor={moreBtn} open={moreOpen} onClose={() => setMoreOpen(false)} width={240}>
             <div role="menu" className="p-1.5">{more.map((m) => <div key={m.label}>{m.gapBefore && <div className="my-1.5 border-t border-line" />}
-              <button type="button" role="menuitem" className={`flex w-full items-center gap-2.5 rounded-[8px] px-2.5 py-2 text-left text-[14px] hover:bg-paper-2 ${m.danger ? 'text-rose' : ''}`} onClick={() => { setMoreOpen(false); m.onClick(); }}>
+              <button type="button" role="menuitem" className={`flex w-full items-center gap-2.5 rounded-xl px-2.5 py-2 text-left text-base hover:bg-paper-2 ${m.danger ? 'text-rose' : ''}`} onClick={() => { setMoreOpen(false); m.onClick(); }}>
                 {m.icon && <Icon name={m.icon} className={`h-4 w-4 ${m.danger ? '' : 'text-muted'}`} />}{m.label}</button></div>)}</div>
           </Floating></>}
       </div>
       {canLab && ordersFailed && <LoadError what="the waiting tests" className="!py-1" onRetry={() => orders.refetch()} />}
-      {picking && waiting.length > 1 && <div className="rounded-[10px] border border-line p-1">{waiting.map(({ o, t }) =>
-        <button key={t.id} type="button" className="flex w-full items-center justify-between rounded-[8px] px-3 py-2 text-left text-[13.5px] hover:bg-surface-2" onClick={() => { setPicking(false); setLab({ o, t: t.id }); }}>
-          <b className="font-semibold">{t.name}</b><span className="text-[12px] text-muted">{t.expectedOn ? `expected ${new Date(t.expectedOn).toLocaleDateString('en-IN', { day: 'numeric', month: 'short' })}` : 'pending'}</span></button>)}</div>}
+      {picking && waiting.length > 1 && <div className="rounded-2xl border border-line p-1">{waiting.map(({ o, t }) =>
+        <button key={t.id} type="button" className="flex w-full items-center justify-between rounded-xl px-3 py-2 text-left text-sm hover:bg-surface-2" onClick={() => { setPicking(false); setLab({ o, t: t.id }); }}>
+          <b className="font-semibold">{t.name}</b><span className="text-xs text-muted">{t.expectedOn ? `expected ${new Date(t.expectedOn).toLocaleDateString('en-IN', { day: 'numeric', month: 'short' })}` : 'pending'}</span></button>)}</div>}
       {billing && <TakePayment patientId={patientId} patientName={name} onClose={() => setBilling(false)} />}
       {lab && <ReportDialog order={lab.o} testId={lab.t} onClose={() => setLab(null)} />}
     </div>);

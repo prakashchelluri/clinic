@@ -14,7 +14,7 @@ export function FirstPassword({ name }: { name: string }) {
   return (
     <div className="min-h-dvh grid place-items-center bg-paper p-6">
       <form onSubmit={save} className="card w-full max-w-sm space-y-3 anim-fade-up">
-        <h1 className="text-[18px] font-semibold">Pick your own password</h1>
+        <h1 className="text-2xl font-semibold">Pick your own password</h1>
         <p className="text-sm text-ink-2">Welcome, {name}. You signed in with a password someone else gave you. Choose your own to carry on.</p>
         <div><label className="label" htmlFor="fp-cur">Password you were given</label><input id="fp-cur" className="input" type="password" autoComplete="current-password" autoFocus value={f.cur} onChange={(e) => setF({ ...f, cur: e.target.value })} /></div>
         <div><label className="label" htmlFor="fp-new">New password (at least 8 characters)</label><input id="fp-new" className="input" type="password" autoComplete="new-password" value={f.next} onChange={(e) => setF({ ...f, next: e.target.value })} /></div>

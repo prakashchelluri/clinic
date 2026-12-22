@@ -72,7 +72,7 @@ export function ProcToday() {
         <DateInput className="fd-sch-date" aria-label="Pick a day" value={day} onChange={(e) => e.target.value && setDay(e.target.value)}>{day === t ? `Today · ${longDay(day)}` : day === addDay(t, 1) ? `Tomorrow · ${longDay(day)}` : longDay(day)}</DateInput>
         <button type="button" className="btn btn-icon !h-8 !w-8" aria-label="Next day" onClick={() => setDay(addDay(day, 1))}><Icon name="chevR" className="h-4 w-4" /></button>
         {day !== t && <button type="button" className="btn btn-sm" onClick={() => setDay(t)}>Today</button>}
-        <span className="ml-auto text-[13.5px] text-muted">{live.length ? `${live.length} session${live.length === 1 ? '' : 's'}${notYes ? ` · ${notYes} not confirmed` : ''}` : ''}</span>
+        <span className="ml-auto text-sm text-muted">{live.length ? `${live.length} session${live.length === 1 ? '' : 's'}${notYes ? ` · ${notYes} not confirmed` : ''}` : ''}</span>
         {canWrite && drafts.length > 0 && <button type="button" className="btn btn-sm btn-primary" disabled={send.isPending} onClick={() => send.mutate(drafts.map((s) => s.id))}>{`Send ${drafts.length} for approval`}</button>}
       </div>
       {q.isError && !!q.data && <Stale className="mx-4 my-2" onRetry={() => q.refetch()} />}

@@ -73,7 +73,7 @@ function PackageDrawer({ value, all, procs, onClose, onDone }: { value: Pkg; all
         <div><label className="label" htmlFor="pk-name">Name</label><input id="pk-name" autoFocus={!value.id} className={`input ${f.name && bad.name ? '!border-rose' : ''}`} maxLength={60} placeholder="e.g. Acne scar combo" value={f.name} onChange={(e) => setF((p) => ({ ...p, name: e.target.value }))} />{dup && <div className="mt-1 text-xs text-rose">There is already a package with this name.</div>}</div>
         <div>
           <span className="label">Procedures in the package</span>
-          {f.items.length > 0 && <div className={`${COLS} border-b border-line pb-1 text-[11.5px] text-muted`}><span>Procedure</span><span>Sessions</span><span>Every</span><span className="text-right">Full price</span><span /></div>}
+          {f.items.length > 0 && <div className={`${COLS} border-b border-line pb-1 text-xs text-muted`}><span>Procedure</span><span>Sessions</span><span>Every</span><span className="text-right">Full price</span><span /></div>}
           {f.items.map((it, i) => { const p = procs.find((x) => x.id === it.procedureId); return (
             <div key={it.procedureId} className={`${COLS} border-b border-line/60 py-2 text-sm`}>
               <span className="min-w-0"><span className="block truncate">{p?.name ?? 'Procedure'}</span><span className="text-xs text-muted">{p?.pricePaise ? `${money(p.pricePaise)} a session` : 'No price set'}</span></span>
@@ -86,7 +86,7 @@ function PackageDrawer({ value, all, procs, onClose, onDone }: { value: Pkg; all
             <option value="">+ Add a procedure…</option>{avail.map((p) => <option key={p.id} value={p.id}>{p.name}{p.pricePaise ? ` · ${money(p.pricePaise)}` : ''}</option>)}</Select>}
         </div>
         <div className="grid grid-cols-2 items-end gap-3">
-          <div><span className="label">Full price</span><div className="flex h-10 items-center text-[15px] text-muted">{full ? <s>{money(full)}</s> : '—'}</div></div>
+          <div><span className="label">Full price</span><div className="flex h-10 items-center text-md text-muted">{full ? <s>{money(full)}</s> : '—'}</div></div>
           <div><label className="label" htmlFor="pk-price">Package price (₹)</label><MoneyInput id="pk-price" value={f.price} onChange={(v) => setF((p) => ({ ...p, price: v }))} /></div>
         </div>
         {price > 0 && full > price && <div className="inline-block rounded-md bg-sage-soft px-2.5 py-1 text-sm text-sage">The patient saves {money(full - price)} ({pct(full, price)}%)</div>}

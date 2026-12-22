@@ -52,7 +52,7 @@ const STATE: Record<string, { label: string; tone: '' | 'sage' | 'amber' | 'rose
   missed: { label: 'No-show', tone: 'rose' }, cancelled: { label: 'Cancelled', tone: 'rose' }, postponed: { label: 'On hold', tone: 'amber' },
 };
 const dayLabel = (d: string) => new Date(d + 'T00:00:00').toLocaleDateString('en-IN', { weekday: 'short', day: 'numeric', month: 'short' });
-const Head = ({ children }: { children: string }) => <div className="mb-1.5 text-[11px] font-bold uppercase tracking-wider text-muted">{children}</div>;
+const Head = ({ children }: { children: string }) => <div className="mb-1.5 text-xs font-bold uppercase tracking-wider text-muted">{children}</div>;
 /** "fluence 18 · spot 10" from a sitting's recorded outcome. */
 const outcomeText = (o: any) => (o && typeof o === 'object' ? Object.entries(o).filter(([, v]) => v !== null && v !== '' && typeof v !== 'object').map(([k, v]) => `${k.replace(/_/g, ' ')} ${v}`).join(' · ') : '');
 
@@ -112,7 +112,7 @@ export function ProcedureDrawer({ id, canAct, onClose, extra }: { id: string; ca
           </div>
           {owes && <PaymentStrip patientId={p.id} patientName={p.fullName} recommendationId={s.recommendationId} m={s.money} started={s.state !== 'confirmed'} tag={<div><MoneyChip m={s.money} state={s.state} /></div>} />}
 
-          <div className="glass !rounded-[10px] p-4">
+          <div className="glass !rounded-2xl p-4">
             <b>{s.procedure ?? 'Procedure'} · session {s.sittingNo}{s.plan?.sittings ? ` of ${s.plan.sittings}` : ''}</b>
             <div className="mt-1 text-sm text-muted">{dayLabel(s.day)} · {s.startTime}–{s.endTime}</div>
             <div className="text-sm text-muted">{[s.room, s.doctor ?? 'no doctor yet', s.supervisor ? `supervised by ${s.supervisor}` : null].filter(Boolean).join(' · ')}</div>
@@ -120,7 +120,7 @@ export function ProcedureDrawer({ id, canAct, onClose, extra }: { id: string; ca
             {s.stateReason && <div className="mt-2 text-sm text-amber">Reason: {s.stateReason}</div>}
           </div>
           {canAct && s.state === 'confirmed' && s.day === today() && <button className={`btn justify-center ${owes ? '' : 'btn-primary'}`} disabled={setState.isPending} onClick={() => s.consentNeeded ? setSigning(true) : setState.mutate({ state: 'in_progress' })}><Icon name="check" />Start session</button>}
-          {canAct && (overdue || ['missed', 'postponed'].includes(s.state)) && <div className="rounded-[10px] border border-rose/25 bg-rose-soft/50 p-4">
+          {canAct && (overdue || ['missed', 'postponed'].includes(s.state)) && <div className="rounded-2xl border border-rose/25 bg-rose-soft/50 p-4">
             <div className="font-semibold">{overdue ? 'The patient did not come for this session' : s.state === 'missed' ? 'No-show for this session' : 'This session is on hold'}</div>
             <div className="mt-0.5 text-sm text-muted">Pick a new date and time when the patient lets us know. The course and its session number stay the same.</div>
             <div className="mt-3 flex flex-wrap gap-2"><button className="btn btn-primary" onClick={() => setMoving(true)}><Icon name="calendar" />Reschedule</button>
@@ -129,7 +129,7 @@ export function ProcedureDrawer({ id, canAct, onClose, extra }: { id: string; ca
           {/* any booked sitting can move, the same as a consultation; a missed one gets the red box above */}
           {canAct && s.state === 'confirmed' && !overdue && <button className="btn justify-center" onClick={() => setMoving(true)}><Icon name="calendar" />Reschedule</button>}
           {canAct && (s.state === 'confirmed' || overdue) && (hold === null ? <button className="btn btn-ghost justify-center" onClick={() => setHold('')}>Patient will inform (put on hold)</button>
-            : <div className="rounded-[10px] border border-line p-3 space-y-2"><input className="input w-full" autoFocus placeholder="Why (e.g. travelling, will call back)" value={hold} onChange={(e) => setHold(e.target.value)} />
+            : <div className="rounded-2xl border border-line p-3 space-y-2"><input className="input w-full" autoFocus placeholder="Why (e.g. travelling, will call back)" value={hold} onChange={(e) => setHold(e.target.value)} />
               <div className="flex gap-2"><button className="btn btn-primary btn-sm" disabled={putOnHold.isPending} onClick={() => putOnHold.mutate()}>Put on hold</button><button className="btn btn-ghost btn-sm" onClick={() => setHold(null)}>Cancel</button></div></div>)}
           {signing && <ConsentDialog s={s} onClose={() => setSigning(false)} onStart={(b) => setState.mutate(b)} />}
           {canAct && s.state === 'in_progress' && <button className="btn btn-primary justify-center" disabled={setState.isPending} onClick={async () => { if (s.form && s.missing?.length) { toast(`Fill these first: ${s.missing.join(', ')}.`, 'err'); nav(`/procedure-sessions/${id}`); return; } if (await confirmDone({ ...s, of: s.plan?.sittings })) setState.mutate({ state: 'completed' }); }}><Icon name="check" />Mark done</button>}
@@ -140,20 +140,20 @@ export function ProcedureDrawer({ id, canAct, onClose, extra }: { id: string; ca
             <div className="flex flex-wrap items-center gap-2">
               <button type="button" className="btn btn-sm" onClick={() => setShoot('before')}><Icon name="spark" className="h-3.5 w-3.5" />Before photo{nBefore ? ` · ${nBefore}` : ''}</button>
               {s.state !== 'confirmed' && <button type="button" className="btn btn-sm" onClick={() => setShoot('after')}><Icon name="spark" className="h-3.5 w-3.5" />After photo{nAfter ? ` · ${nAfter}` : ''}</button>}
-              {!nBefore && s.state === 'in_progress' && <span className="text-[12.5px] text-amber">No before photo yet</span>}
+              {!nBefore && s.state === 'in_progress' && <span className="text-xs text-amber">No before photo yet</span>}
             </div>
           </div>}
           {/* done with more to come: the next sitting the plan booked (or reception did), with Change date; else Book next sitting */}
-          {s.state === 'completed' && nextSit && <div className="rounded-[10px] border border-line bg-surface-2 px-4 py-3">
-            <div className="flex flex-wrap items-center gap-2"><span className="text-[13.5px] font-semibold">Next: session {nextSit.sittingNo}{s.plan?.sittings ? ` of ${s.plan.sittings}` : ''}</span>{nextSit.autoBooked && <Chip tone="sky">Booked by the plan</Chip>}</div>
-            <div className="mt-0.5 text-[14px]">{new Date(nextSit.day + 'T00:00:00').toLocaleDateString('en-IN', { weekday: 'short', day: 'numeric', month: 'short' })} · {nextSit.startTime}</div>
-            <div className="mt-0.5 text-[12.5px] text-muted">{nextSit.autoBooked ? 'Tell the patient now; the coordinator confirms it with them the week before.' : 'Tentative until the doctor approves the week.'}</div>
+          {s.state === 'completed' && nextSit && <div className="rounded-2xl border border-line bg-surface-2 px-4 py-3">
+            <div className="flex flex-wrap items-center gap-2"><span className="text-sm font-semibold">Next: session {nextSit.sittingNo}{s.plan?.sittings ? ` of ${s.plan.sittings}` : ''}</span>{nextSit.autoBooked && <Chip tone="sky">Booked by the plan</Chip>}</div>
+            <div className="mt-0.5 text-base">{new Date(nextSit.day + 'T00:00:00').toLocaleDateString('en-IN', { weekday: 'short', day: 'numeric', month: 'short' })} · {nextSit.startTime}</div>
+            <div className="mt-0.5 text-xs text-muted">{nextSit.autoBooked ? 'Tell the patient now; the coordinator confirms it with them the week before.' : 'Tentative until the doctor approves the week.'}</div>
             {canAct && <button type="button" className="btn btn-sm mt-2" onClick={() => setMovingNext(true)}><Icon name="calendar" className="h-3.5 w-3.5" />Change date</button>}
           </div>}
-          {canAct && more && <div className="rounded-[10px] border border-clay-line bg-clay-soft px-4 py-3">
-            <div className="text-[13.5px] font-semibold text-clay-ink">Book the next session</div>
-            {s.plan?.dueOn && <div className="mt-0.5 text-[13.5px]">Due about <b>{new Date(String(s.plan.dueOn).slice(0, 10) + 'T00:00:00').toLocaleDateString('en-IN', { weekday: 'short', day: 'numeric', month: 'short' })}</b>, one gap after this session. <span className="text-muted">Not booked: a guide only until the patient agrees a day.</span></div>}
-            <div className="mt-0.5 text-[12.5px] text-muted">{s.plan?.sittings ? `Session ${s.sittingNo + 1} of ${s.plan.sittings}. ` : ''}Pick a date with the patient now; it is tentative until the doctor approves the week.</div>
+          {canAct && more && <div className="rounded-2xl border border-clay-line bg-clay-soft px-4 py-3">
+            <div className="text-sm font-semibold text-clay-ink">Book the next session</div>
+            {s.plan?.dueOn && <div className="mt-0.5 text-sm">Due about <b>{new Date(String(s.plan.dueOn).slice(0, 10) + 'T00:00:00').toLocaleDateString('en-IN', { weekday: 'short', day: 'numeric', month: 'short' })}</b>, one gap after this session. <span className="text-muted">Not booked: a guide only until the patient agrees a day.</span></div>}
+            <div className="mt-0.5 text-xs text-muted">{s.plan?.sittings ? `Session ${s.sittingNo + 1} of ${s.plan.sittings}. ` : ''}Pick a date with the patient now; it is tentative until the doctor approves the week.</div>
             <button type="button" className="btn btn-primary btn-sm mt-2" onClick={() => setBooking(true)}>Book next session</button>
           </div>}
 
@@ -183,7 +183,7 @@ export function ProcedureDrawer({ id, canAct, onClose, extra }: { id: string; ca
                 <div key={x.id} className={`flex items-start gap-2 border-t border-line/60 py-1.5 text-sm first:border-t-0 ${x.id === s.id ? 'font-semibold' : ''}`}>
                   <span className="w-6 shrink-0 text-muted">{x.sittingNo}</span>
                   <span className="min-w-0 flex-1">{dayLabel(x.day)} {x.startTime}{(x.notes || outcomeText(x.outcome)) && <span className="block text-xs font-normal text-muted">{[outcomeText(x.outcome), x.notes].filter(Boolean).join(' · ')}</span>}</span>
-                  <Chip tone={STATE[x.state]?.tone ?? ''} className="!text-[10.5px]">{x.id === s.id ? 'this one' : STATE[x.state]?.label ?? x.state}</Chip>
+                  <Chip tone={STATE[x.state]?.tone ?? ''} className="!text-xs">{x.id === s.id ? 'this one' : STATE[x.state]?.label ?? x.state}</Chip>
                 </div>))}
             </div>
           )}

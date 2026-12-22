@@ -64,8 +64,8 @@ export function NewBooking({ cfg, me, initialPatient, initialDay, initialDoc, on
               return (
                 <button key={w.id} role="radio" aria-checked={win?.id === w.id} onClick={() => setWin(w)} className={`tap rounded-2xl border px-2 py-2.5 text-left transition-shadow ${win?.id === w.id ? 'border-ink bg-surface ring-1 ring-ink' : 'border-line bg-surface hover:bg-surface-2'} ${w.effectiveCapacity === 0 ? 'opacity-50' : ''}`}>
                   <div className="font-semibold">{fmtTime(w.startTime)}</div>
-                  <Chip tone={tone as any} className="mt-1 !text-[10.5px]">{w.free > 0 ? `${w.free} free` : 'full'}</Chip>
-                  {(w.procedures ?? []).map((p: any) => <div key={p.startTime} className="mt-1 text-[10.5px] text-muted">Procedure {fmtTime(p.startTime)}–{fmtTime(p.endTime)}</div>)}
+                  <Chip tone={tone as any} className="mt-1 !text-xs">{w.free > 0 ? `${w.free} free` : 'full'}</Chip>
+                  {(w.procedures ?? []).map((p: any) => <div key={p.startTime} className="mt-1 text-xs text-muted">Procedure {fmtTime(p.startTime)}–{fmtTime(p.endTime)}</div>)}
                 </button>
               );
             })}
@@ -187,12 +187,12 @@ export function BookForm({ session, arriveEarly, onDone, initialPatient, noCheck
       <div className="text-xs text-muted bg-paper rounded-xl p-3 flex gap-2"><Icon name="phone" className="h-4 w-4 shrink-0 text-clay" /><span>Tell the caller: <b className="text-ink">arrive by {fmtTime(arriveBy)}</b>, the wait can be 30–45 minutes. No exact time is promised.</span></div>
       {services.length > 0 && (
         <div role="radiogroup" aria-label="Visit type" className="flex flex-wrap gap-1.5">
-          {services.map((s) => <button key={s.id} type="button" role="radio" aria-checked={svcId === s.id} onClick={() => setServiceId(s.id)} className={`toggle-opt inline-flex items-center gap-1.5 ${svcId === s.id ? 'on' : ''}`}><i className="h-2.5 w-2.5 rounded-[3px]" style={{ background: s.color }} />{s.name}</button>)}
+          {services.map((s) => <button key={s.id} type="button" role="radio" aria-checked={svcId === s.id} onClick={() => setServiceId(s.id)} className={`toggle-opt inline-flex items-center gap-1.5 ${svcId === s.id ? 'on' : ''}`}><i className="h-2.5 w-2.5 rounded" style={{ background: s.color }} />{s.name}</button>)}
         </div>
       )}
       <div className="relative"><Icon name="search" className="h-4 w-4 absolute left-3.5 top-1/2 -translate-y-1/2 text-muted" /><input autoFocus aria-label="Phone number or name" className="input !pl-10" maxLength={60} placeholder="Phone number or name" value={q} onChange={(e) => { setQ(e.target.value); setPatientId(undefined); setNewOk(false); setErr(null); setAnother(false); }} /></div>
       {searchErr && <div className="rounded-xl bg-rose-soft px-3 py-2 text-sm text-rose" role="alert">{SEARCH_FAILED}</div>}
-      {!patientId && qn.length >= 3 && !searchErr && hits.length > 0 && <div className="card-flat overflow-hidden max-h-44 overflow-y-auto anim-fade-up">{hits.length > 0 && <div className="px-4 pb-1 pt-2 text-xs font-semibold text-muted">Existing patients ({hits.length})</div>}{hits.map((p: any) => <button key={p.id} className="row w-full text-left" onClick={() => pickP(p)}><Avatar name={p.fullName} size="h-7 w-7 text-[10px]" /><span className="flex-1 text-sm">{whoLine(p)} <FlagChips flags={p.flags} /> <span className="text-muted text-xs">{[p.phone, p.patientNo].filter(Boolean).join(' · ')}</span></span><Icon name="chevR" className="text-muted h-4 w-4" /></button>)}
+      {!patientId && qn.length >= 3 && !searchErr && hits.length > 0 && <div className="card-flat overflow-hidden max-h-44 overflow-y-auto anim-fade-up">{hits.length > 0 && <div className="px-4 pb-1 pt-2 text-xs font-semibold text-muted">Existing patients ({hits.length})</div>}{hits.map((p: any) => <button key={p.id} className="row w-full text-left" onClick={() => pickP(p)}><Avatar name={p.fullName} size="h-7 w-7 text-xs" /><span className="flex-1 text-sm">{whoLine(p)} <FlagChips flags={p.flags} /> <span className="text-muted text-xs">{[p.phone, p.patientNo].filter(Boolean).join(' · ')}</span></span><Icon name="chevR" className="text-muted h-4 w-4" /></button>)}
         <button type="button" aria-pressed={newOk} className={`row w-full text-left text-sm font-semibold ${newOk ? 'bg-sage-soft text-sage' : ''}`} onClick={() => setNewOk(true)}><Icon name="plus" className="h-4 w-4" />{typedPhone ? 'Someone new on this number' : `Register new patient “${q.trim()}”`}</button></div>}
       {patientId ? <div className="flex items-center gap-2 text-sm bg-sage-soft text-sage rounded-xl px-3 py-2 anim-fade-in"><Icon name="check" className="h-4 w-4" />Booking for <b>{name}</b><FlagChips flags={pFlags} /><button className="btn btn-ghost btn-sm ml-auto" onClick={() => { setPatientId(undefined); setErr(null); setAnother(false); }}>Change</button></div>
         : !searchErr && <div className="grid gap-2 sm:grid-cols-[1fr_160px]">

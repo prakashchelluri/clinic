@@ -2,7 +2,8 @@ import { useEffect, useMemo, useState } from 'react';
 import { openPrint } from '../printPreview';
 import { useMutation, useQuery } from '@tanstack/react-query';
 import { get, patch, post, api, errText } from '../api';
-import { fmtWhen, Chip, Icon, Section, Skeleton, Tabs, toast, NumInput } from '../ui';
+import { fmtWhen, Chip, Icon, Section, Skeleton, Tabs, toast, NumInput, LoadError } from '../ui';
+import { Stale } from '../table';
 import { RoutineEditor, DEFAULT_ROUTINE, routineSummary } from '../routine';
 import { ChangeMyDay } from '../dayChange';
 
@@ -132,7 +133,7 @@ export function MessagesTab({ cfg, onSaved }: { cfg: any; onSaved: () => void })
         <textarea aria-label="Message text" className={`input min-h-[96px] ${unknown.length ? '!border-rose' : ''}`} maxLength={900} value={cur} onChange={(e) => setTpl({ ...tpl, [kind]: e.target.value })} />
         {unknown.length > 0 && <div className="text-xs text-rose">Unknown {unknown.length === 1 ? 'word' : 'words'} in braces: {unknown.map((u) => `{${u}}`).join(', ')}. {unknown.length === 1 ? 'It' : 'They'} would be sent as written.</div>}
         <div className="flex flex-wrap gap-1">{VARS.map((v) => <button key={v} type="button" className="chip hover:bg-surface" onClick={() => setTpl({ ...tpl, [kind]: `${cur} {${v}}` })}>{`{${v}}`}</button>)}</div>
-        <div className="rounded-2xl bg-sage-soft/60 px-4 py-3 text-sm"><div className="mb-1 text-[11px] font-bold uppercase tracking-wider text-sage">Preview</div>{fill(cur)}</div>
+        <div className="rounded-2xl bg-sage-soft/60 px-4 py-3 text-sm"><div className="mb-1 text-xs font-bold uppercase tracking-wider text-sage">Preview</div>{fill(cur)}</div>
         <div className="flex items-center gap-2"><label className="label !mb-0 shrink-0" htmlFor="ms-ptpl">Meta template name</label><input id="ms-ptpl" className="input" maxLength={100} placeholder="optional, e.g. appointment_confirmation" value={ptpl[kind] ?? ''} onChange={(e) => setPtpl({ ...ptpl, [kind]: e.target.value.replace(/[^a-z0-9_]/gi, '').toLowerCase() })} /></div>
         <div className="text-xs text-muted">With a template name, WhatsApp sends your approved template with these values in order: patient, date, time, doctor, link. Without one, the text above is sent (WhatsApp delivers that only if the patient wrote to you in the last 24 hours).</div>
         {tpl[kind] && tpl[kind] !== defaults[kind] && <button className="btn btn-ghost btn-sm" onClick={() => { const n = { ...tpl }; delete n[kind]; setTpl(n); }}>Reset to the standard text</button>}
@@ -143,7 +144,8 @@ export function MessagesTab({ cfg, onSaved }: { cfg: any; onSaved: () => void })
       <div className="settings-save"><button className="btn btn-primary" disabled={m.isPending || allUnknown || hBad} onClick={() => m.mutate()}><Icon name="check" />Save</button></div>
       </>}
       {view === 'log' && <Section title="Last 30 messages">
-        {outbox.isLoading ? <div className="p-4"><Skeleton rows={3} /></div> : (outbox.data ?? []).length === 0 ? <div className="p-4 text-sm text-muted">Nothing yet.</div> : (outbox.data ?? []).map((x: any) => (
+        {outbox.isError && outbox.data && <Stale onRetry={() => outbox.refetch()} />}
+        {outbox.isError && !outbox.data ? <LoadError what="the messages" onRetry={() => outbox.refetch()} /> : outbox.isLoading ? <div className="p-4"><Skeleton rows={3} /></div> : (outbox.data ?? []).length === 0 ? <div className="p-4 text-sm text-muted">Nothing yet.</div> : (outbox.data ?? []).map((x: any) => (
           <div key={x.id} className="row text-sm">
             <Chip tone={x.status === 'sent' ? 'sage' : x.status === 'failed' ? 'rose' : x.status === 'pending' ? 'amber' : ''}>{x.status === 'logged' ? 'ready' : x.status === 'pending' ? 'due' : x.status}</Chip>
             <div className="min-w-0 flex-1"><div className="truncate"><b className="font-medium">{x.patient ?? '—'}</b> · {KINDS.find((k) => k[0] === x.kind)?.[1] ?? x.kind}</div><div className="truncate text-xs text-muted">{x.body}</div></div>

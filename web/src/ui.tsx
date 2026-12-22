@@ -84,7 +84,7 @@ export function PageHeader({ title, subtitle, children }: { title: ReactNode; su
   return (
     <div className="anim-fade-up flex flex-wrap items-end gap-3 mb-6">
       {/* the page's name is in the top bar; here only what it says about today */}
-      <div className="mr-auto"><h1 className="sr-only">{title}</h1>{subtitle && <div className="text-[14px] text-muted">{subtitle}</div>}</div>
+      <div className="mr-auto"><h1 className="sr-only">{title}</h1>{subtitle && <div className="text-base text-muted">{subtitle}</div>}</div>
       {children}
     </div>
   );
@@ -93,7 +93,7 @@ export function PageHeader({ title, subtitle, children }: { title: ReactNode; su
 export function Section({ title, aside, children, className = '', delay = 0 }: { title?: ReactNode; aside?: ReactNode; children: ReactNode; className?: string; delay?: number }) {
   return (
     <section className={`card-flat anim-fade-up overflow-hidden ${className}`} style={{ animationDelay: `${delay}ms` }}>
-      {title && <div className="flex items-center gap-2 px-5 py-3.5 border-b border-line/70"><div className="text-[15px] font-semibold text-ink">{title}</div><div className="ml-auto flex items-center gap-2">{aside}</div></div>}
+      {title && <div className="flex items-center gap-2 px-5 py-3.5 border-b border-line/70"><div className="text-md font-semibold text-ink">{title}</div><div className="ml-auto flex items-center gap-2">{aside}</div></div>}
       {children}
     </section>
   );
@@ -102,7 +102,7 @@ export function Section({ title, aside, children, className = '', delay = 0 }: {
 export function Empty({ icon = 'spark', title, hint }: { icon?: string; title: string; hint?: string }) {
   return (
     <div className="anim-fade-in flex flex-col items-center justify-center text-center py-10 px-4">
-      <div className="h-9 w-9 rounded-[10px] bg-paper-2 grid place-items-center text-muted mb-3"><Icon name={icon} className="h-4.5 w-4.5" /></div>
+      <div className="h-9 w-9 rounded-2xl bg-paper-2 grid place-items-center text-muted mb-3"><Icon name={icon} className="h-4.5 w-4.5" /></div>
       <div className="text-sm font-medium text-ink-2">{title}</div>{hint && <div className="text-xs text-muted mt-1 max-w-xs">{hint}</div>}
     </div>
   );
@@ -123,7 +123,7 @@ export function Stat({ icon, label, value, trend, sub, tone = '', state, onClick
   const body = <>
     <span className={`stat-ic ${tone ? `stat-${tone}` : ''}`} aria-hidden="true"><Icon name={icon} className="h-5 w-5" /></span>
     <span className="min-w-0 flex-1">
-      <span className="block text-[13px] font-medium text-muted">{label}</span>
+      <span className="block text-sm font-medium text-muted">{label}</span>
       <span className="stat-v block">{state === 'loading' ? <span className="skeleton inline-block h-6 w-20 align-middle" /> : state === 'error' ? '—' : value}</span>
       {state === 'error' ? <span className="block text-xs text-rose">Couldn't load</span> : (trend || sub) && <span className="mt-1 flex flex-wrap items-center gap-x-1.5 gap-y-1 text-xs text-muted">
         {trend && <span className={`stat-pill ${trend.tone ? `stat-pill-${trend.tone}` : ''}`}>{trend.text}</span>}{sub && <span className="min-w-0">{sub}</span>}</span>}
@@ -138,7 +138,7 @@ export const Stats = ({ children, className = '' }: { children: ReactNode; class
 /** A request failed: say so and offer Retry. Never let a failure read as "nothing here". */
 export function LoadError({ what = 'this', onRetry, className = '' }: { what?: string; onRetry: () => void; className?: string }) {
   return (
-    <div role="alert" className={`flex flex-wrap items-center justify-center gap-3 px-4 py-6 text-center text-[13.5px] font-medium text-ink-2 ${className}`}>
+    <div role="alert" className={`flex flex-wrap items-center justify-center gap-3 px-4 py-6 text-center text-sm font-medium text-ink-2 ${className}`}>
       <span>Couldn't load {what}. Check the internet and try again.</span><button type="button" className="btn btn-sm" onClick={onRetry}>Retry</button>
     </div>
   );
@@ -324,7 +324,7 @@ export function Filter<T extends string>({ value, onChange, options, label, icon
       </button>
       <Floating anchor={btn} open={open} onClose={() => setOpen(false)} align="left">
         <div role="menu" className="menu-list">{options.map((o) => <button key={o.value} type="button" role="menuitemradio" aria-checked={o.value === value} onClick={() => { setOpen(false); onChange(o.value); }}>
-          <span className="flex-1">{o.label}</span>{o.count != null && <span className="text-[12px] font-medium text-muted">{o.count}</span>}<Icon name="check" className={`h-4 w-4 text-clay ${o.value === value ? '' : 'invisible'}`} /></button>)}</div>
+          <span className="flex-1">{o.label}</span>{o.count != null && <span className="text-xs font-medium text-muted">{o.count}</span>}<Icon name="check" className={`h-4 w-4 text-clay ${o.value === value ? '' : 'invisible'}`} /></button>)}</div>
       </Floating>
     </>
   );
@@ -456,7 +456,7 @@ export function Modal({ title, subtitle, onClose, children, width = 'max-w-2xl',
     <div className={`modal-back ${side ? 'is-drawer' : ''} ${side && from === 'left' ? 'from-left' : ''}`} role="dialog" aria-modal={!side} aria-labelledby={id}>
       <div ref={panel} tabIndex={-1} onInput={side ? () => { typed.current = true; } : undefined} className={`modal-panel ${side ? '' : SIZE[width] ?? 'sm:max-w-[720px]'}`} style={side ? { width: w } : undefined}>
         <span className="modal-grab" aria-hidden />
-        <div className="modal-head">{child && <button className="btn btn-ghost btn-icon -ml-2 shrink-0" onClick={tryClose} aria-label="Back"><Icon name="chevL" /></button>}<div className="mr-auto min-w-0"><h2 id={id} className="text-[18px] font-semibold leading-tight">{title}</h2>{subtitle && <div className="text-sm text-muted mt-1">{subtitle}</div>}</div>{!child && <button className="btn btn-ghost btn-icon shrink-0" onClick={tryClose} aria-label="Close"><Icon name="x" /></button>}</div>
+        <div className="modal-head">{child && <button className="btn btn-ghost btn-icon -ml-2 shrink-0" onClick={tryClose} aria-label="Back"><Icon name="chevL" /></button>}<div className="mr-auto min-w-0"><h2 id={id} className="text-2xl font-semibold leading-tight">{title}</h2>{subtitle && <div className="text-sm text-muted mt-1">{subtitle}</div>}</div>{!child && <button className="btn btn-ghost btn-icon shrink-0" onClick={tryClose} aria-label="Close"><Icon name="x" /></button>}</div>
         <div className="modal-body"><DrawerParent.Provider value={side ? { width: w } : parent}>{children}</DrawerParent.Provider></div>
       </div>
     </div>,
@@ -495,8 +495,8 @@ export function DialogHost() {
       <div ref={panel} tabIndex={-1} className="modal-panel sm:max-w-[420px]" onClick={(e) => e.stopPropagation()}>
         <span className="modal-grab" aria-hidden />
         <div className="modal-body !pt-6">
-          <h2 id={id} className="text-[16px] font-semibold leading-snug">{p.title}</h2>
-          {p.body && <div className="mt-2 text-[13.5px] leading-snug text-ink-2">{p.body}</div>}
+          <h2 id={id} className="text-lg font-semibold leading-snug">{p.title}</h2>
+          {p.body && <div className="mt-2 text-sm leading-snug text-ink-2">{p.body}</div>}
           {p.field && <div className="mt-4"><label className="label" htmlFor={id + 'f'}>{p.field.label}{p.field.required ? '' : ' (optional)'}</label>
             <input id={id + 'f'} data-autofocus className="input" maxLength={p.field.maxLength ?? 200} placeholder={p.field.placeholder} value={val} onChange={(e) => setVal(e.target.value)} onKeyDown={(e) => { if (e.key === 'Enter' && !bad) done({ value: val.trim() }); }} /></div>}
           <div className="modal-foot">
@@ -534,7 +534,7 @@ export function ToastHost() {
     <DialogHost />
     <div role="status" aria-live="polite" className="fixed bottom-6 left-1/2 z-50 flex -translate-x-1/2 flex-col items-center gap-2 pointer-events-none">
       {list.map((t) => (
-        <div key={t.id} role={t.tone === 'err' ? 'alert' : undefined} className="pointer-events-auto flex items-center gap-2.5 rounded-full bg-[#141C18] py-2.5 pl-4 pr-2.5 text-[13.5px] font-semibold text-[#F2F6F3] shadow-[0_18px_40px_-18px_rgba(16,22,40,.7)]" style={{ animation: 'toast-in 0.5s var(--spring) both' }}>
+        <div key={t.id} role={t.tone === 'err' ? 'alert' : undefined} className="pointer-events-auto flex items-center gap-2.5 rounded-full bg-[#141C18] py-2.5 pl-4 pr-2.5 text-sm font-semibold text-[#F2F6F3] shadow-[0_18px_40px_-18px_rgba(16,22,40,.7)]" style={{ animation: 'toast-in 0.5s var(--spring) both' }}>
           <Icon name={t.tone === 'err' ? 'x' : 'check'} className={`h-3.5 w-3.5 ${t.tone === 'err' ? 'text-[#FCA5A5]' : 'text-[#86EFAC]'}`} />{t.msg}
           {t.action && <button className="-my-1 ml-1 rounded-full bg-white/12 px-3 py-1 text-xs font-semibold hover:bg-white/20" onClick={() => { dismiss(t.id); t.action!.run(); }}>{t.action.label}</button>}
         </div>

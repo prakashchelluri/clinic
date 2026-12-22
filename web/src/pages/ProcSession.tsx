@@ -87,12 +87,12 @@ export function ProcSessionPage() {
       <header className="flex flex-wrap items-center gap-3 border-b border-line bg-surface px-4 py-3 sm:px-6">
         <BackButton to={`/patients/${p.id}?sec=plans`} />
         <div className="min-w-0 flex-1">
-          <h1 className="text-[17px] font-semibold"><Link to={`/patients/${p.id}`} className="hover:underline">{p.fullName}</Link> <span className="text-[13px] font-normal text-muted">· {[p.patientNo, [p.ageYears, p.sex].filter(Boolean).join(' ')].filter(Boolean).join(' · ')}</span></h1>
-          <p className="text-[12.5px] text-muted">{label}{s.room ? ` · ${s.room}` : ''}{s.doctor ? ` · ${s.doctor}` : ''} · {s.day === today() ? 'Today' : fmtDate(s.day)} {fmtTime(s.startTime)}</p>
+          <h1 className="text-lg font-semibold"><Link to={`/patients/${p.id}`} className="hover:underline">{p.fullName}</Link> <span className="text-sm font-normal text-muted">· {[p.patientNo, [p.ageYears, p.sex].filter(Boolean).join(' ')].filter(Boolean).join(' · ')}</span></h1>
+          <p className="text-xs text-muted">{label}{s.room ? ` · ${s.room}` : ''}{s.doctor ? ` · ${s.doctor}` : ''} · {s.day === today() ? 'Today' : fmtDate(s.day)} {fmtTime(s.startTime)}</p>
         </div>
         {p.allergies && <Chip tone="rose">Allergy: {p.allergies}</Chip>}
         <Chip tone={stTone}>{stLabel}</Chip>
-        {schema && editable && <span className="text-[12px] text-muted" aria-live="polite">{state === 'saving' ? 'Saving…' : state === 'dirty' ? 'Not saved yet' : 'Saved'}</span>}
+        {schema && editable && <span className="text-xs text-muted" aria-live="polite">{state === 'saving' ? 'Saving…' : state === 'dirty' ? 'Not saved yet' : 'Saved'}</span>}
         {canAct && s.state === 'confirmed' && s.day === today() && <button className={`btn ${['invoiced', 'on_done'].includes(s.money?.kind) && can(perms, 'payment.record') ? '' : 'btn-primary'}`} disabled={setStateM.isPending} onClick={() => (s.consentNeeded ? setSigning(true) : setStateM.mutate({ state: 'in_progress' }))}><Icon name="check" className="h-4 w-4" />Start session</button>}
         {canAct && s.state === 'in_progress' && <button className="btn btn-primary" disabled={setStateM.isPending} onClick={markDone}><Icon name="check" className="h-4 w-4" />Mark done</button>}
       </header>
@@ -100,20 +100,20 @@ export function ProcSessionPage() {
 
       <div className="flex min-h-0 flex-1 flex-col gap-4 p-3 sm:p-5 lg:flex-row">
         <main ref={fields} className="min-w-0 flex-1 space-y-3">
-          {!schema ? <div className="card-flat p-5 text-[14px]"><b>No form for {s.procedure ?? 'this procedure'} yet.</b>
+          {!schema ? <div className="card-flat p-5 text-base"><b>No form for {s.procedure ?? 'this procedure'} yet.</b>
             <p className="mt-1 text-muted">The clinic sets up what to record (settings, products used, the patient's response) once, and it shows here for every session.</p>
             {can(perms, 'config.write') && s.procedureId && <button type="button" className="btn btn-primary mt-3" onClick={() => nav(`/settings/procedures/${s.procedureId}/form`)}>Set up the form</button>}</div>
             : sections.map((sec) => (
               <section key={sec.key} className="card-flat space-y-2 p-4">
-                <div className="flex items-center gap-2"><h2 className="text-[14px] font-semibold">{sec.title}</h2>{secTag(sec.fields)}</div>
+                <div className="flex items-center gap-2"><h2 className="text-base font-semibold">{sec.title}</h2>{secTag(sec.fields)}</div>
                 <div className="grid grid-cols-1 gap-x-3 gap-y-2 sm:grid-cols-4">
                   {sec.fields.map((f) => { const was = history.map((h: any) => h.outcome?.[f.key]).filter((v: unknown) => filled(f, v));
                     return (
                       <div key={f.key} className={`${spanOf(f)} p-1`}>
                         <label id={`f-${f.key}-l`} htmlFor={`f-${f.key}`} className="label">{f.label}{f.required && <span className="text-rose" aria-label="required"> *</span>}</label>
                         <FieldInput f={f} id={`f-${f.key}`} readOnly={!editable} value={vals[f.key]} onChange={(v) => set(f.key, v)} />
-                        {f.help && <p className="mt-1 text-[12px] text-muted">{f.help}</p>}
-                        {filled(f, last[f.key]) && <p className="mt-1 text-[11.5px] text-ink-2">Last time: {showValue(f, last[f.key])}{f.type === 'number' && was.length > 1 ? ` · was ${was.slice(0, -1).slice(-3).join(', ')}` : ''}</p>}
+                        {f.help && <p className="mt-1 text-xs text-muted">{f.help}</p>}
+                        {filled(f, last[f.key]) && <p className="mt-1 text-xs text-ink-2">Last time: {showValue(f, last[f.key])}{f.type === 'number' && was.length > 1 ? ` · was ${was.slice(0, -1).slice(-3).join(', ')}` : ''}</p>}
                       </div>);
                   })}
                 </div>
@@ -122,32 +122,32 @@ export function ProcSessionPage() {
 
         <aside className="shrink-0 space-y-3 lg:w-[330px]">
           <section className="card-flat space-y-2.5 p-4">
-            <div className="flex items-center gap-2"><h2 className="flex-1 text-[14px] font-semibold">Products from pharmacy</h2>
+            <div className="flex items-center gap-2"><h2 className="flex-1 text-base font-semibold">Products from pharmacy</h2>
               {s.supplies.length > 0 && (waiting.length ? <Chip tone="amber">Waiting for pharmacy</Chip> : <Chip tone="sage">Issued</Chip>)}</div>
-            {s.supplies.length === 0 && <p className="text-[13px] text-muted">Nothing asked for yet.{schema?.products?.length && s.state === 'confirmed' ? ' The usual products are asked for when the session starts.' : ''}</p>}
-            {s.supplies.map((a: any) => <div key={a.id} className="space-y-1.5 border-t border-line/60 pt-2 text-[13px] first:border-t-0 first:pt-0">
-              {a.status === 'issued' ? a.issued.map((x: any, i: number) => <div key={i} className="flex gap-2"><div className="min-w-0 flex-1"><b className="font-semibold">{x.name}</b><div className="text-[12px] text-muted">Batch {x.batchNo} · exp {new Date(x.expiry + 'T00:00:00').toLocaleDateString('en-IN', { month: 'short', year: 'numeric' })}</div></div><span>× {x.qty}</span></div>)
+            {s.supplies.length === 0 && <p className="text-sm text-muted">Nothing asked for yet.{schema?.products?.length && s.state === 'confirmed' ? ' The usual products are asked for when the session starts.' : ''}</p>}
+            {s.supplies.map((a: any) => <div key={a.id} className="space-y-1.5 border-t border-line/60 pt-2 text-sm first:border-t-0 first:pt-0">
+              {a.status === 'issued' ? a.issued.map((x: any, i: number) => <div key={i} className="flex gap-2"><div className="min-w-0 flex-1"><b className="font-semibold">{x.name}</b><div className="text-xs text-muted">Batch {x.batchNo} · exp {new Date(x.expiry + 'T00:00:00').toLocaleDateString('en-IN', { month: 'short', year: 'numeric' })}</div></div><span>× {x.qty}</span></div>)
                 : a.lines.map((l: any) => <div key={l.medicineId} className="flex gap-2"><span className="min-w-0 flex-1 font-semibold">{l.name}</span><span>× {l.qty}</span></div>)}
-              <div className="text-[12px] text-muted">{a.status === 'issued' ? `Issued by ${a.doneBy}` : a.status === 'none' ? <span className="text-rose">Not given: {a.note}</span> : `Asked by ${a.by} · waiting for the pharmacy`}</div>
+              <div className="text-xs text-muted">{a.status === 'issued' ? `Issued by ${a.doneBy}` : a.status === 'none' ? <span className="text-rose">Not given: {a.note}</span> : `Asked by ${a.by} · waiting for the pharmacy`}</div>
             </div>)}
             {editable && (adding ? <div className="flex flex-wrap gap-2">
               <Select className="input min-w-0 flex-1" aria-label="Product" value={addMed} onChange={(e) => setAddMed(e.target.value)}><option value="">Choose a product</option>{(cfg?.medicines ?? []).filter((m: any) => m.active !== false).map((m: any) => <option key={m.id} value={m.id}>{m.name}</option>)}</Select>
               <input className="input !w-16" aria-label="Quantity" inputMode="numeric" value={addQty} onChange={(e) => setAddQty(e.target.value.replace(/\D/g, ''))} />
               <button type="button" className="btn btn-primary btn-sm" disabled={!addMed || askMore.isPending} onClick={() => askMore.mutate()}>Ask</button><button type="button" className="btn btn-ghost btn-sm" onClick={() => setAdding(false)}>Cancel</button></div>
               : <button type="button" className="btn btn-sm w-full justify-start border-dashed" onClick={() => setAdding(true)}><Icon name="plus" className="h-3.5 w-3.5" />Ask pharmacy for more</button>)}
-            <p className="text-[12px] text-muted">No bill: covered by the procedure price.</p>
+            <p className="text-xs text-muted">No bill: covered by the procedure price.</p>
           </section>
 
-          <section className="card-flat space-y-1.5 p-4"><div className="flex items-center gap-2"><h2 className="flex-1 text-[14px] font-semibold">Consent</h2>{s.consentNeeded || s.consent ? <ConsentChip s={s} /> : <span className="text-[12.5px] text-muted">Not needed</span>}</div>
-            {s.consent && <ConsentNote c={s.consent} />}{s.consentNeeded && <p className="text-[12.5px] text-muted">Asked when the session starts.</p>}</section>
+          <section className="card-flat space-y-1.5 p-4"><div className="flex items-center gap-2"><h2 className="flex-1 text-base font-semibold">Consent</h2>{s.consentNeeded || s.consent ? <ConsentChip s={s} /> : <span className="text-xs text-muted">Not needed</span>}</div>
+            {s.consent && <ConsentNote c={s.consent} />}{s.consentNeeded && <p className="text-xs text-muted">Asked when the session starts.</p>}</section>
 
-          <section className="card-flat space-y-2 p-4"><div className="flex items-center gap-2"><h2 className="flex-1 text-[14px] font-semibold">Photos</h2><Link className="text-[12.5px] text-clay underline" to={`/patients/${p.id}?sec=photos`}>Compare</Link></div>
-            <p className="text-[12.5px] text-muted">{mine.length ? `${mine.length} photo${mine.length === 1 ? '' : 's'} of this session` : photos.isError && !photos.data ? <>Couldn't load the photos. <button type="button" className="underline" onClick={() => photos.refetch()}>Retry</button></> : 'None of this session yet'}</p>
+          <section className="card-flat space-y-2 p-4"><div className="flex items-center gap-2"><h2 className="flex-1 text-base font-semibold">Photos</h2><Link className="text-xs text-clay underline" to={`/patients/${p.id}?sec=photos`}>Compare</Link></div>
+            <p className="text-xs text-muted">{mine.length ? `${mine.length} photo${mine.length === 1 ? '' : 's'} of this session` : photos.isError && !photos.data ? <>Couldn't load the photos. <button type="button" className="underline" onClick={() => photos.refetch()}>Retry</button></> : 'None of this session yet'}</p>
             {canAct && ['confirmed', 'in_progress', 'completed'].includes(s.state) && <div className="flex gap-2"><button type="button" className="btn btn-sm" onClick={() => setShoot('before')}><Icon name="spark" className="h-3.5 w-3.5" />Before</button>{s.state !== 'confirmed' && <button type="button" className="btn btn-sm" onClick={() => setShoot('after')}><Icon name="spark" className="h-3.5 w-3.5" />After</button>}</div>}</section>
 
-          {s.plan && <section className="card-flat space-y-1 p-4"><h2 className="text-[14px] font-semibold">The plan</h2>
-            <p className="text-[13px] text-ink-2">{[s.plan.diagnosis?.length ? `For ${s.plan.diagnosis.join(', ')}` : null, s.plan.sittings ? `${s.plan.sittings} sessions` : null, s.plan.plannedOn ? `advised ${fmtDate(String(s.plan.plannedOn).slice(0, 10))}` : null].filter(Boolean).join(' · ')}</p>
-            {s.plan.notes && <p className="rounded-[8px] bg-surface-2 px-3 py-2 text-[13px]">{s.plan.notes}</p>}</section>}
+          {s.plan && <section className="card-flat space-y-1 p-4"><h2 className="text-base font-semibold">The plan</h2>
+            <p className="text-sm text-ink-2">{[s.plan.diagnosis?.length ? `For ${s.plan.diagnosis.join(', ')}` : null, s.plan.sittings ? `${s.plan.sittings} sessions` : null, s.plan.plannedOn ? `advised ${fmtDate(String(s.plan.plannedOn).slice(0, 10))}` : null].filter(Boolean).join(' · ')}</p>
+            {s.plan.notes && <p className="rounded-xl bg-surface-2 px-3 py-2 text-sm">{s.plan.notes}</p>}</section>}
         </aside>
       </div>
       {signing && <ConsentDialog s={s} onClose={() => setSigning(false)} onStart={(b) => setStateM.mutate(b)} />}

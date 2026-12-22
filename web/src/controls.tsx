@@ -64,11 +64,11 @@ export function DateInput({ value, onChange, min, max, mode = 'day', startYear, 
   const blur = () => { setOpen(null); if (children) return; setLeft(true); if (text && !(good && fits(good)) && value) { keep.current = true; emit(''); } };
 
   const step = (years: number, months: number) => setOpen((o) => { if (!o) return o; const d = new Date(o.y + years, o.m + months, 1); return { ...o, y: d.getFullYear(), m: d.getMonth() }; });
-  const arrow = (label: string, Glyph: typeof ChevronLeft, years: number, months: number) => <button type="button" tabIndex={-1} aria-label={label} className="grid h-8 w-8 place-items-center rounded-[6px] text-muted hover:bg-surface-2 hover:text-ink" onClick={() => step(years, months)}><Glyph className="h-4 w-4" aria-hidden /></button>;
-  const head = (label: ReactNode, view: 'month' | 'year') => <button type="button" tabIndex={-1} className="rounded-[6px] px-2 py-1 text-[14px] font-bold hover:bg-surface-2" onClick={() => setOpen((o) => o && { ...o, view })}>{label}</button>;
+  const arrow = (label: string, Glyph: typeof ChevronLeft, years: number, months: number) => <button type="button" tabIndex={-1} aria-label={label} className="grid h-8 w-8 place-items-center rounded-md text-muted hover:bg-surface-2 hover:text-ink" onClick={() => step(years, months)}><Glyph className="h-4 w-4" aria-hidden /></button>;
+  const head = (label: ReactNode, view: 'month' | 'year') => <button type="button" tabIndex={-1} className="rounded-md px-2 py-1 text-base font-bold hover:bg-surface-2" onClick={() => setOpen((o) => o && { ...o, view })}>{label}</button>;
   const cell = (key: string | number, label: ReactNode, off: boolean, on: boolean, run: () => void, faint = false, tall = false) => (
     <button key={key} type="button" tabIndex={-1} disabled={off} aria-pressed={on} onClick={run}
-      className={`rounded-[8px] text-[13.5px] ${tall ? 'h-12' : 'h-9'} ${on ? 'bg-clay font-bold text-white' : off ? 'cursor-not-allowed text-muted/40' : `hover:bg-clay-soft ${faint ? 'text-muted' : 'text-ink'}`}`}>{label}</button>);
+      className={`rounded-xl text-sm ${tall ? 'h-12' : 'h-9'} ${on ? 'bg-clay font-bold text-white' : off ? 'cursor-not-allowed text-muted/40' : `hover:bg-clay-soft ${faint ? 'text-muted' : 'text-ink'}`}`}>{label}</button>);
 
   const panel = () => {
     if (!open) return null;
@@ -79,17 +79,17 @@ export function DateInput({ value, onChange, min, max, mode = 'day', startYear, 
       <div data-over-modal className="w-full select-none p-2" onMouseDown={(e) => e.preventDefault()}>
         <div className="mb-1 flex items-center justify-between">
           <span className="flex">{arrow(view === 'year' ? 'Earlier years' : 'Previous year', ChevronsLeft, view === 'year' ? -10 : -1, 0)}{view === 'day' && arrow('Previous month', ChevronLeft, 0, -1)}</span>
-          <span className="flex items-center">{view === 'day' && head(MONTHS[m], 'month')}{view === 'year' ? <span className="text-[14px] font-bold">{decade}–{decade + 9}</span> : head(y, 'year')}</span>
+          <span className="flex items-center">{view === 'day' && head(MONTHS[m], 'month')}{view === 'year' ? <span className="text-base font-bold">{decade}–{decade + 9}</span> : head(y, 'year')}</span>
           <span className="flex">{view === 'day' && arrow('Next month', ChevronRight, 0, 1)}{arrow(view === 'year' ? 'Later years' : 'Next year', ChevronsRight, view === 'year' ? 10 : 1, 0)}</span>
         </div>
         {view === 'year' && <div className="grid grid-cols-3 gap-1">{Array.from({ length: 12 }, (_, i) => decade - 1 + i).map((yy) => cell(yy, yy, !fits(String(yy)) || yy < 1900, value.startsWith(String(yy)), () => setOpen({ ...open, y: yy, view: 'month' }), yy < decade || yy > decade + 9, true))}</div>}
         {view === 'month' && <div className="grid grid-cols-3 gap-1">{MONTHS.map((n, i) => { const v = `${y}-${pad(i + 1)}`; return cell(n, n, !fits(v), value.startsWith(v), () => (month ? pick(v) : setOpen({ ...open, m: i, view: 'day' })), false, true); })}</div>}
         {view === 'day' && <div className="grid grid-cols-7 gap-0.5">
-          {['Mo', 'Tu', 'We', 'Th', 'Fr', 'Sa', 'Su'].map((w) => <span key={w} className="pb-1 text-center text-[11px] font-semibold text-muted">{w}</span>)}
+          {['Mo', 'Tu', 'We', 'Th', 'Fr', 'Sa', 'Su'].map((w) => <span key={w} className="pb-1 text-center text-xs font-semibold text-muted">{w}</span>)}
           {Array.from({ length: first }, (_, i) => <span key={`b${i}`} />)}
           {Array.from({ length: days }, (_, i) => { const v = `${y}-${pad(m + 1)}-${pad(i + 1)}`; return cell(v, i + 1, !fits(v), v === value, () => pick(v), false, false); })}
         </div>}
-        {!month && fits(today()) && <button type="button" tabIndex={-1} className="mt-1 w-full rounded-[6px] py-1.5 text-[13px] font-semibold text-clay hover:bg-surface-2" onClick={() => pick(today())}>Today</button>}
+        {!month && fits(today()) && <button type="button" tabIndex={-1} className="mt-1 w-full rounded-md py-1.5 text-sm font-semibold text-clay hover:bg-surface-2" onClick={() => pick(today())}>Today</button>}
       </div>);
   };
   const pop = <Floating anchor={box} open={!!open} onClose={() => setOpen(null)} width={288} align={open?.align ?? 'left'}>{panel()}</Floating>;
@@ -108,7 +108,7 @@ export function DateInput({ value, onChange, min, max, mode = 'day', startYear, 
             const v = typed(t, month);
             if (v && fits(v)) { setOpen((o) => o && { ...o, view: month ? 'month' : 'day', y: Number(v.slice(0, 4)), m: Number(v.slice(5, 7)) - 1 }); if (v !== value) emit(v); } else if (!t && value) emit('');
           }} />
-        <button type="button" tabIndex={-1} aria-label="Open calendar" disabled={locked} className="absolute right-1 top-1/2 grid h-7 w-7 -translate-y-1/2 place-items-center rounded-[6px] text-muted hover:bg-surface-2 disabled:opacity-40"
+        <button type="button" tabIndex={-1} aria-label="Open calendar" disabled={locked} className="absolute right-1 top-1/2 grid h-7 w-7 -translate-y-1/2 place-items-center rounded-md text-muted hover:bg-surface-2 disabled:opacity-40"
           onMouseDown={(e) => e.preventDefault()} onClick={(e) => { e.preventDefault(); if (open) setOpen(null); else { (e.currentTarget.previousElementSibling as HTMLInputElement).focus(); show(); } }}><CalendarDays className="h-4 w-4" aria-hidden /></button>
       </span>
       {problem && <span role="alert" className="mt-1 block text-xs font-normal text-rose">{problem}</span>}
@@ -156,8 +156,8 @@ export function Select({ value, onChange, children, className = 'input', ...rest
             }} />
           <div role="listbox" className="max-h-64 overflow-y-auto">
             {hits.map((o, i) => <button key={`${o.value}:${i}`} type="button" role="option" aria-selected={o.value === String(value ?? '')} ref={i === at ? (el) => el?.scrollIntoView({ block: 'nearest' }) : undefined}
-              className={`block w-full rounded-[6px] px-2.5 py-1.5 text-left text-[13.5px] ${i === at ? 'bg-clay-soft' : 'hover:bg-surface-2'} ${o.value === String(value ?? '') ? 'font-bold' : ''}`} onMouseEnter={() => setAt(i)} onClick={() => pick(o)}>{o.label}</button>)}
-            {!hits.length && <div className="px-2.5 py-2 text-[13px] text-muted">Nothing matches.</div>}
+              className={`block w-full rounded-md px-2.5 py-1.5 text-left text-sm ${i === at ? 'bg-clay-soft' : 'hover:bg-surface-2'} ${o.value === String(value ?? '') ? 'font-bold' : ''}`} onMouseEnter={() => setAt(i)} onClick={() => pick(o)}>{o.label}</button>)}
+            {!hits.length && <div className="px-2.5 py-2 text-sm text-muted">Nothing matches.</div>}
           </div>
         </div>
       </Floating>

@@ -49,21 +49,21 @@ export function CommandPalette({ open, onClose, can }: { open: boolean; onClose:
   if (!open) return null;
   return (
     <div className="fixed inset-0 z-50 flex justify-center items-start pt-[12vh] px-4 anim-fade-in" style={{ background: 'rgba(23,25,26,0.34)', backdropFilter: 'blur(6px)' }} onClick={onClose}>
-      <div className="w-full max-w-[620px] rounded-[12px] border border-white/90 bg-surface/97 p-3.5 anim-scale-in" style={{ boxShadow: '0 40px 80px -30px rgba(40,25,10,.5)', backdropFilter: 'blur(18px)' }} onClick={(e) => e.stopPropagation()}>
+      <div className="w-full max-w-[620px] rounded-3xl border border-white/90 bg-surface/97 p-3.5 anim-scale-in" style={{ boxShadow: '0 40px 80px -30px rgba(40,25,10,.5)', backdropFilter: 'blur(18px)' }} onClick={(e) => e.stopPropagation()}>
         <div className="flex items-center gap-3 px-3.5 pt-3 pb-3.5 border-b border-ink/8">
           <Icon name="search" className="h-5 w-5" />
-          <input ref={input} className="flex-1 bg-transparent outline-none text-[17px] font-medium placeholder:text-muted" placeholder="Search by name, phone or patient ID" value={q} onChange={(e) => setQ(e.target.value)}
+          <input ref={input} className="flex-1 bg-transparent outline-none text-lg font-medium placeholder:text-muted" placeholder="Search by name, phone or patient ID" value={q} onChange={(e) => setQ(e.target.value)}
             onKeyDown={(e) => { if (e.key === 'ArrowDown') { e.preventDefault(); setI((x) => Math.min(items.length - 1, x + 1)); } else if (e.key === 'ArrowUp') { e.preventDefault(); setI((x) => Math.max(0, x - 1)); } else if (e.key === 'Enter') go(items[i]); else if (e.key === 'Escape') onClose();
               else if (!q && e.key.length === 1 && !e.metaKey && !e.ctrlKey && !e.altKey) { const hit = actions.find((a) => a.key === e.key.toUpperCase()); if (hit) { e.preventDefault(); go({ type: 'action', a: hit }); } } }} />
           <span className="kbd">esc</span>
         </div>
         <div className="max-h-[52vh] overflow-auto pb-1">
-          {patients.length > 0 && <div className="px-3.5 pt-3 pb-1.5 text-[11px] font-bold uppercase tracking-[0.09em] text-muted">Patients</div>}
+          {patients.length > 0 && <div className="px-3.5 pt-3 pb-1.5 text-xs font-bold uppercase tracking-[0.09em] text-muted">Patients</div>}
           {items.map((it, idx) => (
             <button key={idx} onMouseEnter={() => setI(idx)} onClick={() => go(it)}
-              className={`flex w-full items-center gap-3 rounded-2xl px-3.5 py-2.5 text-left text-[14.5px] font-medium transition-colors duration-150 ${idx === i ? 'bg-ink text-white' : ''}`}>
+              className={`flex w-full items-center gap-3 rounded-2xl px-3.5 py-2.5 text-left text-base font-medium transition-colors duration-150 ${idx === i ? 'bg-ink text-white' : ''}`}>
               {it.type === 'patient'
-                ? <><Avatar name={it.p.fullName} size="h-8 w-8 text-[11px]" /><span className="flex-1 truncate">{it.p.fullName} <span className={idx === i ? 'opacity-60 font-normal' : 'text-muted font-normal'}>· {it.p.ageYears ?? ''} {it.p.sex ?? ''} · {it.p.phone ?? 'no phone'}</span></span><span className={`kbd ${idx === i ? '!bg-white/20 !text-white/80' : ''}`}>↵ open</span></>
+                ? <><Avatar name={it.p.fullName} size="h-8 w-8 text-xs" /><span className="flex-1 truncate">{it.p.fullName} <span className={idx === i ? 'opacity-60 font-normal' : 'text-muted font-normal'}>· {it.p.ageYears ?? ''} {it.p.sex ?? ''} · {it.p.phone ?? 'no phone'}</span></span><span className={`kbd ${idx === i ? '!bg-white/20 !text-white/80' : ''}`}>↵ open</span></>
                 : <><span className={`grid h-8 w-8 place-items-center rounded-full ${idx === i ? 'bg-white/15' : 'bg-ink/7'}`}><Icon name={it.a!.icon} className="h-4 w-4" /></span><span className="flex-1">{it.a!.label} <span className={idx === i ? 'opacity-60 font-normal' : 'text-muted font-normal'}>· {it.a!.hint}</span></span><span className={`kbd ${idx === i ? '!bg-white/20 !text-white/80' : ''}`}>{it.a!.key}</span></>}
             </button>
           ))}

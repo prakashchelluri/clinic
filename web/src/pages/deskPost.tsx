@@ -57,23 +57,23 @@ export function PostConsultation({ visits, reports, canPay, dueOf, onCollect, on
   return (
     <>
       <div className="border-t-[6px] border-paper-2 px-4 pt-2.5">
-        <div className="text-[12.5px] font-semibold text-muted">Post-consultation</div>
+        <div className="text-xs font-semibold text-muted">Post-consultation</div>
         <Tabs<'todo' | 'reports'> value={tab} onChange={setTab} options={[{ value: 'todo', label: 'To complete', count: visits.length }, { value: 'reports', label: 'Reports pending', count: reports.length }]} />
       </div>
       {tab === 'todo' ? (
-        visits.length === 0 ? <div className="px-4 py-3 text-[13px] text-muted">Nothing to complete</div> : visits.map((v) => { const s = step(v); return (
+        visits.length === 0 ? <div className="px-4 py-3 text-sm text-muted">Nothing to complete</div> : visits.map((v) => { const s = step(v); return (
           <div key={v.id} className="flex items-center gap-2 border-t border-line px-3 py-2.5">
             <button type="button" className="flex min-w-0 flex-1 items-start gap-2.5 text-left" title="See all the steps" onClick={() => onOpen(v.id)}>
-              <span className="grid h-7 min-w-7 shrink-0 place-items-center rounded-[6px] bg-paper-2 px-1.5 text-[12.5px] font-semibold">{v.opNumber}</span>
-              <span className="min-w-0"><span className="block text-[14px] font-medium">{v.patient.fullName}</span><span className="block text-[12px] text-muted">{s.note}</span></span>
+              <span className="grid h-7 min-w-7 shrink-0 place-items-center rounded-md bg-paper-2 px-1.5 text-xs font-semibold">{v.opNumber}</span>
+              <span className="min-w-0"><span className="block text-base font-medium">{v.patient.fullName}</span><span className="block text-xs text-muted">{s.note}</span></span>
             </button>
             <button type="button" className="btn btn-sm shrink-0" disabled={!s.run} onClick={s.run}>{s.label}</button>
           </div>); })
       ) : (
-        reports.length === 0 ? reportsFailed ? <LoadError what="the reports" className="!py-3" onRetry={reportsFailed} /> : <div className="px-4 py-3 text-[13px] text-muted">No reports pending</div> : <div className="max-h-[360px] overflow-y-auto">{reports.map((o) => { const got = o.tests.filter((t: any) => t.receivedAt).length; return (
+        reports.length === 0 ? reportsFailed ? <LoadError what="the reports" className="!py-3" onRetry={reportsFailed} /> : <div className="px-4 py-3 text-sm text-muted">No reports pending</div> : <div className="max-h-[360px] overflow-y-auto">{reports.map((o) => { const got = o.tests.filter((t: any) => t.receivedAt).length; return (
           <div key={o.encounterId} className="flex items-center gap-2 border-t border-line px-3 py-2.5">
-            <span className="min-w-0 flex-1"><span className="block text-[14px] font-medium">{o.patient.fullName}</span>
-              <span className="block text-[12px] text-muted">{[o.patient.patientNo, o.patient.phone && `••• ${String(o.patient.phone).slice(-4)}`, `${got} of ${o.tests.length} in`].filter(Boolean).join(' · ')}</span></span>
+            <span className="min-w-0 flex-1"><span className="block text-base font-medium">{o.patient.fullName}</span>
+              <span className="block text-xs text-muted">{[o.patient.patientNo, o.patient.phone && `••• ${String(o.patient.phone).slice(-4)}`, `${got} of ${o.tests.length} in`].filter(Boolean).join(' · ')}</span></span>
             <button type="button" className="btn btn-sm shrink-0" disabled={busy} onClick={() => onCheckIn(o)}>Check in</button>
           </div>); })}</div>
       )}

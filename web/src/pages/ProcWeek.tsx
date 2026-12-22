@@ -27,7 +27,7 @@ function MiniCal({ mon, onPick }: { mon: string; onPick: (m: string) => void }) 
   const shift = (n: number) => { const d = new Date(first + 'T00:00:00Z'); d.setUTCMonth(d.getUTCMonth() + n); setYm(d.toISOString().slice(0, 7)); };
   return (
     <div className="pw-cal">
-      <div className="mb-2 flex items-center gap-1.5"><b className="flex-1 pl-1 text-[14.5px]">{fmt(first, { month: 'long', year: 'numeric' })}</b>
+      <div className="mb-2 flex items-center gap-1.5"><b className="flex-1 pl-1 text-base">{fmt(first, { month: 'long', year: 'numeric' })}</b>
         <button type="button" className="btn btn-icon !h-8 !w-8" aria-label="Previous month" onClick={() => shift(-1)}><Icon name="chevL" className="h-4 w-4" /></button>
         <button type="button" className="btn btn-icon !h-8 !w-8" aria-label="Next month" onClick={() => shift(1)}><Icon name="chevR" className="h-4 w-4" /></button></div>
       <div className="row head" aria-hidden="true">{['Mo', 'Tu', 'We', 'Th', 'Fr', 'Sa', 'Su'].map((d) => <span key={d}>{d}</span>)}</div>
@@ -130,8 +130,8 @@ export function ProcWeek() {
 
   return (
     <div className="space-y-3">
-      {tap && <div className="flex items-center gap-3 rounded-2xl bg-clay-soft px-4 py-2.5 text-[14px] font-semibold text-clay-ink anim-fade-up"><span className="flex-1">Scheduling {tap.title}: tap Free on an hour.</span><button className="btn btn-sm" onClick={() => setTap(null)}>Stop</button></div>}
-      {asked.length > 0 && <div className="rounded-[10px] bg-rose-soft px-4 py-2.5 text-[13.5px] text-rose" role="status"><b>{asked.length} sent back by the doctor:</b> {asked.map((x) => `${x.patient.fullName} (${x.approvalNote ?? 'change asked'})`).join('; ')}. Open one to move or cancel it; a move reaches the doctor straight away.</div>}
+      {tap && <div className="flex items-center gap-3 rounded-2xl bg-clay-soft px-4 py-2.5 text-base font-semibold text-clay-ink anim-fade-up"><span className="flex-1">Scheduling {tap.title}: tap Free on an hour.</span><button className="btn btn-sm" onClick={() => setTap(null)}>Stop</button></div>}
+      {asked.length > 0 && <div className="rounded-2xl bg-rose-soft px-4 py-2.5 text-sm text-rose" role="status"><b>{asked.length} sent back by the doctor:</b> {asked.map((x) => `${x.patient.fullName} (${x.approvalNote ?? 'change asked'})`).join('; ')}. Open one to move or cancel it; a move reaches the doctor straight away.</div>}
 
       <div>
         <section className="fd-sheet fd-sch overflow-hidden">
@@ -149,7 +149,7 @@ export function ProcWeek() {
               {byPlan > 0 && <Chip>{`Booked by the plan ${byPlan}`}</Chip>}
             </span>
             {canWrite && <button type="button" className="btn btn-primary" disabled={!sendable.length} title={sendWhy || undefined} onClick={() => setReview(true)}><Icon name="check" />{sendable.length ? `Send ${sendable.length} for doctor approval` : 'Send for doctor approval'}</button>}
-            {canWrite && sendWhy && <span className="w-full text-right text-[12.5px] text-muted">{sendWhy}{wk.data?.sent ? '. New bookings stay as ‘Not sent’ until you send them. Rescheduled sessions go to the doctor immediately.' : ''}</span>}
+            {canWrite && sendWhy && <span className="w-full text-right text-xs text-muted">{sendWhy}{wk.data?.sent ? '. New bookings stay as ‘Not sent’ until you send them. Rescheduled sessions go to the doctor immediately.' : ''}</span>}
           </div>
           {[q, wk].some((x) => x.isError && x.data) && <Stale className="mx-4 mb-2" onRetry={() => { void q.refetch(); void wk.refetch(); }} />}
           {wk.isError && !wk.data && <LoadError what="who is away and whether the week was sent" className="!py-2" onRetry={() => wk.refetch()} />}
@@ -187,10 +187,10 @@ export function ProcWeek() {
         <div className="space-y-3">
           {byDoc.map((d) => (
             <div key={d.name} className="flex gap-4 border-t border-line pt-3 first:border-t-0 first:pt-0">
-              <span className="min-w-[34px] text-right text-[26px] font-extrabold leading-none">{d.list.length}</span>
-              <span className="min-w-0 flex-1"><b className="text-[15px]">{d.name}</b><span className="block text-[13px] text-muted">{d.list.map((s) => `${s.patient.fullName} (${fmt(s.day, { weekday: 'short' })} ${t12(s.startTime)})`).join(', ')}</span></span>
+              <span className="min-w-[34px] text-right text-3xl font-extrabold leading-none">{d.list.length}</span>
+              <span className="min-w-0 flex-1"><b className="text-md">{d.name}</b><span className="block text-sm text-muted">{d.list.map((s) => `${s.patient.fullName} (${fmt(s.day, { weekday: 'short' })} ${t12(s.startTime)})`).join(', ')}</span></span>
             </div>))}
-          <div className="text-[13px] text-muted">Each doctor sees only their own sessions, on Today under “Needs your attention”. After this, a new booking in this week stays as ‘Not sent’ until you send it again. Rescheduled sessions, or a session given to another doctor, go to the doctor immediately.</div>
+          <div className="text-sm text-muted">Each doctor sees only their own sessions, on Today under “Needs your attention”. After this, a new booking in this week stays as ‘Not sent’ until you send it again. Rescheduled sessions, or a session given to another doctor, go to the doctor immediately.</div>
           <div className="modal-foot"><button className="btn btn-ghost" onClick={() => setReview(false)}>Back</button>
             <button className="btn btn-primary" disabled={send.isPending || !byDoc.length} onClick={() => send.mutate()}><Icon name="check" />{byDoc.length > 1 ? `Send to ${byDoc.length} doctors` : `Send to ${byDoc[0]?.name ?? 'the doctor'}`}</button></div>
         </div>

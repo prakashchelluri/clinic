@@ -2,7 +2,8 @@ import { useEffect, useMemo, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { useMutation, useQuery } from '@tanstack/react-query';
 import { get, patch, post, api, qc, errText } from './api';
-import { Chip, Empty, Icon, Section, Skeleton, ask, toast, useScrollLock } from './ui';
+import { Chip, Empty, Icon, LoadError, Section, Skeleton, ask, toast, useScrollLock } from './ui';
+import { Stale } from './table';
 import { ConsentForm, ConsentNote, photoConsentText } from './consent';
 
 /* Clinical photos: consent, capture with a faint copy of the last photo, timeline by area and sitting, before/after compare. */
@@ -38,7 +39,7 @@ function ConsentStep({ patientId, name, dark = false }: { patientId: string; nam
   const [open, setOpen] = useState(false);
   const m = useMutation({ mutationFn: (documentId?: string) => post(`/patients/${patientId}/consents`, { key: 'photos', granted: true, ...(documentId ? { documentId, wording: photoConsentText(name) } : { paper: true }) }), onSuccess: () => { setOpen(false); refresh(patientId); toast('Photo consent recorded'); }, onError: (e) => toast(errText(e), 'err') });
   return (
-    <div className={`mx-auto max-w-md space-y-4 rounded-[10px] p-6 ${dark ? 'bg-white/10 text-white' : 'card'}`}>
+    <div className={`mx-auto max-w-md space-y-4 rounded-2xl p-6 ${dark ? 'bg-white/10 text-white' : 'card'}`}>
       <div className="text-lg font-semibold">Photo consent for {name}</div>
       <p className={`text-sm ${dark ? 'text-white/80' : 'text-ink-2'}`}>Before the first photo the patient reads the photo consent and signs it on this tablet, or signs the paper form.</p>
       <p className={`text-xs ${dark ? 'text-white/60' : 'text-muted'}`}>Signing once covers all later photos. It can be withdrawn from the patient’s profile at any time.</p>
@@ -113,17 +114,17 @@ export function PhotoCapture({ patient, sitting, phase, onClose }: { patient: { 
       <div className="flex items-center gap-3 px-4 pb-2 pt-4" style={{ paddingTop: 'max(16px, env(safe-area-inset-top))' }}>
         <button className="grid h-10 w-10 place-items-center rounded-full bg-white/15" aria-label="Close" onClick={onClose}><Icon name="x" /></button>
         <div className="min-w-0 flex-1"><div className="truncate font-semibold">{patient.fullName}</div><div className="truncate text-xs text-white/70">{sitting?.label ?? 'Not tied to a session'}</div></div>
-        {consent && <span className="rounded-full bg-sage-soft px-2.5 py-1 text-[11px] font-bold text-sage">consent ✓</span>}
+        {consent && <span className="rounded-full bg-sage-soft px-2.5 py-1 text-xs font-bold text-sage">consent ✓</span>}
       </div>
-      {q.isLoading ? <div className="p-6"><Skeleton rows={3} /></div> : !consent ? <div className="flex flex-1 items-center p-4"><ConsentStep dark patientId={patient.id} name={patient.fullName} /></div> : (<>
+      {q.isLoading ? <div className="p-6"><Skeleton rows={3} /></div> : q.isError && !q.data ? <div className="m-4 rounded-xl bg-white"><LoadError what="the photo consent and photos" onRetry={() => q.refetch()} /></div> : !consent ? <div className="flex flex-1 items-center p-4"><ConsentStep dark patientId={patient.id} name={patient.fullName} /></div> : (<>
         <div className="no-scrollbar flex gap-1.5 overflow-x-auto px-4 pb-2" role="radiogroup" aria-label="Area">
-          {allAreas.map((a) => <button key={a} role="radio" aria-checked={curArea === a} onClick={() => setArea(a)} className={`whitespace-nowrap rounded-full px-3.5 py-2 text-[13.5px] font-semibold ${curArea === a ? 'bg-white text-ink' : 'bg-white/15'}`}>{a}</button>)}
-          {adding ? <span className="flex items-center gap-1"><input autoFocus aria-label="New area" maxLength={40} className="w-32 rounded-full bg-white/15 px-3 py-2 text-[13.5px] outline-none placeholder:text-white/50" placeholder="Area name" value={custom} onChange={(e) => setCustom(e.target.value)} onKeyDown={(e) => e.key === 'Enter' && addArea()} /><button className="rounded-full bg-white/15 px-3 py-2 text-[13.5px]" onClick={addArea}>Add</button></span>
-            : <button className="whitespace-nowrap rounded-full bg-white/15 px-3.5 py-2 text-[13.5px] font-semibold" onClick={() => setAdding(true)}>+ area</button>}
+          {allAreas.map((a) => <button key={a} role="radio" aria-checked={curArea === a} onClick={() => setArea(a)} className={`whitespace-nowrap rounded-full px-3.5 py-2 text-sm font-semibold ${curArea === a ? 'bg-white text-ink' : 'bg-white/15'}`}>{a}</button>)}
+          {adding ? <span className="flex items-center gap-1"><input autoFocus aria-label="New area" maxLength={40} className="w-32 rounded-full bg-white/15 px-3 py-2 text-sm outline-none placeholder:text-white/50" placeholder="Area name" value={custom} onChange={(e) => setCustom(e.target.value)} onKeyDown={(e) => e.key === 'Enter' && addArea()} /><button className="rounded-full bg-white/15 px-3 py-2 text-sm" onClick={addArea}>Add</button></span>
+            : <button className="whitespace-nowrap rounded-full bg-white/15 px-3.5 py-2 text-sm font-semibold" onClick={() => setAdding(true)}>+ area</button>}
         </div>
-        <div className="flex gap-1.5 px-4 pb-2" role="radiogroup" aria-label="View">{VIEWS.map(([k, l]) => <button key={k} role="radio" aria-checked={view === k} onClick={() => setView(k)} className={`rounded-full px-3 py-1.5 text-[12.5px] font-semibold ${view === k ? 'bg-white text-ink' : 'bg-white/15'}`}>{l}</button>)}</div>
+        <div className="flex gap-1.5 px-4 pb-2" role="radiogroup" aria-label="View">{VIEWS.map(([k, l]) => <button key={k} role="radio" aria-checked={view === k} onClick={() => setView(k)} className={`rounded-full px-3 py-1.5 text-xs font-semibold ${view === k ? 'bg-white text-ink' : 'bg-white/15'}`}>{l}</button>)}</div>
 
-        <div className="relative mx-3 min-h-0 flex-1 overflow-hidden rounded-[10px] bg-black">
+        <div className="relative mx-3 min-h-0 flex-1 overflow-hidden rounded-2xl bg-black">
           {!camErr && <video ref={video} playsInline muted className="absolute inset-0 h-full w-full object-cover" />}
           {last && <img src={fileUrl(last.id)} alt="" aria-hidden className="pointer-events-none absolute inset-0 h-full w-full object-cover" style={{ opacity: camErr ? 0.9 : ghost / 100 }} />}
           {flash && <div className="absolute inset-0 bg-white/70" />}
@@ -143,7 +144,7 @@ export function PhotoCapture({ patient, sitting, phase, onClose }: { patient: { 
         </div>
         <div className="px-4 pt-2" style={{ paddingBottom: 'max(16px, env(safe-area-inset-bottom))' }}>
           <button className="btn btn-accent w-full justify-center !py-3.5" disabled={!shots.length || saving} onClick={saveAll}>{saving ? 'Saving…' : shots.length ? `Save ${shots.length} photo${shots.length === 1 ? '' : 's'}${sitting ? ' to this session' : ''}` : 'Take a photo first'}</button>
-          <div className="mt-2 text-center text-[11.5px] text-white/60">Photos are shrunk on this device before upload. Tap a thumbnail to drop it.</div>
+          <div className="mt-2 text-center text-xs text-white/60">Photos are shrunk on this device before upload. Tap a thumbnail to drop it.</div>
         </div>
       </>)}
     </div>
@@ -182,7 +183,8 @@ export function PhotoTimeline({ patient, canWrite }: { patient: { id: string; fu
     <Section title={<>Photos <span className="font-normal text-muted">· {photos.length}{nSittings ? ` · ${nSittings} session${nSittings === 1 ? '' : 's'}` : ''}</span></>}
       aside={canWrite && <button className="btn btn-sm btn-accent" onClick={() => setCapturing(true)}><Icon name="plus" className="h-3.5 w-3.5" />Take photos</button>}>
       <div className="space-y-3 p-4">
-        {q.isLoading ? <Skeleton rows={2} /> : (<>
+        {q.isError && q.data && <Stale onRetry={() => q.refetch()} />}
+        {q.isError && !q.data ? <LoadError what="the photos" onRetry={() => q.refetch()} /> : q.isLoading ? <Skeleton rows={2} /> : (<>
           <div className="flex flex-wrap items-center gap-2 text-xs text-muted">
             {consent ? <><Chip tone="sage">photo consent</Chip>{consent.how ? <ConsentNote c={consent} /> : <span>given {shortDay(consent.grantedAt)} · {consent.by}</span>}{canWrite && <button className="underline hover:text-ink" onClick={async () => { const r = await ask({ title: `Withdraw photo consent for ${patient.fullName}?`, body: 'Existing photos stay in the patient’s history. No new photos can be taken until consent is recorded again.', confirmLabel: 'Withdraw consent', tone: 'danger' }); if (r) withdraw.mutate(); }}>Withdraw</button>}</>
               : <><Chip tone="amber">no photo consent yet</Chip><span>Asked when you first take photos.</span></>}
@@ -201,7 +203,7 @@ export function PhotoTimeline({ patient, canWrite }: { patient: { id: string; fu
                   return (
                     <div key={p.id} className={`group relative h-28 w-28 overflow-hidden rounded-2xl sm:h-32 sm:w-32 bg-paper-2 transition-shadow ${n >= 0 ? 'ring-[3px] ring-clay' : ''}`}>
                       <button className="h-full w-full" aria-pressed={n >= 0} aria-label={`${n >= 0 ? 'Unpick' : 'Pick'} ${p.area ?? 'photo'} ${viewLabel(p.view)} for comparing`} onClick={() => toggle(p.id)}><img src={fileUrl(p.id)} alt={`${p.area ?? 'Photo'}, ${viewLabel(p.view)}, ${shortDay(p.takenAt)}`} loading="lazy" className="h-full w-full object-cover" /></button>
-                      <span className="pointer-events-none absolute bottom-2 left-2 rounded-full bg-black/55 px-2 py-0.5 text-[11px] font-bold text-white">{area === 'all' && p.area ? `${p.area} · ` : ''}{viewLabel(p.view)}</span>
+                      <span className="pointer-events-none absolute bottom-2 left-2 rounded-full bg-black/55 px-2 py-0.5 text-xs font-bold text-white">{area === 'all' && p.area ? `${p.area} · ` : ''}{viewLabel(p.view)}</span>
                       {n >= 0 && <span className="pointer-events-none absolute right-2 top-2 grid h-6 w-6 place-items-center rounded-full bg-clay text-xs font-bold text-white">{n + 1}</span>}
                       <button className="absolute left-2 top-2 grid h-7 w-7 place-items-center rounded-full bg-black/55 text-white" aria-label="Open photo" title="Open, tag or note" onClick={() => setViewing(p)}><Icon name="search" className="h-3.5 w-3.5" /></button>
                       {canWrite && n < 0 && <RemovePhoto photo={p} patientId={patient.id} className="absolute right-2 top-2" />}
@@ -243,14 +245,14 @@ export function PhotoCompare({ name, a, b, onClose }: { name: string; a: any; b:
       <div className="flex flex-wrap items-center gap-3">
         <button className="grid h-10 w-10 place-items-center rounded-full bg-white/15" aria-label="Close" onClick={onClose}><Icon name="x" /></button>
         <div className="min-w-0 flex-1"><div className="truncate text-lg font-semibold">{name} · {a.area === b.area ? a.area ?? 'Photo' : `${a.area ?? '—'} vs ${b.area ?? '—'}`}</div><div className="text-sm text-white/70">{a.sitting?.procedure ?? b.sitting?.procedure ?? 'Clinical photos'} · {daysApart(a.takenAt, b.takenAt)} days apart</div></div>
-        <div className="inline-flex rounded-full bg-white/10 p-[3px]" role="radiogroup" aria-label="Compare mode">{([['side', 'Side by side'], ['slider', 'Slider']] as const).map(([k, l]) => <button key={k} role="radio" aria-checked={mode === k} onClick={() => setMode(k)} className={`rounded-full px-4 py-2 text-[13px] font-semibold ${mode === k ? 'bg-white text-ink' : 'text-white/75'}`}>{l}</button>)}</div>
+        <div className="inline-flex rounded-full bg-white/10 p-[3px]" role="radiogroup" aria-label="Compare mode">{([['side', 'Side by side'], ['slider', 'Slider']] as const).map(([k, l]) => <button key={k} role="radio" aria-checked={mode === k} onClick={() => setMode(k)} className={`rounded-full px-4 py-2 text-sm font-semibold ${mode === k ? 'bg-white text-ink' : 'text-white/75'}`}>{l}</button>)}</div>
       </div>
       {mode === 'side' ? (
         <div className="grid min-h-0 flex-1 grid-cols-1 gap-3 sm:grid-cols-2">
-          {[[a, 'Before'], [b, 'After']].map(([p, w]: any) => <div key={p.id} className="relative min-h-[40vh] overflow-hidden rounded-[10px] bg-black"><img src={fileUrl(p.id)} alt={`${w}: ${p.area ?? ''}`} className="absolute inset-0 h-full w-full object-contain" />{tag(p, w)}</div>)}
+          {[[a, 'Before'], [b, 'After']].map(([p, w]: any) => <div key={p.id} className="relative min-h-[40vh] overflow-hidden rounded-2xl bg-black"><img src={fileUrl(p.id)} alt={`${w}: ${p.area ?? ''}`} className="absolute inset-0 h-full w-full object-contain" />{tag(p, w)}</div>)}
         </div>
       ) : (
-        <div className="relative min-h-0 flex-1 select-none overflow-hidden rounded-[10px] bg-black">
+        <div className="relative min-h-0 flex-1 select-none overflow-hidden rounded-2xl bg-black">
           <img src={fileUrl(b.id)} alt="After" className="absolute inset-0 h-full w-full object-contain" />
           <img src={fileUrl(a.id)} alt="Before" className="absolute inset-0 h-full w-full object-contain" style={{ clipPath: `inset(0 ${100 - x}% 0 0)` }} />
           <div className="pointer-events-none absolute inset-y-0 w-0.5 bg-white" style={{ left: `${x}%` }} />
@@ -284,9 +286,9 @@ function PhotoViewer({ photo, list, areas, canWrite, patientId, onClose, onMove 
       <div className="w-full space-y-3 bg-[#1c1d1f] p-5 lg:w-[340px]">
         <div><div className="text-lg font-semibold">{dayLabel(photo.takenAt)}</div><div className="text-sm text-white/70">{photo.sitting ? sittingLabel(photo.sitting) : 'Not tied to a session'}</div></div>
         {canWrite ? (<>
-          <div><label className="mb-1 block text-[11px] font-bold uppercase tracking-wider text-white/60" htmlFor="pv-area">Area</label><input id="pv-area" list="pv-areas" maxLength={40} className="w-full rounded-xl bg-white/10 px-3 py-2.5 text-sm outline-none focus:ring-2 focus:ring-white/40" value={area} onChange={(e) => setArea(e.target.value)} /><datalist id="pv-areas">{areas.map((a) => <option key={a} value={a} />)}</datalist></div>
-          <div><span className="mb-1 block text-[11px] font-bold uppercase tracking-wider text-white/60">View</span><div className="flex flex-wrap gap-1.5">{VIEWS.map(([k, l]) => <button key={k} onClick={() => setView(k)} className={`rounded-full px-3 py-1.5 text-[12.5px] font-semibold ${view === k ? 'bg-white text-ink' : 'bg-white/10'}`}>{l}</button>)}</div></div>
-          <div><label className="mb-1 block text-[11px] font-bold uppercase tracking-wider text-white/60" htmlFor="pv-note">Note</label><textarea id="pv-note" maxLength={500} className="min-h-[72px] w-full rounded-xl bg-white/10 px-3 py-2.5 text-sm outline-none focus:ring-2 focus:ring-white/40" value={note} onChange={(e) => setNote(e.target.value)} placeholder="e.g. mild redness after the session" /></div>
+          <div><label className="mb-1 block text-xs font-bold uppercase tracking-wider text-white/60" htmlFor="pv-area">Area</label><input id="pv-area" list="pv-areas" maxLength={40} className="w-full rounded-xl bg-white/10 px-3 py-2.5 text-sm outline-none focus:ring-2 focus:ring-white/40" value={area} onChange={(e) => setArea(e.target.value)} /><datalist id="pv-areas">{areas.map((a) => <option key={a} value={a} />)}</datalist></div>
+          <div><span className="mb-1 block text-xs font-bold uppercase tracking-wider text-white/60">View</span><div className="flex flex-wrap gap-1.5">{VIEWS.map(([k, l]) => <button key={k} onClick={() => setView(k)} className={`rounded-full px-3 py-1.5 text-xs font-semibold ${view === k ? 'bg-white text-ink' : 'bg-white/10'}`}>{l}</button>)}</div></div>
+          <div><label className="mb-1 block text-xs font-bold uppercase tracking-wider text-white/60" htmlFor="pv-note">Note</label><textarea id="pv-note" maxLength={500} className="min-h-[72px] w-full rounded-xl bg-white/10 px-3 py-2.5 text-sm outline-none focus:ring-2 focus:ring-white/40" value={note} onChange={(e) => setNote(e.target.value)} placeholder="e.g. mild redness after the session" /></div>
           <div className="flex flex-wrap gap-2"><button className="btn btn-accent" disabled={!dirty || save.isPending} onClick={() => save.mutate()}><Icon name="check" />Save</button><button className="btn !border-white/20 !bg-white/10 !text-white" onClick={async () => { const r = await ask({ title: 'Remove this photo?', body: 'It is deleted from the patient’s history and cannot be brought back.', confirmLabel: 'Remove photo', tone: 'danger' }); if (r) del.mutate(); }}>Remove</button></div>
         </>) : <div className="text-sm text-white/80">{photo.area ?? 'Untagged'} · {viewLabel(photo.view)}{photo.note ? <div className="mt-2">{photo.note}</div> : null}</div>}
       </div>

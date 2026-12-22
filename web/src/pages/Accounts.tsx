@@ -95,7 +95,7 @@ export function Accounts() {
       <Tabs<Tab> className="mb-4" value={tab} onChange={(v) => go({ tab: v === 'sum' ? null : v, cat: null })} options={[
         { value: 'sum', label: 'Summary' }, { value: 'days', label: 'Day by day', count: d?.days.length }, { value: 'spend', label: 'Spending', count: d?.expenses.n }, { value: 'due', label: 'Not in yet' }, { value: 'loss', label: 'Stock loss' }, { value: 'gst', label: 'GST' }]} />
 
-      {q.isError && d && <div role="alert" className="mb-3 flex flex-wrap items-center gap-2 rounded-[10px] bg-amber-soft px-4 py-2 text-[13px] font-semibold text-amber">Couldn't refresh the accounts. What you see may be out of date.<button type="button" className="btn btn-sm" onClick={() => q.refetch()}>Retry</button></div>}
+      {q.isError && d && <div role="alert" className="mb-3 flex flex-wrap items-center gap-2 rounded-2xl bg-amber-soft px-4 py-2 text-sm font-semibold text-amber">Couldn't refresh the accounts. What you see may be out of date.<button type="button" className="btn btn-sm" onClick={() => q.refetch()}>Retry</button></div>}
 
       {tab === 'spend' ? <Expenses period={{ from: r.from, to: r.to }} />
         : tab === 'gst' ? <GstReport from={r.from} to={r.to} canExport={!!me?.privacy?.canExport} />
@@ -108,11 +108,11 @@ export function Accounts() {
 
       {sel && <Drawer title={fmt(sel.day, { weekday: 'long', day: 'numeric', month: 'long' })} subtitle={<Closed x={sel} long />} width="max-w-md" onClose={() => setOpen(null)}>
         <div className="flex flex-1 flex-col gap-4">
-          {sel.money ? <ModeTable m={sel.money} /> : <div className="text-[14px] text-muted">No money came in.</div>}
+          {sel.money ? <ModeTable m={sel.money} /> : <div className="text-base text-muted">No money came in.</div>}
           <div>
-            <div className="mb-1 text-[11.5px] font-bold uppercase tracking-wider text-muted">Went out</div>
+            <div className="mb-1 text-xs font-bold uppercase tracking-wider text-muted">Went out</div>
             {d.expenses.rows.filter((e: any) => e.day === sel.day).map((e: any) => <Row key={e.id} a={<>{e.description} <span className="text-muted">· {e.category}</span></>} b={money(e.amountPaise)} />)}
-            {!sel.expensesPaise && <div className="text-[13.5px] text-muted">Nothing spent.</div>}
+            {!sel.expensesPaise && <div className="text-sm text-muted">Nothing spent.</div>}
           </div>
           <Row a={<b className="text-ink">Left over</b>} b={money((sel.money?.total.total ?? 0) - sel.expensesPaise)} />
           <div className="mt-auto flex gap-2 border-t border-line pt-3.5">
@@ -151,46 +151,46 @@ function Summary({ d, vs, inT, outT, notIn, onDay, onCat, onDue, onSpend, onLoss
 
       <div className="grid items-start gap-4 xl:grid-cols-[minmax(0,1.55fr)_minmax(0,1fr)]">
         <section className="card !p-5">
-          <div className="flex flex-wrap items-baseline gap-2"><b className="text-[15px]">Came in, {byMonth ? 'month by month' : 'day by day'}</b>{!byMonth && <span className="text-[12.5px] text-muted">tap a day for its cash, UPI and card</span>}</div>
-          {bars.length === 0 ? <div className="py-10 text-center text-[14px] text-muted">Nothing came in during this period.</div> :
+          <div className="flex flex-wrap items-baseline gap-2"><b className="text-md">Came in, {byMonth ? 'month by month' : 'day by day'}</b>{!byMonth && <span className="text-xs text-muted">tap a day for its cash, UPI and card</span>}</div>
+          {bars.length === 0 ? <div className="py-10 text-center text-base text-muted">Nothing came in during this period.</div> :
             <div className="mt-4 grid h-[200px] items-end gap-2" style={{ gridTemplateColumns: `repeat(${Math.max(bars.length, 7)}, minmax(0, 1fr))` }} role="img" aria-label={`Money in: ${bars.map((b) => `${b.label} ${money(b.t)}`).join(', ')}`}>
               {bars.map((b) => <button key={b.key} type="button" disabled={!b.day} onClick={() => b.day && onDay(b.day)} className="group flex h-full min-w-0 flex-col items-center justify-end gap-1.5" aria-label={`${b.label}: ${money(b.t)}`}>
-                <b className="text-[11.5px] tabular-nums">{b.t ? k(b.t) : ''}</b>
-                <span className="flex w-full max-w-[48px] flex-col-reverse overflow-hidden rounded-t-[7px] rounded-b-[3px] group-enabled:group-hover:outline group-enabled:group-hover:outline-2 group-enabled:group-hover:outline-offset-2 group-enabled:group-hover:outline-ink-2">
+                <b className="text-xs tabular-nums">{b.t ? k(b.t) : ''}</b>
+                <span className="flex w-full max-w-[48px] flex-col-reverse overflow-hidden rounded-t-lg rounded-b group-enabled:group-hover:outline group-enabled:group-hover:outline-2 group-enabled:group-hover:outline-offset-2 group-enabled:group-hover:outline-ink-2">
                   {SOURCES.map(([s]) => <i key={s} className={`block ${SHADE[s]}`} style={{ height: Math.round((b.v[s] / max) * 160) }} />)}
                 </span>
-                <span className="w-full truncate text-center text-[11.5px] text-muted">{b.label}</span></button>)}
+                <span className="w-full truncate text-center text-xs text-muted">{b.label}</span></button>)}
             </div>}
-          <div className="mt-3 flex flex-wrap gap-4 text-[12.5px] text-muted">{SOURCES.map(([s, l]) => <span key={s} className="inline-flex items-center gap-1.5"><i className={`inline-block h-2.5 w-2.5 rounded-[3px] ${SHADE[s]}`} />{l}</span>)}</div>
+          <div className="mt-3 flex flex-wrap gap-4 text-xs text-muted">{SOURCES.map(([s, l]) => <span key={s} className="inline-flex items-center gap-1.5"><i className={`inline-block h-2.5 w-2.5 rounded ${SHADE[s]}`} />{l}</span>)}</div>
         </section>
 
         <div className="space-y-4">
           <section className="card !p-5">
-            <b className="text-[15px]">How it was paid</b>
+            <b className="text-md">How it was paid</b>
             <div className="mt-2">{MODES.filter(([m]) => m !== 'other' || d.income.total.other).map(([m, l]) => <Row key={m} a={l} b={<>{money(d.income.total[m])} <span className="font-medium text-muted">· {inT ? Math.round((d.income.total[m] / inT) * 100) : 0}%</span></>} />)}</div>
-            <div className="mt-2 text-[12.5px] text-muted">Refunds come off in the mode they went back in.</div>
+            <div className="mt-2 text-xs text-muted">Refunds come off in the mode they went back in.</div>
           </section>
           <section className="card !p-5">
-            <div className="flex flex-wrap items-baseline gap-2"><b className="text-[15px]">Pharmacy</b><span className="text-[12.5px] text-muted">bills in this period, against what the medicines cost</span></div>
+            <div className="flex flex-wrap items-baseline gap-2"><b className="text-md">Pharmacy</b><span className="text-xs text-muted">bills in this period, against what the medicines cost</span></div>
             <div className="mt-2">
               <Row a="Sold, less returns" b={money(ph.soldPaise)} />
               <Row a="Sales without GST, where the cost is known" b={rupee(ph.salesPaise)} />
               <Row a="Cost of those medicines" b={rupee(ph.costPaise)} />
               <Row a={<b className="text-ink">Margin</b>} b={<>{rupee(ph.marginPaise)} {ph.salesPaise > 0 && <span className="font-medium text-muted">· {Math.round((ph.marginPaise / ph.salesPaise) * 100)}%</span>}</>} />
             </div>
-            <div className="mt-2 text-[12.5px] text-muted">{ph.uncostedLines ? `${ph.uncostedLines} sold line${ph.uncostedLines === 1 ? '' : 's'} (${money(ph.uncostedPaise)}) with no cost recorded left out of the margin.` : "Cost comes from each batch's price on the delivery bill."}</div>
-            {d.stockLoss.totalPaise > 0 && <div className="mt-2 border-t border-line pt-2 text-[12.5px] text-muted"><button type="button" className="underline decoration-line-2 underline-offset-2 hover:text-ink" onClick={onLoss}>Stock lost in this period: {rupee(d.stockLoss.totalPaise)}</button>. Not taken off the margin or Left over above.</div>}
+            <div className="mt-2 text-xs text-muted">{ph.uncostedLines ? `${ph.uncostedLines} sold line${ph.uncostedLines === 1 ? '' : 's'} (${money(ph.uncostedPaise)}) with no cost recorded left out of the margin.` : "Cost comes from each batch's price on the delivery bill."}</div>
+            {d.stockLoss.totalPaise > 0 && <div className="mt-2 border-t border-line pt-2 text-xs text-muted"><button type="button" className="underline decoration-line-2 underline-offset-2 hover:text-ink" onClick={onLoss}>Stock lost in this period: {rupee(d.stockLoss.totalPaise)}</button>. Not taken off the margin or Left over above.</div>}
           </section>
         </div>
       </div>
 
       <div className="grid items-start gap-4 xl:grid-cols-2">
         <section className="card overflow-hidden !p-0">
-          <div className="px-5 py-4"><b className="text-[15px]">Where it came from</b></div>
+          <div className="px-5 py-4"><b className="text-md">Where it came from</b></div>
           <div className="overflow-x-auto"><table className="table min-w-[520px]">
             <thead><tr><th className="pl-5">Source</th><th className="text-right">Amount</th><th className="text-right">{vs}</th><th className="text-right">Change</th><th className="pr-5">Share</th></tr></thead>
             <tbody>{SOURCES.map(([s, l, sub]) => { const v = d.income[s].total, p = d.prevIncome[s].total; return (
-              <tr key={s}><td className="pl-5"><span className="inline-flex items-center gap-2"><i className={`inline-block h-2.5 w-2.5 rounded-full ${SHADE[s]}`} /><b>{l}</b></span><div className="text-[12px] text-muted">{sub}</div></td>
+              <tr key={s}><td className="pl-5"><span className="inline-flex items-center gap-2"><i className={`inline-block h-2.5 w-2.5 rounded-full ${SHADE[s]}`} /><b>{l}</b></span><div className="text-xs text-muted">{sub}</div></td>
                 <td className="text-right font-semibold tabular-nums">{money(v)}</td><td className="text-right tabular-nums text-muted">{money(p)}</td>
                 <td className={`text-right font-semibold tabular-nums ${v >= p ? 'text-sage' : 'text-rose'}`}>{change(v, p)}</td>
                 <td className="pr-5"><span className="block h-2 rounded bg-ink-2" style={{ width: inT > 0 ? `${Math.max(3, Math.round((Math.max(0, v) / inT) * 100))}%` : 0 }} /></td></tr>); })}</tbody>
@@ -198,8 +198,8 @@ function Summary({ d, vs, inT, outT, notIn, onDay, onCat, onDue, onSpend, onLoss
           </table></div>
         </section>
         <section className="card overflow-hidden !p-0">
-          <div className="flex items-center gap-2 px-5 py-3"><b className="text-[15px]">Where it went</b><span className="flex-1" /><button className="btn btn-sm" onClick={onSpend}>All expenses</button></div>
-          {d.expenses.byCategory.length === 0 ? <div className="px-5 pb-5 text-[14px] text-muted">No expenses entered in this period.</div> :
+          <div className="flex items-center gap-2 px-5 py-3"><b className="text-md">Where it went</b><span className="flex-1" /><button className="btn btn-sm" onClick={onSpend}>All expenses</button></div>
+          {d.expenses.byCategory.length === 0 ? <div className="px-5 pb-5 text-base text-muted">No expenses entered in this period.</div> :
             <div className="overflow-x-auto"><table className="table min-w-[440px]">
               <thead><tr><th className="pl-5">Category</th><th className="text-right">Entries</th><th className="text-right">Amount</th><th className="pr-5">Share</th></tr></thead>
               <tbody>{d.expenses.byCategory.map((c: any) => <tr key={c.category} className="cursor-pointer hover:bg-surface-2" onClick={() => onCat(c.category)}>
@@ -219,8 +219,8 @@ function Days({ d, open, onDay }: { d: any; open: string | null; onDay: (day: st
   const v = (x: any, s: string) => x.money?.[s].total ?? 0;
   return (
     <section className="card overflow-hidden !p-0">
-      <div className="flex flex-wrap items-baseline gap-2 px-5 py-4"><b className="text-[15px]">Day by day</b><span className="text-[12.5px] text-muted">the same figures as each day's End of day · tap a day for its detail</span></div>
-      {d.days.length === 0 ? <div className="px-5 pb-6 text-[14px] text-muted">Nothing came in or went out in this period.</div> :
+      <div className="flex flex-wrap items-baseline gap-2 px-5 py-4"><b className="text-md">Day by day</b><span className="text-xs text-muted">the same figures as each day's End of day · tap a day for its detail</span></div>
+      {d.days.length === 0 ? <div className="px-5 pb-6 text-base text-muted">Nothing came in or went out in this period.</div> :
         <TableScroll label="Day by day"><table className="table min-w-[980px]">
           <thead><tr><th className="pl-5">Day</th>{SOURCES.map(([s, l]) => <th key={s} className="text-right">{l}</th>)}<th className="text-right">Came in</th><th className="text-right">Went out</th><th className="text-right">Left over</th><th className="pr-5">Day closed</th></tr></thead>
           <tbody>{d.days.map((x: any) => { const t = v(x, 'total'); const net = t - x.expensesPaise; return (
@@ -234,7 +234,7 @@ function Days({ d, open, onDay }: { d: any; open: string | null; onDay: (day: st
           <tfoot><tr className="font-bold"><td className="pl-5">{d.days.length} day{d.days.length === 1 ? '' : 's'}</td>{SOURCES.map(([s]) => <td key={s} className="text-right tabular-nums">{money(sum((x) => v(x, s)))}</td>)}
             <td className="text-right tabular-nums">{money(sum((x) => v(x, 'total')))}</td><td className="text-right tabular-nums">{money(sum((x) => x.expensesPaise))}</td><td className="text-right tabular-nums">{money(sum((x) => v(x, 'total') - x.expensesPaise))}</td><td /></tr></tfoot>
         </table></TableScroll>}
-      <div className="border-t border-line px-5 py-3 text-[12.5px] text-muted">A day with a big bill (salaries, rent, a stock delivery) can leave less over than it took in. Days with nothing in or out are left out.</div>
+      <div className="border-t border-line px-5 py-3 text-xs text-muted">A day with a big bill (salaries, rent, a stock delivery) can leave less over than it took in. Days with nothing in or out are left out.</div>
     </section>
   );
 }
@@ -244,35 +244,35 @@ function NotIn({ d, perms }: { d: any; perms: string[] }) {
   return (
     <div className="grid items-start gap-4 xl:grid-cols-2">
       <section className="card overflow-hidden !p-0">
-        <div className="flex items-baseline gap-2 px-5 py-4"><b className="text-[15px]">Patients who still owe</b><span className="text-[12.5px] text-muted">Oldest first</span><span className="flex-1" /><b className="tabular-nums">{money(d.owed.totalPaise)}</b></div>
-        {d.owed.patients.length === 0 ? <div className="px-5 pb-5 text-[14px] text-muted">No patient owes the clinic anything.</div> :
+        <div className="flex items-baseline gap-2 px-5 py-4"><b className="text-md">Patients who still owe</b><span className="text-xs text-muted">Oldest first</span><span className="flex-1" /><b className="tabular-nums">{money(d.owed.totalPaise)}</b></div>
+        {d.owed.patients.length === 0 ? <div className="px-5 pb-5 text-base text-muted">No patient owes the clinic anything.</div> :
           <TableScroll label="Patients who still owe"><table className="table min-w-[520px]">
             <thead><tr><th className="pl-5">Patient</th><th>For</th><th>Since</th><th className="pr-5 text-right">Owes</th></tr></thead>
             <tbody>{d.owed.patients.map((o: any) => <tr key={o.patientId}>
-              <td className="pl-5"><Link to={`/patients/${o.patientId}`} className="font-semibold hover:underline">{o.name}</Link><div className="text-[12px] tabular-nums text-muted">{o.phone ?? o.patientNo}</div></td>
+              <td className="pl-5"><Link to={`/patients/${o.patientId}`} className="font-semibold hover:underline">{o.name}</Link><div className="text-xs tabular-nums text-muted">{o.phone ?? o.patientNo}</div></td>
               <td className="max-w-[220px] truncate text-muted" title={o.items.join(', ')}>{o.items.join(', ')}</td>
               <td className={ago(o.since) > 14 ? 'font-semibold text-rose' : 'text-muted'}>{fmt(o.since, { day: 'numeric', month: 'short' })}</td>
               <td className="pr-5 text-right font-semibold tabular-nums">{money(o.totalPaise)}</td></tr>)}</tbody>
           </table></TableScroll>}
-        <div className="border-t border-line px-5 py-3 text-[12.5px] text-muted">The desk sees what is owed when the patient next checks in, and takes it there.</div>
+        <div className="border-t border-line px-5 py-3 text-xs text-muted">The desk sees what is owed when the patient next checks in, and takes it there.</div>
       </section>
       <div className="space-y-4">
         {can(perms, 'payment.record') ? <div className="[&>section]:!mt-0"><EmiAwaiting /></div> : null}
         {(d.doctorPrices ?? []).length > 0 && <section className="card overflow-hidden !p-0 xl:col-span-2">
-          <div className="px-5 py-4"><b className="text-[15px]">Custom prices · {d.doctorPrices.length}</b><span className="ml-2 text-[12.5px] text-muted">procedure courses the doctor gave a custom price instead of the standard price, each agreed by the patient</span></div>
+          <div className="px-5 py-4"><b className="text-md">Custom prices · {d.doctorPrices.length}</b><span className="ml-2 text-xs text-muted">procedure courses the doctor gave a custom price instead of the standard price, each agreed by the patient</span></div>
           <TableScroll label="Custom prices"><table className="table min-w-[760px]">
             <thead><tr><th className="pl-5">Agreed</th><th>Patient</th><th>Procedure</th><th>Doctor</th><th className="text-right">Standard</th><th className="text-right">Custom price</th><th className="pr-5 text-right">Difference</th></tr></thead>
             <tbody>{d.doctorPrices.map((x: any) => { const diff = x.standardPaise ? x.totalPaise - x.standardPaise : null; return (
-              <tr key={x.id}><td className="pl-5 whitespace-nowrap">{new Date(x.day + 'T00:00:00').toLocaleDateString('en-IN', { day: 'numeric', month: 'short' })}<div className="text-[12px] text-muted">recorded by {x.recordedBy ?? '—'}</div></td>
-                <td><b>{x.patient}</b><div className="text-[12px] text-muted">{x.patientNo}</div></td><td>{x.procedure ?? 'Procedure'}<div className="text-[12px] text-muted">{x.sittings} sessions</div></td><td>{x.doctor ?? '—'}</td>
+              <tr key={x.id}><td className="pl-5 whitespace-nowrap">{new Date(x.day + 'T00:00:00').toLocaleDateString('en-IN', { day: 'numeric', month: 'short' })}<div className="text-xs text-muted">recorded by {x.recordedBy ?? '—'}</div></td>
+                <td><b>{x.patient}</b><div className="text-xs text-muted">{x.patientNo}</div></td><td>{x.procedure ?? 'Procedure'}<div className="text-xs text-muted">{x.sittings} sessions</div></td><td>{x.doctor ?? '—'}</td>
                 <td className="text-right tabular-nums text-muted">{x.standardPaise ? money(x.standardPaise) : '—'}</td><td className="text-right font-semibold tabular-nums">{money(x.totalPaise)}</td>
                 <td className={`pr-5 text-right tabular-nums ${diff === null ? 'text-muted' : diff < 0 ? 'text-rose' : diff > 0 ? 'text-sage' : 'text-muted'}`}>{diff === null ? '—' : `${diff > 0 ? '+' : diff < 0 ? '−' : ''}${money(Math.abs(diff))}`}</td></tr>); })}</tbody>
           </table></TableScroll>
         </section>}
-        {d.emi.n === 0 && <section className="card !p-5 text-[14px]"><b className="text-[15px]">EMI</b><div className="mt-1 text-muted">No EMI is waiting for the lender.</div></section>}
+        {d.emi.n === 0 && <section className="card !p-5 text-base"><b className="text-md">EMI</b><div className="mt-1 text-muted">No EMI is waiting for the lender.</div></section>}
         <section className="card overflow-hidden !p-0">
-          <div className="px-5 py-4"><b className="text-[15px]">Given back or let go in this period</b></div>
-          {d.givenBack.length === 0 ? <div className="px-5 pb-5 text-[14px] text-muted">No refunds or waivers.</div> :
+          <div className="px-5 py-4"><b className="text-md">Given back or let go in this period</b></div>
+          {d.givenBack.length === 0 ? <div className="px-5 pb-5 text-base text-muted">No refunds or waivers.</div> :
             <TableScroll label="Given back or let go"><table className="table"><tbody>{d.givenBack.map((g: any, i: number) => <tr key={i}>
               <td className="pl-5"><b>{g.kind === 'refund' ? 'Refund' : 'Waived'}</b> · {g.name}</td>
               <td className="text-muted">{g.what}{g.method ? ` · ${g.method}` : ''} · {fmt(g.day, { day: 'numeric', month: 'short' })}</td>
@@ -297,7 +297,7 @@ function StockLoss({ loss, from, to }: { loss: any; from: string; to: string }) 
         <Stat icon="search" label="Count shortages" value={rupee(loss.shortage)} sub="Less on the shelf than the system had" delay={80} />
         <Stat icon="plus" label="Added back" value={rupee(loss.added)} sub="Count surpluses and corrections, kept apart" delay={120} />
       </Stats>
-      <div className="text-[13px] text-muted">Shown for information. Not taken off Left over or the pharmacy margin. A return to a vendor is not a loss.{loss.uncosted ? ` ${loss.uncosted} line${loss.uncosted === 1 ? '' : 's'} had no cost recorded and count as nothing.` : ''}</div>
+      <div className="text-sm text-muted">Shown for information. Not taken off Left over or the pharmacy margin. A return to a vendor is not a loss.{loss.uncosted ? ` ${loss.uncosted} line${loss.uncosted === 1 ? '' : 's'} had no cost recorded and count as nothing.` : ''}</div>
       <DataTable
         id="stock-loss" label="Stock written off, short or added back" rows={loss.rows} rowKey={(r: any) => r.id} sort={{ key: 'day', dir: -1 }} exportName={`stock-loss-${from}-to-${to}`}
         search={{ placeholder: 'Find a medicine, batch, reason or person', text: (r: any) => [r.medicine, r.batchNo, r.reason, r.by] }}
@@ -322,8 +322,8 @@ function ModeTable({ m }: { m: any }) {
   const other = m.total.other !== 0;
   const cols = MODES.filter(([c]) => c !== 'other' || other);
   return (
-    <div className="grid text-[13.5px] font-semibold tabular-nums" style={{ gridTemplateColumns: `minmax(0,1.3fr) repeat(${cols.length + 1}, minmax(0,1fr))` }}>
-      {['', ...cols.map(([, l]) => (l === 'EMI and other' ? 'EMI' : l)), 'Total'].map((h, i) => <span key={i} className={`pb-1.5 text-[12px] text-muted ${h ? 'text-right' : ''}`}>{h}</span>)}
+    <div className="grid text-sm font-semibold tabular-nums" style={{ gridTemplateColumns: `minmax(0,1.3fr) repeat(${cols.length + 1}, minmax(0,1fr))` }}>
+      {['', ...cols.map(([, l]) => (l === 'EMI and other' ? 'EMI' : l)), 'Total'].map((h, i) => <span key={i} className={`pb-1.5 text-xs text-muted ${h ? 'text-right' : ''}`}>{h}</span>)}
       {[...SOURCES.filter(([s]) => m[s].total !== 0), ['total', 'Total'] as const].map(([s, l]) => [
         <span key={s} className={`border-t border-line py-2 ${s === 'total' ? 'font-bold' : 'font-medium'}`}>{l}</span>,
         ...cols.map(([c]) => <span key={s + c} className={`border-t border-line py-2 text-right ${s === 'total' ? 'font-bold' : ''}`}>{money(m[s][c])}</span>),
@@ -338,7 +338,7 @@ function Closed({ x, long = false }: { x: any; long?: boolean }) {
 }
 
 function Row({ a, b }: { a: React.ReactNode; b: React.ReactNode }) {
-  return <div className="flex justify-between gap-3 border-t border-line py-2 text-[14px] font-semibold tabular-nums"><span className="min-w-0 font-medium text-muted">{a}</span><span className="shrink-0 text-right">{b}</span></div>;
+  return <div className="flex justify-between gap-3 border-t border-line py-2 text-base font-semibold tabular-nums"><span className="min-w-0 font-medium text-muted">{a}</span><span className="shrink-0 text-right">{b}</span></div>;
 }
 
 /** GST for the period, for the accountant: Tax Invoices by rate, less credit notes at the same rates; exempt supplies; Bills of Supply;
@@ -370,15 +370,15 @@ function GstReport({ from, to, canExport }: { from: string; to: string; canExpor
         <tbody>{g.summary.length ? g.summary.map((x: any) => <tr key={x.rateBp}><td className="pl-4">{pct(x.rateBp)}</td><td className="text-right tabular-nums">{money(x.taxablePaise)}</td><td className="text-right tabular-nums">{money(x.cgstPaise)}</td><td className="text-right tabular-nums">{money(x.sgstPaise)}</td><td className="pr-4 text-right tabular-nums">{money(x.taxablePaise + x.cgstPaise + x.sgstPaise)}</td></tr>)
           : <tr><td colSpan={5} className="p-4 text-sm text-muted">No Tax Invoices in these dates.</td></tr>}</tbody></table></div>
       <div className="grid gap-4 lg:grid-cols-2">
-        <div className="card-flat"><div className="flex items-center justify-between border-b border-line px-4 py-2.5"><b className="text-[14px]">Tax Invoices · {g.invoices.length}</b>{canExport && <button className="btn btn-sm" onClick={() => listOut(`Downloaded GST ${from} to ${to}`, g.invoices.length + g.credits.length, download)}><Icon name="download" />Download</button>}</div>
-          <div className="max-h-[360px] overflow-y-auto">{g.invoices.map((b: any) => <div key={b.id} className="flex justify-between gap-3 border-b border-line/60 px-4 py-2 text-[13px]"><span><b>{b.invoiceNo}</b> · {b.patient}<span className="block text-xs text-muted">{rates(b.rates)}</span></span><span className="tabular-nums">{money(b.totalPaise)}</span></div>)}
+        <div className="card-flat"><div className="flex items-center justify-between border-b border-line px-4 py-2.5"><b className="text-base">Tax Invoices · {g.invoices.length}</b>{canExport && <button className="btn btn-sm" onClick={() => listOut(`Downloaded GST ${from} to ${to}`, g.invoices.length + g.credits.length, download)}><Icon name="download" />Download</button>}</div>
+          <div className="max-h-[360px] overflow-y-auto">{g.invoices.map((b: any) => <div key={b.id} className="flex justify-between gap-3 border-b border-line/60 px-4 py-2 text-sm"><span><b>{b.invoiceNo}</b> · {b.patient}<span className="block text-xs text-muted">{rates(b.rates)}</span></span><span className="tabular-nums">{money(b.totalPaise)}</span></div>)}
             {!g.invoices.length && <div className="p-4 text-sm text-muted">None.</div>}</div></div>
-        <div className="card-flat"><div className="border-b border-line px-4 py-2.5"><b className="text-[14px]">Credit notes · {g.credits.length}</b></div>
-          <div className="max-h-[360px] overflow-y-auto">{g.credits.map((n: any) => <div key={n.id} className="flex justify-between gap-3 border-b border-line/60 px-4 py-2 text-[13px]"><span><b>{n.creditNo}</b> · off {n.invoiceNo}<span className="block text-xs text-muted">{rates(n.rates)} · {n.reason}</span></span><span className="tabular-nums">−{money(n.totalPaise)}</span></div>)}
+        <div className="card-flat"><div className="border-b border-line px-4 py-2.5"><b className="text-base">Credit notes · {g.credits.length}</b></div>
+          <div className="max-h-[360px] overflow-y-auto">{g.credits.map((n: any) => <div key={n.id} className="flex justify-between gap-3 border-b border-line/60 px-4 py-2 text-sm"><span><b>{n.creditNo}</b> · off {n.invoiceNo}<span className="block text-xs text-muted">{rates(n.rates)} · {n.reason}</span></span><span className="tabular-nums">−{money(n.totalPaise)}</span></div>)}
             {!g.credits.length && <div className="p-4 text-sm text-muted">None.</div>}</div></div>
       </div>
-      {g.leftOut.length > 0 && <div className="card-flat"><div className="border-b border-line px-4 py-2.5"><b className="text-[14px]">Left out of this report by the owner · {g.leftOut.length}</b></div>
-        {g.leftOut.map((b: any) => <div key={b.id} className="flex justify-between gap-3 border-b border-line/60 px-4 py-2 text-[13px]"><span><b>{b.invoiceNo}</b> · {b.patient}<span className="block text-xs text-muted">{b.reason ?? 'no reason given'}</span></span><span className="tabular-nums">{money(b.totalPaise)}</span></div>)}</div>}
+      {g.leftOut.length > 0 && <div className="card-flat"><div className="border-b border-line px-4 py-2.5"><b className="text-base">Left out of this report by the owner · {g.leftOut.length}</b></div>
+        {g.leftOut.map((b: any) => <div key={b.id} className="flex justify-between gap-3 border-b border-line/60 px-4 py-2 text-sm"><span><b>{b.invoiceNo}</b> · {b.patient}<span className="block text-xs text-muted">{b.reason ?? 'no reason given'}</span></span><span className="tabular-nums">{money(b.totalPaise)}</span></div>)}</div>}
       <p className="text-xs text-muted">Prices include GST. Each invoice and credit note counts at the GSTIN and rates it was issued with. SAC codes and place of supply are not recorded yet: ask your accountant before filing.</p>
     </div>
   );

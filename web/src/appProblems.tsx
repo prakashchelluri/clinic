@@ -11,7 +11,7 @@ export function AppProblems() {
   const q = useQuery({ queryKey: ['client-errors'], queryFn: () => get('/client-errors') });
   return (
     <div className="space-y-2">
-      <p className="text-[13px] text-muted">Screens that failed or were very slow. These records hold no patient details and are kept for 30 days.</p>
+      <p className="text-sm text-muted">Screens that failed or were very slow. These records hold no patient details and are kept for 30 days.</p>
       <DataTable
         id="app-problems" label="App problems" rows={q.data?.rows ?? []} rowKey={(r: any) => `${r.kind}|${r.page}|${r.message}`} sort={{ key: 'last', dir: -1 }} pageSize={10} exportable={false}
         loading={q.isLoading} error={q.error} onRetry={() => q.refetch()} empty={{ title: 'No app problems recorded' }}

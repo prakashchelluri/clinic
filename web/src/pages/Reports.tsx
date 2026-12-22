@@ -41,7 +41,7 @@ function Bars({ rows, empty = 'Nothing in this period' }: { rows: Row[]; empty?:
   if (!rows.length) return <div className="px-4 py-3 text-sm text-muted">{empty}</div>;
   return (
     <div className="space-y-1.5 px-4 py-3">{rows.map((r) => (
-      <div key={r.name} className="grid grid-cols-[minmax(0,1fr)_minmax(0,1.2fr)_40px] items-center gap-3 text-[13.5px]">
+      <div key={r.name} className="grid grid-cols-[minmax(0,1fr)_minmax(0,1.2fr)_40px] items-center gap-3 text-sm">
         <span className="truncate" title={r.name}>{r.name}</span>
         <span className="h-2.5 rounded-full bg-paper-2"><i className="block h-full rounded-full bg-clay" style={{ width: `${(r.n / max) * 100}%` }} /></span>
         <b className="text-right tabular-nums">{r.n}</b>
@@ -58,7 +58,7 @@ function Columns({ rows, label, average }: { rows: { key: string; label: string;
         {average !== undefined && average > 0 && <div className="pointer-events-none absolute inset-x-0 border-t border-dashed border-ink-2" style={{ bottom: `${(average / max) * 100}%` }} title={`average ${average}`} />}
         {rows.map((r) => <div key={r.key} title={`${r.title ?? r.label}: ${r.n}`} className="flex-1 rounded-t bg-clay" style={{ height: `${Math.max(r.n ? 4 : 1, (r.n / max) * 100)}%`, opacity: r.n ? 1 : 0.25 }} />)}
       </div>
-      {rows.length <= 24 && <div className="mt-1 flex gap-[3px] text-center text-[11px] text-muted">{rows.map((r) => <span key={r.key} className="flex-1 truncate">{r.label}</span>)}</div>}
+      {rows.length <= 24 && <div className="mt-1 flex gap-[3px] text-center text-xs text-muted">{rows.map((r) => <span key={r.key} className="flex-1 truncate">{r.label}</span>)}</div>}
     </div>
   );
 }
@@ -181,8 +181,8 @@ function Clinical({ c }: { c: any }) {
   return (<>
     <Stats>
       <Stat icon="stetho" label="Consultations finished" value={c.consultations} />
-      <Stat icon="list" label="Top diagnosis" value={<span className="text-[18px]">{c.diagnoses[0]?.name ?? '–'}</span>} />
-      <Stat icon="pill" label="Top medicine" value={<span className="text-[18px]">{c.medicines[0]?.name ?? '–'}</span>} />
+      <Stat icon="list" label="Top diagnosis" value={<span className="text-2xl">{c.diagnoses[0]?.name ?? '–'}</span>} />
+      <Stat icon="pill" label="Top medicine" value={<span className="text-2xl">{c.medicines[0]?.name ?? '–'}</span>} />
       <Stat icon="syringe" label="Procedure courses started" value={c.coursesStarted} />
     </Stats>
     <div className="grid grid-cols-1 gap-4 lg:grid-cols-2">
@@ -223,7 +223,7 @@ function DailyReport() {
           <Stat icon="rupee" label="Expenses" value={money(d.totals.expensesPaise)} sub={`${d.expenses.length} entries`} delay={80} />
           <Stat icon="chart" label="Net for the day" value={money(d.totals.netPaise)} tone="clay" sub={`Outstanding overall ${money(d.outstanding.total)} on ${d.outstanding.n} invoice${d.outstanding.n === 1 ? "" : "s"}`} delay={120} />
         </Stats>
-        {d.byMode && <div aria-label="Collected by mode" className="card mt-3 flex flex-wrap items-baseline gap-x-6 gap-y-1 !py-3 text-[15px]">
+        {d.byMode && <div aria-label="Collected by mode" className="card mt-3 flex flex-wrap items-baseline gap-x-6 gap-y-1 !py-3 text-md">
           {([['cash', 'Cash'], ['upi', 'UPI'], ['card', 'Card'], ['other', 'EMI / other']] as const).filter(([k]) => k !== 'other' || d.byMode.other).map(([k, l]) => <span key={k}><span className="text-muted">{l}</span> <b className="text-ink">{money(d.byMode[k])}</b></span>)}
         </div>}
         <div className="grid grid-cols-1 lg:grid-cols-2 gap-5 mt-5">
@@ -286,7 +286,7 @@ function Downloads({ c }: { c: Catalogue }) {
         <h2 className="mb-2 text-xs font-semibold uppercase tracking-wide text-muted">{g} <span className="font-normal">· {rs.length}</span></h2>
         <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 xl:grid-cols-4">{rs.map((r) => (
           <div key={r.kind} className="card flex flex-col gap-3 !p-4">
-            <div className="flex items-start justify-between gap-3"><div><div className="font-semibold">{r.title}</div><div className="mt-1 text-[13px] text-muted">{r.about}</div></div><span className="rounded-md bg-paper-2 p-2 text-clay"><Icon name={r.icon} /></span></div>
+            <div className="flex items-start justify-between gap-3"><div><div className="font-semibold">{r.title}</div><div className="mt-1 text-sm text-muted">{r.about}</div></div><span className="rounded-md bg-paper-2 p-2 text-clay"><Icon name={r.icon} /></span></div>
             <button className="btn mt-auto justify-center" onClick={() => setOpen(r.kind)}><Icon name="download" />Download</button>
           </div>))}</div>
       </section>); })}</div>

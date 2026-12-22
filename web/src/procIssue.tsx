@@ -13,9 +13,9 @@ const initialsOf = (n: string) => { const w = n.split(/\s+/).filter(Boolean); re
 /** One queue card for the Counter: who, what they are waiting for (it wraps, never cut off), and the state. The open one is filled. */
 export function QCard({ name, sub, chip, tone, on, disabled, onClick }: { name: string; sub: string; chip: string; tone: any; on?: boolean; disabled?: boolean; onClick: () => void }) {
   return (
-    <button type="button" data-q aria-pressed={on} disabled={disabled} onClick={onClick} className={`mt-1.5 flex w-full min-w-0 items-start gap-2.5 rounded-[8px] border px-2.5 py-2 text-left ${on ? 'border-clay bg-clay-soft' : 'border-line hover:bg-paper-2'}`}>
-      <span className="grid h-8 w-8 shrink-0 place-items-center rounded-full bg-paper-2 text-[11px] font-bold text-ink-2">{initialsOf(name)}</span>
-      <span className="min-w-0 flex-1"><b className="block break-words text-[13.5px] font-semibold leading-snug">{name}</b><small className="mt-0.5 block break-words text-[12px] leading-snug text-muted">{sub}</small><span className="mt-1 inline-block"><Chip tone={tone}>{chip}</Chip></span></span>
+    <button type="button" data-q aria-pressed={on} disabled={disabled} onClick={onClick} className={`mt-1.5 flex w-full min-w-0 items-start gap-2.5 rounded-xl border px-2.5 py-2 text-left ${on ? 'border-clay bg-clay-soft' : 'border-line hover:bg-paper-2'}`}>
+      <span className="grid h-8 w-8 shrink-0 place-items-center rounded-full bg-paper-2 text-xs font-bold text-ink-2">{initialsOf(name)}</span>
+      <span className="min-w-0 flex-1"><b className="block break-words text-sm font-semibold leading-snug">{name}</b><small className="mt-0.5 block break-words text-xs leading-snug text-muted">{sub}</small><span className="mt-1 inline-block"><Chip tone={tone}>{chip}</Chip></span></span>
     </button>);
 }
 export function ProcAskCard({ r, onOpen }: { r: any; onOpen: () => void }) {
@@ -42,17 +42,17 @@ export function IssueSupplies({ sessionId, canIssue, onClose }: { sessionId: str
       {q.isError && d && <Stale onRetry={() => q.refetch()} />}
       {!d ? q.isError ? <LoadError what="the supplies" onRetry={() => q.refetch()} /> : <Skeleton rows={4} /> : (
         <div className="space-y-4">
-          <div className="flex flex-wrap items-center gap-2"><Chip tone="sky">Procedure · No bill</Chip>{d.patient.allergies && <Chip tone="rose">Allergy: {d.patient.allergies}</Chip>}<span className="text-[12.5px] text-muted">Covered by the procedure price. Stock goes down as “Used in procedure”.</span></div>
+          <div className="flex flex-wrap items-center gap-2"><Chip tone="sky">Procedure · No bill</Chip>{d.patient.allergies && <Chip tone="rose">Allergy: {d.patient.allergies}</Chip>}<span className="text-xs text-muted">Covered by the procedure price. Stock goes down as “Used in procedure”.</span></div>
           {d.asks.map((a: any) => (
-            <section key={a.id} className="rounded-[12px] border border-line">
-              <div className="flex flex-wrap items-center gap-2 border-b border-line px-4 py-2.5 text-[12.5px] text-muted">Asked by {a.by} · {new Date(a.at).toLocaleTimeString('en-IN', { hour: 'numeric', minute: '2-digit', timeZone: 'Asia/Kolkata' })}
+            <section key={a.id} className="rounded-3xl border border-line">
+              <div className="flex flex-wrap items-center gap-2 border-b border-line px-4 py-2.5 text-xs text-muted">Asked by {a.by} · {new Date(a.at).toLocaleTimeString('en-IN', { hour: 'numeric', minute: '2-digit', timeZone: 'Asia/Kolkata' })}
                 <span className="ml-auto">{a.status === 'issued' ? <Chip tone="sage">Dispensed by {a.doneBy}</Chip> : a.status === 'none' ? <Chip tone="rose">Not given: {a.note}</Chip> : <Chip tone="amber">To issue</Chip>}</span></div>
               <div className="divide-y divide-line/70">
-                {a.status === 'issued' ? a.issued.map((x: any, i: number) => <div key={i} className="flex gap-3 px-4 py-2.5 text-[13.5px]"><b className="flex-1 font-semibold">{x.name}</b><span className="text-muted">Batch {x.batchNo}</span><span>× {x.qty}</span></div>)
+                {a.status === 'issued' ? a.issued.map((x: any, i: number) => <div key={i} className="flex gap-3 px-4 py-2.5 text-sm"><b className="flex-1 font-semibold">{x.name}</b><span className="text-muted">Batch {x.batchNo}</span><span>× {x.qty}</span></div>)
                   : a.lines.map((l: any) => { const st = d.stock[l.medicineId]; const k = `${a.id}:${l.medicineId}`; const x = pick[k];
                     return (
-                      <div key={l.medicineId} className="grid grid-cols-1 items-center gap-2 px-4 py-2.5 text-[13.5px] sm:grid-cols-[minmax(0,1fr)_210px_60px_80px]">
-                        <span><b className="font-semibold">{l.name}</b><span className="block text-[12px] text-muted">{st?.onHand ?? 0} in stock</span></span>
+                      <div key={l.medicineId} className="grid grid-cols-1 items-center gap-2 px-4 py-2.5 text-sm sm:grid-cols-[minmax(0,1fr)_210px_60px_80px]">
+                        <span><b className="font-semibold">{l.name}</b><span className="block text-xs text-muted">{st?.onHand ?? 0} in stock</span></span>
                         {a.status === 'asked' ? <Select className="input" aria-label={`${l.name} batch`} value={x?.batchId ?? ''} disabled={!canIssue} onChange={(e) => setPick((p) => ({ ...p, [k]: { ...p[k], batchId: e.target.value } }))}>
                           {(st?.batches ?? []).length === 0 && <option value="">No stock</option>}
                           {(st?.batches ?? []).map((b: any) => <option key={b.id} value={b.id}>{b.batchNo} · exp {new Date(b.expiry + 'T00:00:00').toLocaleDateString('en-IN', { month: 'short', year: 'numeric' })} · {b.qty}</option>)}</Select> : <span />}

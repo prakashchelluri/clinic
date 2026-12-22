@@ -4,7 +4,8 @@ import { useQuery, useMutation } from '@tanstack/react-query';
 import { useOutletContext } from 'react-router';
 import { get, post, patch, del, qc, errText } from '../api';
 import { NAV, can } from '../App';
-import { Drawer, Chip, Icon, NumInput, Skeleton, toast } from '../ui';
+import { Drawer, Chip, Icon, LoadError, NumInput, Skeleton, toast } from '../ui';
+import { Stale } from '../table';
 
 /** Every permission the system knows, in plain words. Mirrors the server list (src/lib/auth.ts). */
 export const useRoles = () => useQuery({ queryKey: ['roles'], queryFn: () => get('/admin/roles'), staleTime: 30_000 });
@@ -32,7 +33,8 @@ export function RolesTab({ onSaved }: { onSaved: () => void }) {
   const reset = useMutation({ mutationFn: () => del(`/admin/roles/${role.key}`), onSuccess: () => { toast(role.builtin ? 'Back to the standard permissions' : 'Role deleted'); if (!role.builtin) setSel('receptionist'); refresh(); }, onError: fail });
   const create = useMutation({ mutationFn: () => post('/admin/roles', { name: adding!.name.trim(), perms: (list.find((r) => r.key === adding!.from)?.perms ?? []) }), onSuccess: (r: any) => { toast('Role created. Now tick what it can do.'); setAdding(null); setSel(r.key); refresh(); }, onError: fail });
 
-  if (!role || !cat.data) return <div className="card"><Skeleton rows={5} /></div>;
+  const failed = [roles, cat].filter((x) => x.isError); const retry = () => failed.forEach((x) => x.refetch());
+  if (!role || !cat.data) return <div className="card">{failed.length ? <LoadError what="the roles" onRetry={retry} /> : <Skeleton rows={5} />}</div>;
   const groups: Record<string, any[]> = {}; for (const p of cat.data) (groups[p.group] ??= []).push(p);
   const toggle = (k: string) => {
     const has = perms.includes(k); let next = has ? perms.filter((x) => x !== k) : [...perms, k];
@@ -45,6 +47,7 @@ export function RolesTab({ onSaved }: { onSaved: () => void }) {
 
   return (
     <div className="grid grid-cols-1 md:grid-cols-[230px_minmax(0,1fr)] gap-4 items-start">
+      {failed.length > 0 && <Stale className="md:col-span-2" onRetry={retry} />}
       <div className="card-flat overflow-hidden">
         {list.map((r) => (
           <button key={r.key} onClick={() => setSel(r.key)} className={'w-full text-left px-4 py-3 border-b border-ink/8 last:border-0 transition-colors ' + (r.key === role.key ? 'bg-surface' : 'hover:bg-surface/50')}>
@@ -64,7 +67,7 @@ export function RolesTab({ onSaved }: { onSaved: () => void }) {
         <div className="mb-4 flex flex-wrap items-center gap-1.5 text-xs"><span className="text-muted mr-1">Pages they will see:</span>{pages.length ? pages.map((p: string) => <Chip key={p} tone="sage">{p}</Chip>) : <span className="text-muted">None yet</span>}</div>
         <div className="space-y-5">
           {Object.entries(groups).map(([g, items]) => (
-            <fieldset key={g}><legend className="text-[11px] font-semibold uppercase tracking-wider text-muted mb-1.5">{g}</legend>
+            <fieldset key={g}><legend className="text-xs font-semibold uppercase tracking-wider text-muted mb-1.5">{g}</legend>
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-x-6">{items.map((p) => {
                 const on = perms.includes(p.key); const cannot = !locked && !can(mine, p.key);
                 return (

@@ -238,7 +238,7 @@ function Counter({ sel, pick }: { sel: string | null; pick: (rx: string | null) 
     return <QCard key={r.encounterId} name={r.patient.fullName} sub={sub ?? [r.opNumber, r.doctor].filter(Boolean).join(' · ')} on={on} disabled={!canBill} onClick={() => choose(r)}
       tone={on ? 'clay' : r.status === 'issued' ? 'sage' : r.status === 'part' ? 'amber' : ''} chip={on ? 'On the bill' : r.status === 'issued' ? 'Dispensed' : r.status === 'nothing' ? 'Bought outside' : r.status === 'part' ? 'Partly dispensed' : `${r.items} to fill`} />;
   };
-  const head = (label: string, n?: number) => <div className="px-2.5 pb-1 pt-3 text-[11.5px] font-semibold uppercase tracking-wide text-muted">{label}{n !== undefined && <span className="ml-1.5 font-medium normal-case tracking-normal">{n}</span>}</div>;
+  const head = (label: string, n?: number) => <div className="px-2.5 pb-1 pt-3 text-xs font-semibold uppercase tracking-wide text-muted">{label}{n !== undefined && <span className="ml-1.5 font-medium normal-case tracking-normal">{n}</span>}</div>;
 
   return (
     <div ref={root} className="anim-fade-up flex flex-col gap-2.5 xl:h-[calc(100dvh-172px)] xl:min-h-[540px]">
@@ -246,23 +246,23 @@ function Counter({ sel, pick }: { sel: string | null; pick: (rx: string | null) 
       <div className="flex min-h-0 flex-1 flex-col gap-4 xl:flex-row">
         {/* the queue: who is waiting, what is done, and the way into a walk-in sale */}
         <aside aria-label="Queue" className="card flex shrink-0 flex-col !p-2 xl:w-[280px] xl:overflow-y-auto xl:overflow-x-hidden" onKeyDown={queueKey}>
-          <button type="button" data-q aria-pressed={!rx} disabled={!canBill} onClick={walkIn} className={`flex w-full items-center gap-2.5 rounded-[8px] px-2.5 py-2.5 text-left hover:bg-paper-2 ${!rx ? 'bg-clay-soft' : ''}`}>
-            <span className="grid h-7 w-7 shrink-0 place-items-center rounded-[6px] bg-paper-2 text-ink-2"><Icon name="plus" className="h-3.5 w-3.5" /></span>
-            <span className="flex-1"><b className="block text-[13.5px] font-semibold">Walk-in sale</b><small className="block text-[12px] text-muted">No prescription from us</small></span><kbd className="kbd">F4</kbd>
+          <button type="button" data-q aria-pressed={!rx} disabled={!canBill} onClick={walkIn} className={`flex w-full items-center gap-2.5 rounded-xl px-2.5 py-2.5 text-left hover:bg-paper-2 ${!rx ? 'bg-clay-soft' : ''}`}>
+            <span className="grid h-7 w-7 shrink-0 place-items-center rounded-md bg-paper-2 text-ink-2"><Icon name="plus" className="h-3.5 w-3.5" /></span>
+            <span className="flex-1"><b className="block text-sm font-semibold">Walk-in sale</b><small className="block text-xs text-muted">No prescription from us</small></span><kbd className="kbd">F4</kbd>
           </button>
           {list.data && <Failed q={list} what="the prescription list" />}
           {list.isLoading ? <div className="p-2.5"><Skeleton rows={3} /></div> : !d ? <Failed q={list} what="the prescription list" /> : term ? <>
             {head('Found', (d?.found ?? []).length)}
-            {(d?.found ?? []).length === 0 ? <div className="px-2.5 py-2 text-[12.5px] text-muted">No prescription in the last 30 days matches.</div> : d.found.map((r: any) => row(r, `${fmtDate(r.day)} · ${r.opNumber} · ${r.doctor ?? ''}`))}
+            {(d?.found ?? []).length === 0 ? <div className="px-2.5 py-2 text-xs text-muted">No prescription in the last 30 days matches.</div> : d.found.map((r: any) => row(r, `${fmtDate(r.day)} · ${r.opNumber} · ${r.doctor ?? ''}`))}
           </> : <>
             {head('To fill', toFill.length + procs.filter((r) => r.status === 'asked').length)}
-            {toFill.length === 0 && !procs.length && <div className="px-2.5 py-2 text-[12.5px] text-muted">No prescriptions waiting.</div>}
+            {toFill.length === 0 && !procs.length && <div className="px-2.5 py-2 text-xs text-muted">No prescriptions waiting.</div>}
             {toFill.map((r) => row(r))}
             {procs.length > 0 && <div className="min-w-0">{procs.map((r) => <ProcAskCard key={r.sessionId} r={r} onOpen={() => setProcAsk(r.sessionId)} />)}</div>}
             {doneRx.length > 0 && <>{head('Done today', doneRx.length)}{doneRx.map((r) => row(r))}</>}
             {(d?.balances ?? []).length > 0 && <>
-              <button type="button" className="flex w-full items-center gap-2 px-2.5 pb-1 pt-3 text-left text-[11.5px] font-semibold uppercase tracking-wide text-muted" aria-expanded={earlier} onClick={() => setEarlier(!earlier)}>Earlier prescriptions<span className="font-medium normal-case tracking-normal">{d.balances.length}</span><Icon name={earlier ? 'up' : 'chevR'} className="ml-auto h-3.5 w-3.5" /></button>
-              {earlier && <><div className="px-2.5 pb-1 text-[11.5px] text-muted">Partly bought here. Nothing is owed: the rest may have been bought outside.</div>{d.balances.map((r: any) => row(r, `Rx ${fmtDate(r.day)} · ${r.balance.map((b: any) => `${b.name} ${b.left} left`).join(', ')}`))}</>}
+              <button type="button" className="flex w-full items-center gap-2 px-2.5 pb-1 pt-3 text-left text-xs font-semibold uppercase tracking-wide text-muted" aria-expanded={earlier} onClick={() => setEarlier(!earlier)}>Earlier prescriptions<span className="font-medium normal-case tracking-normal">{d.balances.length}</span><Icon name={earlier ? 'up' : 'chevR'} className="ml-auto h-3.5 w-3.5" /></button>
+              {earlier && <><div className="px-2.5 pb-1 text-xs text-muted">Partly bought here. Nothing is owed: the rest may have been bought outside.</div>{d.balances.map((r: any) => row(r, `Rx ${fmtDate(r.day)} · ${r.balance.map((b: any) => `${b.name} ${b.left} left`).join(', ')}`))}</>}
             </>}
           </>}
         </aside>
@@ -271,64 +271,64 @@ function Counter({ sel, pick }: { sel: string | null; pick: (rx: string | null) 
         <section aria-label="This bill" className="card flex min-h-[420px] min-w-0 flex-1 flex-col overflow-hidden !p-0">
           <div className="space-y-2.5 px-4 pb-3 pt-3.5">
             {rx ? <div className="flex items-center gap-3">
-              <span className="grid h-9 w-9 shrink-0 place-items-center rounded-full bg-paper-2 text-[12px] font-bold text-ink-2">{initials(rx.patient.fullName)}</span>
-              <div className="min-w-0 flex-1"><div className="truncate text-[16px] font-semibold">{rx.patient.fullName}</div><div className="truncate text-[12.5px] text-muted">{[rx.patient.patientNo, [rx.patient.ageYears, rx.patient.sex].filter(Boolean).join(' '), rx.patient.phone, rx.opNumber, rx.doctor, rx.diagnosis].filter(Boolean).join(' · ')}</div></div>
+              <span className="grid h-9 w-9 shrink-0 place-items-center rounded-full bg-paper-2 text-xs font-bold text-ink-2">{initials(rx.patient.fullName)}</span>
+              <div className="min-w-0 flex-1"><div className="truncate text-lg font-semibold">{rx.patient.fullName}</div><div className="truncate text-xs text-muted">{[rx.patient.patientNo, [rx.patient.ageYears, rx.patient.sex].filter(Boolean).join(' '), rx.patient.phone, rx.opNumber, rx.doctor, rx.diagnosis].filter(Boolean).join(' · ')}</div></div>
               {canBill && <button type="button" className="btn btn-sm btn-ghost" onClick={clearBill}><Icon name="x" className="h-3.5 w-3.5" />Clear</button>}
             </div> : <>
-              <div className="flex items-center gap-3"><div className="flex-1 text-[16px] font-semibold">Walk-in sale</div>{lines.length > 0 && canBill && <button type="button" className="btn btn-sm btn-ghost" onClick={clearBill}><Icon name="x" className="h-3.5 w-3.5" />Clear</button>}</div>
+              <div className="flex items-center gap-3"><div className="flex-1 text-lg font-semibold">Walk-in sale</div>{lines.length > 0 && canBill && <button type="button" className="btn btn-sm btn-ghost" onClick={clearBill}><Icon name="x" className="h-3.5 w-3.5" />Clear</button>}</div>
               <WalkInPatient key={billKey} who={bill.who} setWho={(p) => setBill((b) => ({ ...b, who: p }))} />
             </>}
-            {parked && <button type="button" className="w-full rounded-[8px] bg-amber-soft px-3 py-2 text-left text-[12.5px] text-[#6E4D10]" onClick={unpark}>A walk-in bill is set aside ({parked.lines.filter((l) => Number(l.qty) > 0).length} items). <b className="underline">Back to it</b></button>}
+            {parked && <button type="button" className="w-full rounded-xl bg-amber-soft px-3 py-2 text-left text-xs text-[#6E4D10]" onClick={unpark}>A walk-in bill is set aside ({parked.lines.filter((l) => Number(l.qty) > 0).length} items). <b className="underline">Back to it</b></button>}
             {rxFail && rxFail === sel && rx?.encounterId !== sel && <LoadError what="this prescription" onRetry={() => setRxTry((n) => n + 1)} />}
             <Failed q={meds} what="the medicine list" />
-            {allergies && <div className="flex items-center gap-2.5 rounded-[8px] bg-rose-soft px-3 py-2 text-[13.5px] text-rose" role="alert"><span className="grid h-5 w-5 shrink-0 place-items-center rounded-full bg-rose text-[12px] font-bold text-white">!</span><span><b>Allergic to {allergies}.</b> Check anything you add before you sell it.</span></div>}
+            {allergies && <div className="flex items-center gap-2.5 rounded-xl bg-rose-soft px-3 py-2 text-sm text-rose" role="alert"><span className="grid h-5 w-5 shrink-0 place-items-center rounded-full bg-rose text-xs font-bold text-white">!</span><span><b>Allergic to {allergies}.</b> Check anything you add before you sell it.</span></div>}
             {rx?.bills?.length > 0 && <div className="text-xs text-muted">Already billed on this prescription: {rx.bills.map((b: any) => `${b.invoiceNo} (${money(b.totalPaise)})`).join(', ')}</div>}
-            {needsRx && <div className="rounded-[8px] bg-amber-soft px-3 py-2.5">
-              <div className="mb-2 text-[13px] font-semibold text-[#6E4D10]">Prescription from another doctor · needed for {issuing.filter((l) => !l.rxItemId && isSched(l.med)).map((l) => l.name).join(', ')}</div>
+            {needsRx && <div className="rounded-xl bg-amber-soft px-3 py-2.5">
+              <div className="mb-2 text-sm font-semibold text-[#6E4D10]">Prescription from another doctor · needed for {issuing.filter((l) => !l.rxItemId && isSched(l.med)).map((l) => l.name).join(', ')}</div>
               <div className="grid gap-2 sm:grid-cols-[1.4fr_1fr_170px]">
                 <label><span className="label">Doctor's name *</span><input autoFocus className="input" maxLength={100} aria-required value={orx.doctor} onChange={(e) => setOrx({ ...orx, doctor: e.target.value })} /></label>
                 <label><span className="label">Registration number *</span><input className="input" maxLength={40} aria-required value={orx.regNo} onChange={(e) => setOrx({ ...orx, regNo: e.target.value })} /></label>
                 <label><span className="label">Prescription date *</span><DateInput className={`input ${orx.date > today() ? '!border-rose' : ''}`} max={today()} aria-required value={orx.date} onChange={(e) => setOrx({ ...orx, date: e.target.value })} /></label>
               </div>
-              <div className="mt-1.5 text-[12px] text-[#6E4D10]">These go on the bill and in the Register.</div>
+              <div className="mt-1.5 text-xs text-[#6E4D10]">These go on the bill and in the Register.</div>
             </div>}
             {canBill && <div className="relative">
               <Icon name="search" className="pointer-events-none absolute left-3.5 top-1/2 h-4 w-4 -translate-y-1/2 text-muted" />
-              <input ref={addRef} data-add className="input !min-h-[44px] !pl-10 !pr-14 text-[14.5px]" role="combobox" aria-label="Add a medicine" aria-expanded={!!find.trim()} aria-controls={find.trim() ? 'med-opts' : undefined} aria-autocomplete="list" aria-activedescendant={opts[at] ? `med-opt-${at}` : undefined}
+              <input ref={addRef} data-add className="input !min-h-[44px] !pl-10 !pr-14 text-base" role="combobox" aria-label="Add a medicine" aria-expanded={!!find.trim()} aria-controls={find.trim() ? 'med-opts' : undefined} aria-autocomplete="list" aria-activedescendant={opts[at] ? `med-opt-${at}` : undefined}
                 autoComplete="off" placeholder="Add a medicine: type its name or scan the pack" value={find} onChange={(e) => { setFind(e.target.value); setAt(0); }} onKeyDown={addKey} onBlur={() => setFind('')} />
               <kbd className="kbd pointer-events-none absolute right-3 top-1/2 -translate-y-1/2">{find ? 'Esc' : 'F2'}</kbd>
-              {find.trim() && <div className="absolute inset-x-0 top-full z-20 mt-1 rounded-[10px] bg-surface p-1.5 shadow-[0_0_0_1px_rgba(9,9,11,.08),0_16px_36px_-12px_rgba(9,9,11,.22)]">
+              {find.trim() && <div className="absolute inset-x-0 top-full z-20 mt-1 rounded-2xl bg-surface p-1.5 shadow-[0_0_0_1px_rgba(9,9,11,.08),0_16px_36px_-12px_rgba(9,9,11,.22)]">
                 <div id="med-opts" role="listbox" aria-label="Medicines" className="max-h-[340px] overflow-y-auto">
-                  {meds.isLoading ? <div className="p-3"><Skeleton rows={2} /></div> : !meds.data ? <div className="px-3 py-3 text-[13px] text-muted">Couldn't load the medicine list. Press Esc and retry above.</div> : opts.length === 0 ? <div className="px-3 py-3 text-[13px] text-muted">{/^\d{8,14}$/.test(find.trim()) ? 'No medicine has this barcode' : 'Not in the medicine list. Ask the owner to add it.'}</div> : opts.map(({ m, alt }, i) => {
+                  {meds.isLoading ? <div className="p-3"><Skeleton rows={2} /></div> : !meds.data ? <div className="px-3 py-3 text-sm text-muted">Couldn't load the medicine list. Press Esc and retry above.</div> : opts.length === 0 ? <div className="px-3 py-3 text-sm text-muted">{/^\d{8,14}$/.test(find.trim()) ? 'No medicine has this barcode' : 'Not in the medicine list. Ask the owner to add it.'}</div> : opts.map(({ m, alt }, i) => {
                     const left = m.onHand - inBill(m.id); const b = m.batches[0]; const own = lines.some((l) => l.rxItemId && l.medicineId === m.id);
                     return (
                       <div key={m.id + (alt ? ':alt' : '')} id={`med-opt-${i}`} role="option" aria-selected={i === at} aria-disabled={left <= 0} onMouseEnter={() => setAt(i)} onMouseDown={(e) => { e.preventDefault(); addMed(m); }}
-                        className={`flex cursor-pointer items-center gap-3 rounded-[8px] px-3 py-2 ${i === at ? 'bg-clay-soft' : ''} ${alt ? 'ml-5' : ''} ${left <= 0 ? 'text-muted' : ''}`}>
-                        <span className="min-w-0 flex-1"><span className="block truncate">{alt && <span className="text-[12.5px] text-muted">Same medicine, in stock: </span>}<span className="font-medium">{m.name}</span><span className="ml-2 text-[12px] text-muted">{[formName(m.form), isSched(m) ? `Schedule ${m.scheduleClass}` : null].filter(Boolean).join(' · ')}</span></span>
-                          <small className={`block truncate text-[12px] ${isSched(m) && !own ? 'text-[#92400E]' : 'text-muted'}`}>{isSched(m) && !own ? "Add it, then enter the doctor's name and registration number from the customer's prescription." : b ? `Batch ${b.batchNo} · exp ${exp(b.expiry)}` : ''}</small></span>
+                        className={`flex cursor-pointer items-center gap-3 rounded-xl px-3 py-2 ${i === at ? 'bg-clay-soft' : ''} ${alt ? 'ml-5' : ''} ${left <= 0 ? 'text-muted' : ''}`}>
+                        <span className="min-w-0 flex-1"><span className="block truncate">{alt && <span className="text-xs text-muted">Same medicine, in stock: </span>}<span className="font-medium">{m.name}</span><span className="ml-2 text-xs text-muted">{[formName(m.form), isSched(m) ? `Schedule ${m.scheduleClass}` : null].filter(Boolean).join(' · ')}</span></span>
+                          <small className={`block truncate text-xs ${isSched(m) && !own ? 'text-[#92400E]' : 'text-muted'}`}>{isSched(m) && !own ? "Add it, then enter the doctor's name and registration number from the customer's prescription." : b ? `Batch ${b.batchNo} · exp ${exp(b.expiry)}` : ''}</small></span>
                         {isSched(m) && !own && <Chip tone="amber">Prescription only</Chip>}
                         {b && nearExpiry(b.expiry) && <Chip tone="amber">Expires {exp(b.expiry)}</Chip>}
-                        <span className={`w-[68px] shrink-0 text-right text-[12.5px] ${left <= 0 ? 'text-rose' : left <= 10 ? 'text-amber' : 'text-ink-2'}`}>{left <= 0 ? 'None left' : `${left} left`}</span>
+                        <span className={`w-[68px] shrink-0 text-right text-xs ${left <= 0 ? 'text-rose' : left <= 10 ? 'text-amber' : 'text-ink-2'}`}>{left <= 0 ? 'None left' : `${left} left`}</span>
                         <b className="w-[58px] shrink-0 text-right">{money(m.mrpPaise)}</b>
                       </div>);
                   })}
                 </div>
-                <div className="mt-1.5 flex gap-4 border-t border-line px-3 pb-0.5 pt-2 text-[12px] text-muted"><span><kbd className="kbd">↑</kbd> <kbd className="kbd">↓</kbd> Move</span><span><kbd className="kbd">Enter</kbd> Add to the bill</span><span><kbd className="kbd">Esc</kbd> Close</span></div>
+                <div className="mt-1.5 flex gap-4 border-t border-line px-3 pb-0.5 pt-2 text-xs text-muted"><span><kbd className="kbd">↑</kbd> <kbd className="kbd">↓</kbd> Move</span><span><kbd className="kbd">Enter</kbd> Add to the bill</span><span><kbd className="kbd">Esc</kbd> Close</span></div>
               </div>}
             </div>}
           </div>
 
-          <div className={`${GRID} border-y border-line bg-surface-2 px-4 py-2 text-[11.5px] font-semibold uppercase tracking-wide text-muted`}><span>Medicine</span><span>Quantity</span><span className="text-right">MRP</span><span className="text-right">Amount</span><span /></div>
+          <div className={`${GRID} border-y border-line bg-surface-2 px-4 py-2 text-xs font-semibold uppercase tracking-wide text-muted`}><span>Medicine</span><span>Quantity</span><span className="text-right">MRP</span><span className="text-right">Amount</span><span /></div>
           <div className="min-h-0 flex-1 overflow-y-auto">
             {loading ? <div className="p-4"><Skeleton rows={3} /></div> : lines.length === 0 ? (
               <div className="grid h-full min-h-[180px] place-items-center px-4 py-8 text-center">
                 {last ? <div role="status">
                   <span className="mx-auto mb-3 grid h-10 w-10 place-items-center rounded-full bg-clay text-white"><Icon name="check" className="h-5 w-5" /></span>
-                  <div className="text-[16px] font-semibold">Saved {last.invoiceNo} · {money(last.totalPaise)}</div>
-                  <div className="mt-1 text-[13px] text-muted">{last.change > 0 ? <>Give change <b className="text-ink">{money(last.change)}</b>. </> : null}Ready for the next customer.</div>
+                  <div className="text-lg font-semibold">Saved {last.invoiceNo} · {money(last.totalPaise)}</div>
+                  <div className="mt-1 text-sm text-muted">{last.change > 0 ? <>Give change <b className="text-ink">{money(last.change)}</b>. </> : null}Ready for the next customer.</div>
                   <div className="mt-4 flex justify-center gap-2"><button type="button" className="btn btn-sm" onClick={() => printSale(last.id)}><Icon name="print" className="h-3.5 w-3.5" />Print invoice<kbd className="kbd ml-1">Ctrl P</kbd></button>
                     {last.method !== 'split' && <button type="button" className="btn btn-sm btn-ghost" title="Wrong patient or item? Within 10 minutes: stock goes back and the money is refunded" onClick={() => setUndo(true)}><Icon name="undo" className="h-3.5 w-3.5" />Undo this bill</button>}</div>
-                </div> : <div><div className="text-[15px] font-semibold">{rx ? 'Nothing on this prescription' : 'Ready for the next customer'}</div><div className="mx-auto mt-1 max-w-[340px] text-[13px] text-muted">Pick a prescription from the queue, or type a medicine name to start a walk-in sale.</div></div>}
+                </div> : <div><div className="text-md font-semibold">{rx ? 'Nothing on this prescription' : 'Ready for the next customer'}</div><div className="mx-auto mt-1 max-w-[340px] text-sm text-muted">Pick a prescription from the queue, or type a medicine name to start a walk-in sale.</div></div>}
               </div>
             ) : lines.map((l) => {
               const n = Number(l.qty) || 0; const done = l.rxItemId !== undefined && (l.left ?? 0) === 0; const short = l.rxItemId ? (l.left ?? 0) - n : 0; const b = l.batches.find((x) => x.id === l.batchId);
@@ -341,25 +341,25 @@ function Counter({ sel, pick }: { sel: string | null; pick: (rx: string | null) 
               return (
                 <div key={l.key} className={`border-b border-line/70 px-4 py-2.5 ${n === 0 && !done ? 'opacity-60' : ''}`}>
                   <div className={GRID}>
-                    <span className="min-w-0"><span className="flex flex-wrap items-center gap-1.5"><b className="text-[13.5px] font-semibold leading-snug">{l.name}</b>{l.rxItemId && <Chip tone="clay">Prescribed</Chip>}{!l.rxItemId && isSched(l.med) && <Chip tone="amber">Prescription only</Chip>}
+                    <span className="min-w-0"><span className="flex flex-wrap items-center gap-1.5"><b className="text-sm font-semibold leading-snug">{l.name}</b>{l.rxItemId && <Chip tone="clay">Prescribed</Chip>}{!l.rxItemId && isSched(l.med) && <Chip tone="amber">Prescription only</Chip>}
                         {n > 0 && b && nearExpiry(b.expiry) && <span title={`This batch expires within ${EXPIRY_SOON_DAYS} days`}><Chip tone="amber">Expires {exp(b.expiry)}</Chip></span>}</span>
-                      <small className={`block truncate text-[12px] ${l.medicineId && l.onHand === 0 ? 'text-rose' : 'text-muted'}`}>{!l.medicineId ? 'Not in the medicine list' : l.onHand === 0 ? (can(perms, 'stock.read') ? <Link className="underline" to={`/inventory?tab=stock&item=${l.medicineId}`}>Out of stock · see in Inventory</Link> : 'Out of stock') : l.rxItemId ? [l.doctorQty && ['tab', 'cap'].includes(l.med?.form ?? '') ? `Doctor: ${l.doctorQty} = ${l.prescribed} ${packLabel(l.med, l.prescribed ?? 1)}` : `${l.prescribed} ${packLabel(l.med, l.prescribed ?? 1)} prescribed`, (l.issued ?? 0) > 0 ? `${l.issued} dispensed before` : null, b ? `Batch ${b.batchNo} · exp ${exp(b.expiry)}` : null, l.how].filter(Boolean).join(' · ') : b ? `Batch ${b.batchNo} · exp ${exp(b.expiry)}` : ''}</small></span>
-                    {done ? <span><Chip tone="sage">Dispensed</Chip></span> : <span className="flex w-fit items-center rounded-[6px] shadow-[var(--ring)]">
-                      <button type="button" tabIndex={-1} className="grid h-8 w-8 place-items-center text-[16px] font-bold text-ink-2 hover:bg-paper-2 disabled:opacity-40" aria-label={`One less ${l.name}`} disabled={!l.medicineId || !canBill || n === 0} onClick={() => step(l, -1)}>−</button>
-                      <NumInput data-qty aria-label={`Quantity of ${l.name}`} className={`h-8 w-11 bg-transparent text-center text-[13.5px] font-semibold ${n > l.onHand ? 'text-rose' : ''}`} max={999} disabled={!l.medicineId || !canBill} value={l.qty} onFocus={(e) => e.target.select()} onKeyDown={qtyKey(l)} onChange={(e) => set(l.key, { qty: e.target.value })} />
-                      <button type="button" tabIndex={-1} className="grid h-8 w-8 place-items-center text-[16px] font-bold text-ink-2 hover:bg-paper-2 disabled:opacity-40" aria-label={`One more ${l.name}`} disabled={!l.medicineId || !canBill || n >= l.onHand} onClick={() => step(l, 1)}>+</button>
+                      <small className={`block truncate text-xs ${l.medicineId && l.onHand === 0 ? 'text-rose' : 'text-muted'}`}>{!l.medicineId ? 'Not in the medicine list' : l.onHand === 0 ? (can(perms, 'stock.read') ? <Link className="underline" to={`/inventory?tab=stock&item=${l.medicineId}`}>Out of stock · see in Inventory</Link> : 'Out of stock') : l.rxItemId ? [l.doctorQty && ['tab', 'cap'].includes(l.med?.form ?? '') ? `Doctor: ${l.doctorQty} = ${l.prescribed} ${packLabel(l.med, l.prescribed ?? 1)}` : `${l.prescribed} ${packLabel(l.med, l.prescribed ?? 1)} prescribed`, (l.issued ?? 0) > 0 ? `${l.issued} dispensed before` : null, b ? `Batch ${b.batchNo} · exp ${exp(b.expiry)}` : null, l.how].filter(Boolean).join(' · ') : b ? `Batch ${b.batchNo} · exp ${exp(b.expiry)}` : ''}</small></span>
+                    {done ? <span><Chip tone="sage">Dispensed</Chip></span> : <span className="flex w-fit items-center rounded-md shadow-[var(--ring)]">
+                      <button type="button" tabIndex={-1} className="grid h-8 w-8 place-items-center text-lg font-bold text-ink-2 hover:bg-paper-2 disabled:opacity-40" aria-label={`One less ${l.name}`} disabled={!l.medicineId || !canBill || n === 0} onClick={() => step(l, -1)}>−</button>
+                      <NumInput data-qty aria-label={`Quantity of ${l.name}`} className={`h-8 w-11 bg-transparent text-center text-sm font-semibold ${n > l.onHand ? 'text-rose' : ''}`} max={999} disabled={!l.medicineId || !canBill} value={l.qty} onFocus={(e) => e.target.select()} onKeyDown={qtyKey(l)} onChange={(e) => set(l.key, { qty: e.target.value })} />
+                      <button type="button" tabIndex={-1} className="grid h-8 w-8 place-items-center text-lg font-bold text-ink-2 hover:bg-paper-2 disabled:opacity-40" aria-label={`One more ${l.name}`} disabled={!l.medicineId || !canBill || n >= l.onHand} onClick={() => step(l, 1)}>+</button>
                     </span>}
-                    <span className="text-right text-[13px] text-muted">{l.medicineId ? money(b?.mrpPaise ?? l.mrpPaise) : ''}</span>
-                    <b className="text-right text-[13.5px]">{n > 0 ? money(lineAmount(l)) : '—'}</b>
-                    {!l.rxItemId && canBill ? <button type="button" tabIndex={-1} className="grid h-7 w-7 place-items-center rounded-[6px] text-muted hover:bg-paper-2 hover:text-ink" aria-label={`Remove ${l.name}`} onClick={() => remove(l)}><Icon name="x" className="h-3.5 w-3.5" /></button> : <span />}
+                    <span className="text-right text-sm text-muted">{l.medicineId ? money(b?.mrpPaise ?? l.mrpPaise) : ''}</span>
+                    <b className="text-right text-sm">{n > 0 ? money(lineAmount(l)) : '—'}</b>
+                    {!l.rxItemId && canBill ? <button type="button" tabIndex={-1} className="grid h-7 w-7 place-items-center rounded-md text-muted hover:bg-paper-2 hover:text-ink" aria-label={`Remove ${l.name}`} onClick={() => remove(l)}><Icon name="x" className="h-3.5 w-3.5" /></button> : <span />}
                   </div>
                   {warn.map((w) => <div key={w} role="alert" className="mt-2 rounded-md bg-rose-soft px-2.5 py-1.5 text-xs font-semibold text-rose">{w}</div>)}
-                  {early && <div className="mt-2 flex flex-wrap items-center gap-2 rounded-[6px] bg-amber-soft px-2.5 py-1.5 text-[12px] font-semibold text-[#6E4D10]">
+                  {early && <div className="mt-2 flex flex-wrap items-center gap-2 rounded-md bg-amber-soft px-2.5 py-1.5 text-xs font-semibold text-[#6E4D10]">
                     <span className="flex-1">Batch {early.batchNo} expires earlier ({exp(early.expiry)}). Use it first.</span>
                     <button type="button" className="btn btn-sm" onClick={() => set(l.key, { batchId: early.id })}>Use batch {early.batchNo}</button>
                   </div>}
-                  {l.swap && <div className="mt-2 flex flex-wrap items-center gap-2 text-[12px] text-muted"><span>In place of {l.swap.was.name} · approved by {l.swap.approvedBy}</span><button type="button" className="underline" onClick={() => set(l.key, { ...l.swap!.was, swap: undefined })}>Back to {l.swap.was.name}</button></div>}
-                  {brands.length > 0 && canBill && <div className="mt-2 space-y-2 rounded-[6px] bg-amber-soft px-2.5 py-2 text-[12px] text-[#6E4D10]">
+                  {l.swap && <div className="mt-2 flex flex-wrap items-center gap-2 text-xs text-muted"><span>In place of {l.swap.was.name} · approved by {l.swap.approvedBy}</span><button type="button" className="underline" onClick={() => set(l.key, { ...l.swap!.was, swap: undefined })}>Back to {l.swap.was.name}</button></div>}
+                  {brands.length > 0 && canBill && <div className="mt-2 space-y-2 rounded-md bg-amber-soft px-2.5 py-2 text-xs text-[#6E4D10]">
                     <div className="flex flex-wrap items-center gap-2"><b>Same medicine in stock:</b>{brands.map((m) => <button key={m.id} type="button" className="btn btn-sm" aria-pressed={ask1?.id === m.id} onClick={() => setAsking({ key: l.key, medicineId: m.id, ok: false, doctor: '' })}>{m.name}{m.strength ? ` ${m.strength}` : ''} · {m.onHand} left · {money(m.mrpPaise)}</button>)}</div>
                     {ask1 && <div className="flex flex-wrap items-center gap-2">
                       <label className="flex items-center gap-1.5 font-semibold"><input type="checkbox" className="accent-clay h-4 w-4" checked={asking!.ok} onChange={(e) => setAsking({ ...asking!, ok: e.target.checked })} />Doctor approved this change</label>
@@ -368,13 +368,13 @@ function Counter({ sel, pick }: { sel: string | null; pick: (rx: string | null) 
                       <button type="button" className="underline" onClick={() => setAsking(null)}>Cancel</button>
                     </div>}
                   </div>}
-                  {overBy(l) > 0 && <div className="mt-2 flex flex-wrap items-center gap-2 rounded-[6px] bg-amber-soft px-2.5 py-1.5">
-                    <span className="text-[12px] font-semibold text-[#6E4D10]">{overBy(l)} more than prescribed. Reason?</span>
+                  {overBy(l) > 0 && <div className="mt-2 flex flex-wrap items-center gap-2 rounded-md bg-amber-soft px-2.5 py-1.5">
+                    <span className="text-xs font-semibold text-[#6E4D10]">{overBy(l)} more than prescribed. Reason?</span>
                     <input aria-label={`Why more ${l.name} than prescribed`} className={`input !min-h-0 !w-auto flex-1 !py-1 !text-xs ${(l.overReason ?? '').trim().length < 3 ? '!border-amber' : ''}`} maxLength={120} placeholder="e.g. doctor phoned, course extended" value={l.overReason ?? ''} onChange={(e) => set(l.key, { overReason: e.target.value })} />
                   </div>}
                   {(l.batches.length > 1 && n > 0) || (l.rxItemId && !done && short > 0) ? <div className="mt-2 flex flex-wrap items-center gap-2">
                     {l.batches.length > 1 && n > 0 && <Select aria-label={`Batch for ${l.name}`} className="input !min-h-0 !w-auto !py-1 !text-xs" value={l.batchId} onChange={(e) => set(l.key, { batchId: e.target.value })}>{l.batches.map((x) => <option key={x.id} value={x.id}>{x.batchNo} · exp {exp(x.expiry)}{nearExpiry(x.expiry) ? ' (soon)' : ''} · {x.qty} left</option>)}</Select>}
-                    {l.rxItemId && !done && short > 0 && <><span className="text-[12px] text-muted">{n === 0 ? 'Not given' : `${short} not given`}</span>
+                    {l.rxItemId && !done && short > 0 && <><span className="text-xs text-muted">{n === 0 ? 'Not given' : `${short} not given`}</span>
                       <Select aria-label={`Reason for ${l.name}`} className="input !min-h-0 !w-auto !py-1 !text-xs" value={l.reason} onChange={(e) => set(l.key, { reason: e.target.value })}><option value="">Reason (optional)</option>{REASONS.map((r) => <option key={r}>{r}</option>)}</Select></>}
                   </div> : null}
                 </div>);
@@ -383,24 +383,24 @@ function Counter({ sel, pick }: { sel: string | null; pick: (rx: string | null) 
 
           {canBill && <div className="border-t border-line bg-surface px-4 py-3">
             <div className="flex flex-wrap items-end gap-x-5 gap-y-3">
-              <div className="mr-auto text-[13px] text-muted">
+              <div className="mr-auto text-sm text-muted">
                 <div>{rx ? `${rxLines.filter((l) => Number(l.qty) > 0).length} of ${rxLines.length} prescribed · ` : ''}{units} {units === 1 ? 'item' : 'items'} · <span className="text-ink-2">₹{rupees2(gross)}</span></div>
                 <div>GST included ₹{rupees2(gst)}</div>
-                {rxLines.some((l) => (l.left ?? 0) - (Number(l.qty) || 0) > 0 && Number(l.qty) > 0) && <div className="text-[12px]">The patient can come back for the rest within 30 days, or buy it outside.</div>}
+                {rxLines.some((l) => (l.left ?? 0) - (Number(l.qty) || 0) > 0 && Number(l.qty) > 0) && <div className="text-xs">The patient can come back for the rest within 30 days, or buy it outside.</div>}
               </div>
               <label data-discount className="block"><span className="label">Discount <kbd className="kbd">F7</kbd></span><MoneyInput label="Discount" className={`!w-32 ${disc * 10000 > gross * capBp ? '[&_input]:!border-rose' : ''}`} value={discount} onChange={setDiscount} /></label>
-              <div className="text-right"><div className="text-[12px] font-medium text-muted">To pay</div><div className="text-[28px] font-semibold leading-none tracking-tight">{money(total)}</div></div>
+              <div className="text-right"><div className="text-xs font-medium text-muted">To pay</div><div className="text-[28px] font-semibold leading-none tracking-tight">{money(total)}</div></div>
               <div className="flex gap-2">
                 {rx && rx.status !== 'issued' && rx.status !== 'part' && <button type="button" className="btn btn-ghost !min-h-[44px]" disabled={nothing.isPending} onClick={async () => { const a = await ask({ title: 'Not buying here?', body: 'The prescription stays in the patient’s history; it just leaves the counter list.', confirmLabel: 'Mark not buying here', field: { label: 'Reason (optional)', maxLength: 80 } }); if (a) nothing.mutate(a.value); }}>Not buying here</button>}
                 {rx && rx.status === 'part' && <button type="button" className="btn btn-ghost !min-h-[44px]" disabled={outside.isPending} onClick={async () => { const a = await ask({ title: 'Rest bought outside?', body: 'What was dispensed here stays on the bills. The prescription leaves the earlier list.', confirmLabel: 'Mark as bought outside', field: { label: 'Reason (optional)', maxLength: 80 } }); if (a) outside.mutate(a.value); }}>Rest bought outside</button>}
-                <button type="button" className="btn btn-primary !min-h-[44px] min-w-[190px] text-[14.5px]" disabled={!!problem} onClick={() => setPaying(true)}><Icon name="rupee" />Take payment<kbd className="kbd ml-1 !bg-white/20 !text-white">F9</kbd></button>
+                <button type="button" className="btn btn-primary !min-h-[44px] min-w-[190px] text-base" disabled={!!problem} onClick={() => setPaying(true)}><Icon name="rupee" />Take payment<kbd className="kbd ml-1 !bg-white/20 !text-white">F9</kbd></button>
               </div>
             </div>
-            {problem && lines.length > 0 && <div className="mt-2 text-right text-[12.5px] text-rose" role="alert">{problem}</div>}
+            {problem && lines.length > 0 && <div className="mt-2 text-right text-xs text-rose" role="alert">{problem}</div>}
           </div>}
         </section>
       </div>
-      <div aria-label="Keyboard keys" className="hidden flex-wrap justify-center gap-x-4 gap-y-1 text-[12px] text-muted xl:flex">{KEYS.map(([k, what]) => <span key={k}><kbd className="kbd">{k}</kbd> {what}</span>)}</div>
+      <div aria-label="Keyboard keys" className="hidden flex-wrap justify-center gap-x-4 gap-y-1 text-xs text-muted xl:flex">{KEYS.map(([k, what]) => <span key={k}><kbd className="kbd">{k}</kbd> {what}</span>)}</div>
 
       {paying && <PayDialog total={total} patient={who} saleKey={billKey} upiId={cfg?.tenant?.settings?.upiId ?? cfg?.tenant?.settings?.pharmacy?.upiId ?? null} payee={cfg?.tenant?.name ?? ''} onClose={() => setPaying(false)} build={() => ({
         ...(who.id ? { patientId: who.id } : who.walkIn ? { walkIn: { fullName: who.fullName.trim(), phone: who.phone } } : { newPatient: { fullName: who.fullName.trim(), phone: who.phone, ageYears: who.ageYears ? Number(who.ageYears) : undefined } }),
@@ -429,8 +429,8 @@ function VoidDialog({ sale, onClose, onDone }: { sale: any; onClose: () => void;
   const voiding = useMutation({ mutationFn: () => post(`/pharmacy/sale/${sale.id}/void`, { reason }), onSuccess: onDone, onError: (e) => toast(errText(e), 'err') });
   return (
     <Modal title={`Cancel bill ${sale.invoiceNo} for ${money(sale.totalPaise ?? sale.total)}?`} subtitle="Stock goes back, money must be returned." onClose={onClose} width="max-w-md">
-      <div className="space-y-3 text-[13.5px]">
-        <div className="rounded-[12px] bg-rose-soft px-3 py-2 text-rose">Give {money(sale.totalPaise ?? sale.total)} back by {PAID_BY[sale.method] ?? sale.method} before the patient leaves.</div>
+      <div className="space-y-3 text-sm">
+        <div className="rounded-3xl bg-rose-soft px-3 py-2 text-rose">Give {money(sale.totalPaise ?? sale.total)} back by {PAID_BY[sale.method] ?? sale.method} before the patient leaves.</div>
         <div><span className="label">Why?</span><div className="flex flex-wrap gap-1.5">{[...VOID_REASONS, 'Other'].map((r) => <button key={r} type="button" aria-pressed={why === r} className={`toggle-opt ${why === r ? 'on' : ''}`} onClick={() => setWhy(r)}>{r}</button>)}</div></div>
         {why === 'Other' && <input className="input" aria-label="Reason" maxLength={160} placeholder="Say why" value={other} onChange={(e) => setOther(e.target.value)} />}
       </div>
@@ -450,7 +450,7 @@ function WalkInPatient({ who, setWho }: { who: any; setWho: (p: any) => void }) 
   const pts = useQuery({ queryKey: ['palette', find], queryFn: () => get(`/patients?q=${encodeURIComponent(find)}`), enabled: mode === 'existing' && !who?.id && find.trim().length >= 2 });
   // the bill always knows what is typed so far; the counter says what is still missing
   useEffect(() => { if (!who?.id) setWho(mode === 'existing' ? { find: true } : mode === 'walkin' ? { walkIn: true, fullName: f.fullName, phone: f.phone } : { fullName: f.fullName, phone: f.phone, ageYears: f.ageYears }); }, [f, mode]);
-  if (who?.id) return <div className="flex items-center gap-2.5 rounded-[8px] bg-surface-2 px-3 py-2 shadow-[var(--ring)]"><span className="grid h-8 w-8 shrink-0 place-items-center rounded-full bg-paper-2 text-[12px] font-bold text-ink-2">{initials(who.fullName)}</span><span className="min-w-0 flex-1"><b className="block truncate text-[13.5px]">{who.fullName}</b><small className="text-[12px] text-muted">{[who.patientNo, [who.ageYears, who.sex].filter(Boolean).join(' '), who.phone ?? 'No phone'].filter(Boolean).join(' · ')}</small></span><button type="button" className="btn btn-sm" onClick={() => { setWho({ find: true }); setMode('existing'); }}>Change</button></div>;
+  if (who?.id) return <div className="flex items-center gap-2.5 rounded-xl bg-surface-2 px-3 py-2 shadow-[var(--ring)]"><span className="grid h-8 w-8 shrink-0 place-items-center rounded-full bg-paper-2 text-xs font-bold text-ink-2">{initials(who.fullName)}</span><span className="min-w-0 flex-1"><b className="block truncate text-sm">{who.fullName}</b><small className="text-xs text-muted">{[who.patientNo, [who.ageYears, who.sex].filter(Boolean).join(' '), who.phone ?? 'No phone'].filter(Boolean).join(' · ')}</small></span><button type="button" className="btn btn-sm" onClick={() => { setWho({ find: true }); setMode('existing'); }}>Change</button></div>;
   const found: any[] = (pts.data ?? []).slice(0, 5);
   const badPhone = !!f.phone && !/^[0-9]{10}$/.test(f.phone);
   return (
@@ -463,8 +463,8 @@ function WalkInPatient({ who, setWho }: { who: any; setWho: (p: any) => void }) 
             else if (e.key === 'Enter' && found[hi]) { e.preventDefault(); setWho(found[hi]); }
             else if (e.key === 'Escape' && find) { e.preventDefault(); setFind(''); }
           }} />
-        {find.trim().length >= 2 && !pts.isLoading && <div id="pt-opts" role="listbox" aria-label="Patients" className="absolute inset-x-0 top-full z-20 mt-1 rounded-[10px] bg-surface p-1.5 shadow-[0_0_0_1px_rgba(9,9,11,.08),0_16px_36px_-12px_rgba(9,9,11,.22)]">
-          {!pts.data ? <Failed q={pts} what="patients" /> : found.length === 0 ? <div className="px-3 py-2 text-[13px] text-muted">No patient matches.</div> : found.map((p: any, i: number) => <button key={p.id} id={`pt-opt-${i}`} role="option" aria-selected={i === hi} type="button" className={`flex w-full items-center gap-2 rounded-[8px] px-3 py-2 text-left text-sm hover:bg-paper-2 ${i === hi ? 'bg-clay-soft' : ''}`} onClick={() => setWho(p)}><span className="flex-1 truncate">{p.fullName}</span><span className="text-xs text-muted">{p.patientNo} · {p.phone ?? ''}</span></button>)}
+        {find.trim().length >= 2 && !pts.isLoading && <div id="pt-opts" role="listbox" aria-label="Patients" className="absolute inset-x-0 top-full z-20 mt-1 rounded-2xl bg-surface p-1.5 shadow-[0_0_0_1px_rgba(9,9,11,.08),0_16px_36px_-12px_rgba(9,9,11,.22)]">
+          {!pts.data ? <Failed q={pts} what="patients" /> : found.length === 0 ? <div className="px-3 py-2 text-sm text-muted">No patient matches.</div> : found.map((p: any, i: number) => <button key={p.id} id={`pt-opt-${i}`} role="option" aria-selected={i === hi} type="button" className={`flex w-full items-center gap-2 rounded-xl px-3 py-2 text-left text-sm hover:bg-paper-2 ${i === hi ? 'bg-clay-soft' : ''}`} onClick={() => setWho(p)}><span className="flex-1 truncate">{p.fullName}</span><span className="text-xs text-muted">{p.patientNo} · {p.phone ?? ''}</span></button>)}
         </div>}
       </div> : <>
         <input className="input min-w-[160px] flex-[1.2]" data-walk-name aria-label="Customer name" aria-required placeholder="Customer name *" maxLength={100} autoComplete="off" value={f.fullName} onChange={(e) => setF({ ...f, fullName: e.target.value })} />
@@ -519,9 +519,9 @@ function PayDialog({ total, patient, saleKey, upiId, payee, build, onClose, onDo
           const i = MODES.indexOf(mode); const n = e.key === 'ArrowRight' ? MODES[(i + 1) % 4] : e.key === 'ArrowLeft' ? MODES[(i + 3) % 4] : null;
           if (n) { e.preventDefault(); setMode(n); e.currentTarget.querySelector<HTMLElement>(`[data-mode="${n}"]`)?.focus(); } else if (e.key === 'Enter') { e.preventDefault(); pay(); }
         }}>{MODES.map((m) => <button key={m} type="button" role="radio" aria-checked={mode === m} data-mode={m} data-autofocus={m === 'cash' ? '' : undefined} tabIndex={mode === m ? 0 : -1} className={`toggle-opt flex-1 justify-center ${mode === m ? 'on' : ''}`} onClick={() => setMode(m)}>{m === 'upi' ? 'UPI' : m[0].toUpperCase() + m.slice(1)}</button>)}</div>
-        {upiAmt > 0 && upiId && <div className="flex flex-wrap items-center gap-4 rounded-[16px] bg-surface-2 p-3 shadow-[var(--ring)]">
-          {qr ? <img src={qr} alt={`UPI QR for ${money(upiAmt)}`} className="h-[150px] w-[150px] rounded-[10px] bg-white" /> : null}
-          <div><div className="text-[12.5px] text-muted">Scan to pay, amount filled in</div><div className="text-[28px] font-semibold tracking-tight">{money(upiAmt)}</div><div className="text-[15px] font-semibold">{upiId}</div></div>
+        {upiAmt > 0 && upiId && <div className="flex flex-wrap items-center gap-4 rounded-3xl bg-surface-2 p-3 shadow-[var(--ring)]">
+          {qr ? <img src={qr} alt={`UPI QR for ${money(upiAmt)}`} className="h-[150px] w-[150px] rounded-2xl bg-white" /> : null}
+          <div><div className="text-xs text-muted">Scan to pay, amount filled in</div><div className="text-[28px] font-semibold tracking-tight">{money(upiAmt)}</div><div className="text-md font-semibold">{upiId}</div></div>
         </div>}
         {(mode === 'upi' || mode === 'split') && <div className="grid gap-2 sm:grid-cols-2">
           {mode === 'split' && <label><span className="label">UPI amount</span><MoneyInput label="UPI amount" value={upi} onChange={setUpi} /></label>}
@@ -540,7 +540,7 @@ function PayDialog({ total, patient, saleKey, upiId, payee, build, onClose, onDo
         </div>
         {tried && problem && <div className="text-sm text-rose">{problem}</div>}
       </div>
-      <div className="modal-foot"><span className="mr-auto hidden self-center text-[12px] text-muted sm:block"><kbd className="kbd">←</kbd> <kbd className="kbd">→</kbd> Payment type · <kbd className="kbd">Tab</kbd> Next box · <kbd className="kbd">Esc</kbd> Back</span>
+      <div className="modal-foot"><span className="mr-auto hidden self-center text-xs text-muted sm:block"><kbd className="kbd">←</kbd> <kbd className="kbd">→</kbd> Payment type · <kbd className="kbd">Tab</kbd> Next box · <kbd className="kbd">Esc</kbd> Back</span>
         <button type="button" className="btn btn-ghost" onClick={onClose}>Back to items</button><button type="button" className="btn btn-primary" disabled={save.isPending} onClick={pay}><Icon name="check" />Paid · Save bill<kbd className="kbd ml-1 !bg-white/20 !text-white">Enter</kbd></button></div>
     </Modal>
   );
@@ -565,22 +565,22 @@ function Bills({ sel, pick, onIssue }: { sel: string | null; pick: (id: string |
   const columns: Col<any>[] = [
     { key: 'bill', label: 'Bill', fixed: true, sort: (r) => r.invoiceNo, csv: (r) => r.invoiceNo, cell: (r) => <span className="whitespace-nowrap font-bold">{r.invoiceNo}</span> },
     { key: 'time', label: 'Time', sort: (r) => r.at, csv: (r) => r.at, cell: (r) => <span className="whitespace-nowrap text-muted">{range === 'today' ? fmtTime(r.at) : `${fmtDate(r.at)} ${fmtTime(r.at)}`}</span> },
-    { key: 'patient', label: 'Patient', sort: (r) => r.patient.fullName.toLowerCase(), csv: (r) => r.patient.fullName, cell: (r) => <div><div className="font-semibold">{r.patient.fullName}</div><div className="text-[12px] text-muted">{r.encounterId ? `Rx ${r.doctor ?? ''}` : r.outsideRx ? 'Outside prescription' : 'No prescription'}</div></div> },
-    { key: 'items', label: 'Items', sort: (r) => r.items, csv: (r) => r.items, cell: (r) => <span className="text-[13px]">{r.items} item{r.items === 1 ? '' : 's'}{r.balance.length > 0 && <span className="ml-1.5 text-[12px] text-muted">· {r.balance.map((b: any) => b.left).reduce((a: number, b: number) => a + b, 0)} left on Rx</span>}{r.notIssued > 0 && <span className="ml-1.5 text-[12px] text-muted">· {r.notIssued} not given</span>}</span> },
-    { key: 'amount', label: 'Amount', align: 'right', sort: (r) => r.totalPaise, csv: (r) => (r.totalPaise / 100).toFixed(2), cell: (r) => <div className="whitespace-nowrap font-semibold">{money(r.totalPaise)}{r.refundPaise > 0 && <div className="text-[12px] text-rose">− {money(r.refundPaise)}</div>}</div> },
-    { key: 'paid', label: 'Paid by', sort: (r) => r.method, csv: (r) => r.method, cell: (r) => <span className="text-[12px] font-semibold uppercase text-muted">{r.method === 'split' ? r.payments.map((p: any) => p.method).join(' + ') : r.method}</span> },
+    { key: 'patient', label: 'Patient', sort: (r) => r.patient.fullName.toLowerCase(), csv: (r) => r.patient.fullName, cell: (r) => <div><div className="font-semibold">{r.patient.fullName}</div><div className="text-xs text-muted">{r.encounterId ? `Rx ${r.doctor ?? ''}` : r.outsideRx ? 'Outside prescription' : 'No prescription'}</div></div> },
+    { key: 'items', label: 'Items', sort: (r) => r.items, csv: (r) => r.items, cell: (r) => <span className="text-sm">{r.items} item{r.items === 1 ? '' : 's'}{r.balance.length > 0 && <span className="ml-1.5 text-xs text-muted">· {r.balance.map((b: any) => b.left).reduce((a: number, b: number) => a + b, 0)} left on Rx</span>}{r.notIssued > 0 && <span className="ml-1.5 text-xs text-muted">· {r.notIssued} not given</span>}</span> },
+    { key: 'amount', label: 'Amount', align: 'right', sort: (r) => r.totalPaise, csv: (r) => (r.totalPaise / 100).toFixed(2), cell: (r) => <div className="whitespace-nowrap font-semibold">{money(r.totalPaise)}{r.refundPaise > 0 && <div className="text-xs text-rose">− {money(r.refundPaise)}</div>}</div> },
+    { key: 'paid', label: 'Paid by', sort: (r) => r.method, csv: (r) => r.method, cell: (r) => <span className="text-xs font-semibold uppercase text-muted">{r.method === 'split' ? r.payments.map((p: any) => p.method).join(' + ') : r.method}</span> },
   ];
   return (
     <div className="space-y-4">
       {t && <div className="card flex flex-wrap !p-0">
         {[['Net sales', money(t.total - t.refunds), `${t.count} bill${t.count === 1 ? '' : 's'}${t.returns ? ` · ${t.returns} return${t.returns === 1 ? '' : 's'}` : ''}`], ['Cash in drawer should be', money(t.cash ?? 0), t.refunds ? `after ${money(t.refunds)} refunds` : 'cash payments'], ['UPI', money(t.upi ?? 0), ''], ['Card', money(t.card ?? 0), ''],
-          ['Bought outside', `${list.data.rx.notBought} of ${list.data.rx.total}`, 'prescriptions · for the doctor to know']].map(([l, v, s]) => <div key={l} className="min-w-[150px] flex-1 border-l border-line px-4 py-2.5 first:border-l-0"><div className="text-[12px] font-medium text-muted">{l}</div><div className="text-[17px] font-semibold tracking-tight">{v}</div>{s && <div className="text-[11.5px] text-muted">{s}</div>}</div>)}
+          ['Bought outside', `${list.data.rx.notBought} of ${list.data.rx.total}`, 'prescriptions · for the doctor to know']].map(([l, v, s]) => <div key={l} className="min-w-[150px] flex-1 border-l border-line px-4 py-2.5 first:border-l-0"><div className="text-xs font-medium text-muted">{l}</div><div className="text-lg font-semibold tracking-tight">{v}</div>{s && <div className="text-xs text-muted">{s}</div>}</div>)}
       </div>}
       <DataTable id="pharmacy-bills" exportName={`pharmacy-bills-${span[0]}-to-${span[1]}`} rows={rows} rowKey={(r) => r.id} columns={columns}
             loading={list.isLoading} label="Bills" error={bad ? undefined : list.error} onRetry={() => list.refetch()} onRow={(r) => pick(r.id)} selected={sel} sort={{ key: 'time', dir: -1 }}
             search={{ placeholder: 'Find a bill: number, patient or phone' }} filters={[RANGE, PAID]}
             empty={{ title: bad ? 'Check the dates' : 'No bills in this range', hint: bad ? '“From” is after “to”.' : undefined }}
-            toolbar={range === 'custom' && <span className="inline-flex items-center gap-1.5 text-[12.5px] text-muted">
+            toolbar={range === 'custom' && <span className="inline-flex items-center gap-1.5 text-xs text-muted">
               <DateInput aria-label="From" className={`dt-select ${bad ? '!border-rose' : ''}`} value={from} onChange={(e) => setDate('from', e.target.value)} />to
               <DateInput aria-label="To" className={`dt-select ${bad ? '!border-rose' : ''}`} value={to} onChange={(e) => setDate('to', e.target.value)} /></span>} />
       {sel && <BillDetail key={sel} id={sel} onClose={() => pick(null)} onIssue={onIssue} />}
@@ -616,10 +616,10 @@ function BillDetail({ id, onClose, onIssue }: { id: string; onClose: () => void;
         {s.encounterId && s.notIssued?.length > 0 && can(perms, 'pharmacy.bill') && <button className="btn btn-sm" onClick={() => onIssue(s.encounterId)}>Dispense the rest</button>}
       </div>
       <div className="text-xs text-muted">{new Date(s.createdAt).toLocaleString('en-IN', { dateStyle: 'medium', timeStyle: 'short', timeZone: 'Asia/Kolkata' })} · {s.doctor ? `Rx ${s.doctor}` : orx ? `Prescription from ${orx.doctor} (Reg. no. ${orx.regNo}), ${fmtDate(orx.date)}` : 'No prescription'}{s.patient.phone ? ` · ${s.patient.phone}` : ''} · {s.payments.map((p: any) => `${p.method.toUpperCase()} ${money(p.amountPaise)}${p.reference ? ` (${p.reference})` : ''}`).join(' + ')}</div>
-      <div className="text-[13px]">
+      <div className="text-sm">
         {s.items.map((l: any, i: number) => <div key={i} className="flex justify-between gap-3 border-b border-line/60 py-1.5"><span className="min-w-0"><span className="block truncate font-medium">{l.name}</span><small className="text-muted">{l.qty} × {money(l.mrpPaise)}{l.batchNo ? ` · Batch ${l.batchNo} · exp ${exp(l.expiry)}` : ''}{l.substitute ? ` · in place of ${l.substitute.prescribed}, approved by ${l.substitute.approvedBy}` : ''}</small></span><span className="shrink-0">{money(l.amountPaise)}</span></div>)}
         {s.discountPaise > 0 && <div className="flex justify-between pt-1.5 text-muted"><span>Discount</span><span>− {money(s.discountPaise)}</span></div>}
-        <div className="flex justify-between pt-1.5 text-[15px] font-semibold"><span>Total</span><span>{money(s.totalPaise)}</span></div>
+        <div className="flex justify-between pt-1.5 text-md font-semibold"><span>Total</span><span>{money(s.totalPaise)}</span></div>
       </div>
       {s.returns.length > 0 && <div className="space-y-1">{s.returns.map((r: any) => <div key={r.creditNoteNo} className="text-xs rounded-xl bg-rose-soft/60 px-3 py-2"><b>Refund {money(r.refundPaise)}</b> · {r.creditNoteNo} by {r.method.toUpperCase()} · {r.reason} · {r.by}</div>)}</div>}
       {can(perms, 'pharmacy.return') && back.some((n: number) => n > 0) && <>
@@ -633,7 +633,7 @@ function BillDetail({ id, onClose, onIssue }: { id: string; onClose: () => void;
         <div className="grid gap-2 sm:grid-cols-2">
           <label><span className="label">Reason</span><input className="input" list="ret-reasons" value={reason} onChange={(e) => setReason(e.target.value)} placeholder="e.g. unopened, patient had one" maxLength={200} /><datalist id="ret-reasons"><option>Unopened, patient already had one</option><option>Wrong item given</option><option>Doctor changed the prescription</option></datalist></label>
           <label><span className="label">Refund by</span><Select className="input" value={m} onChange={(e) => setMethod(e.target.value)}><option value="cash">Cash</option><option value="upi">UPI back to the patient</option><option value="card">Back to the card</option></Select>
-            {m !== paidBy && <span className="mt-1 block text-[11.5px] text-amber">The bill was paid by {paidBy.toUpperCase()}. Refund the same way unless the patient asks.</span>}</label>
+            {m !== paidBy && <span className="mt-1 block text-xs text-amber">The bill was paid by {paidBy.toUpperCase()}. Refund the same way unless the patient asks.</span>}</label>
           {m !== 'cash' && <label className="sm:col-span-2"><span className="label">Refund reference (new, from this refund)</span><input className="input" value={ref} onChange={(e) => setRef(e.target.value)} /></label>}
         </div>
         <div className="text-xs text-muted">Only sealed items go back on the shelf. Anything opened, damaged or cold-chain is written off and shows in the medicine's movements.</div>

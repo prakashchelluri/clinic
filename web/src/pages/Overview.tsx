@@ -39,12 +39,12 @@ export function Overview() {
         <Stat icon="users" label="Patients today" value={<Num value={d.today.visits} />} sub={diff ? <span className={diff > 0 ? 'text-sage' : 'text-muted'}>{diff > 0 ? '+' : ''}{diff} vs the same day last week</span> : 'same as last week'} />
         <Stat icon="wallet" label="Collected today" value={<Num value={d.today.collectedPaise} format={money} />} sub={d.today.byMethod.length ? d.today.byMethod.map((m: any) => `${m.method} ${money(m.totalPaise)}`).join(' · ') : 'no payments yet'} delay={40} />
         <Stat icon="clock" label="Waiting now" value={<Num value={d.today.waiting} />} tone={d.today.longestWaitMin > 30 ? 'clay' : ''} sub={d.today.waiting ? `Longest ${d.today.longestWaitMin} min` : 'No patients waiting'} delay={80} />
-        <Stat icon="syringe" label="Procedures today" value={<><Num value={d.rooms.filter((r: any) => r.state === 'completed').length} /><span className="text-[15px] text-muted"> / {d.rooms.length}</span></>} sub={d.rooms.length ? 'done so far' : 'nothing scheduled'} delay={120} />
+        <Stat icon="syringe" label="Procedures today" value={<><Num value={d.rooms.filter((r: any) => r.state === 'completed').length} /><span className="text-md text-muted"> / {d.rooms.length}</span></>} sub={d.rooms.length ? 'done so far' : 'nothing scheduled'} delay={120} />
       </div>
 
       <Section title="Collections" className="mt-4" delay={160} aside={<><Filter icon="calendar" value={range} onChange={setRange} options={[{ value: '7', label: 'Last 7 days' }, { value: '30', label: 'Last 30 days' }]} /><button className="btn btn-sm" onClick={() => nav('/reports')}>Daily report</button></>}>
         <div className="px-4 pt-3">
-          <div className="flex items-baseline gap-3"><span className="text-[24px] font-semibold tracking-tight"><Num value={total} format={money} /></span><span className="text-xs text-muted">in {range} days · {money(Math.round(total / Math.max(1, series.length)))} a day</span></div>
+          <div className="flex items-baseline gap-3"><span className="text-3xl font-semibold tracking-tight"><Num value={total} format={money} /></span><span className="text-xs text-muted">in {range} days · {money(Math.round(total / Math.max(1, series.length)))} a day</span></div>
           <div className="relative mt-1" onMouseLeave={() => setHover(null)}>
             <svg key={range} viewBox={`0 0 ${W} ${H}`} width="100%" height="150" role="img" aria-label={`Daily collections for ${range} days`} preserveAspectRatio="none"
               onMouseMove={(e) => { const r = e.currentTarget.getBoundingClientRect(); setHover(Math.max(0, Math.min(series.length - 1, Math.round(((e.clientX - r.left) / r.width) * (series.length - 1))))); }}>
@@ -62,8 +62,8 @@ export function Overview() {
       <div className="mt-4 grid grid-cols-1 gap-4 lg:grid-cols-2">
         <Section title="Waiting now" aside={<span className="text-xs text-muted">By arrival</span>} delay={200}>
           {d.waiting.length === 0 ? <Empty icon="clock" title="No patients waiting" /> : d.waiting.map((w: any, i: number) => (
-            <div key={w.id} className="flex h-10 items-center gap-3 border-t border-line px-4 text-[13px] first:border-t-0">
-              <Avatar name={w.name} size="h-7 w-7 text-[10px]" />
+            <div key={w.id} className="flex h-10 items-center gap-3 border-t border-line px-4 text-sm first:border-t-0">
+              <Avatar name={w.name} size="h-7 w-7 text-xs" />
               <span className="min-w-0 flex-1 truncate font-medium">{w.name}<span className="ml-2 font-normal text-muted">{w.opNumber}{w.doctor ? ` · ${w.doctor}` : ''}</span></span>
               <Chip tone={w.priority > 0 ? 'amber' : w.status === 'intake' ? 'sky' : i === 0 ? 'sage' : ''}>{w.priority > 0 ? 'Priority' : w.status === 'intake' ? 'Intake' : i === 0 ? 'Next' : 'Waiting'}</Chip>
               <span className={`w-14 text-right tabular-nums ${minsSince(w.arrivedAt) > 30 ? 'text-clay' : 'text-muted'}`}>{minsSince(w.arrivedAt)} min</span>
@@ -71,7 +71,7 @@ export function Overview() {
         </Section>
         <Section title="Today in the rooms" aside={<span className="text-xs text-muted">{d.rooms.filter((r: any) => r.state === 'completed').length} of {d.rooms.length} done</span>} delay={240}>
           {d.rooms.length === 0 ? <Empty icon="stetho" title="Nothing scheduled" /> : d.rooms.map((r: any) => (
-            <div key={r.id} className="flex h-10 items-center gap-3 border-t border-line px-4 text-[13px] first:border-t-0">
+            <div key={r.id} className="flex h-10 items-center gap-3 border-t border-line px-4 text-sm first:border-t-0">
               <span className="w-12 tabular-nums text-muted">{fmtTime(r.startTime)}</span>
               <span className="min-w-0 flex-1 truncate font-medium">{r.procedure ?? 'Procedure'} · {r.patient}<span className="ml-2 font-normal text-muted">{r.room ?? 'no room'}{r.doctor ? ` · ${r.doctor}` : ''}</span></span>
               <Chip tone={r.state === 'completed' ? 'sage' : r.state === 'in_progress' ? 'amber' : ''}>{r.state.replace('_', ' ')}</Chip>
@@ -81,7 +81,7 @@ export function Overview() {
 
       <Section title="Recent activity" className="mt-4" delay={280}>
         {d.activity.length === 0 ? <div className="px-4 py-4 text-sm text-muted">Nothing yet today.</div> : d.activity.map((a: any, i: number) => (
-          <div key={i} className="flex h-10 items-center gap-3 border-t border-line px-4 text-[13px] first:border-t-0"><Avatar name={a.who} size="h-7 w-7 text-[10px]" /><span className="min-w-0 flex-1 truncate"><b>{a.who}</b> {a.text}</span><span className="text-xs text-muted">{ago(a.at)}</span></div>))}
+          <div key={i} className="flex h-10 items-center gap-3 border-t border-line px-4 text-sm first:border-t-0"><Avatar name={a.who} size="h-7 w-7 text-xs" /><span className="min-w-0 flex-1 truncate"><b>{a.who}</b> {a.text}</span><span className="text-xs text-muted">{ago(a.at)}</span></div>))}
       </Section>
     </div>
   );

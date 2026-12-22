@@ -56,9 +56,9 @@ export function AppointmentDrawer({ id, cfg, canWrite, onClose, onArrive }: { id
           {a.history.noShows > 0 && <div className="flex flex-wrap gap-1.5 text-xs">
             <Chip tone={a.history.noShows >= warnAt ? 'rose' : 'amber'}>No-show {a.history.noShows} time{a.history.noShows === 1 ? '' : 's'}</Chip>
           </div>}
-          <div className="glass !rounded-[10px] p-4">
+          <div className="glass !rounded-2xl p-4">
             <div className="flex items-baseline justify-between gap-2"><b>{dayLabel(a.window.day)} · {fmtTime(a.window.startTime)}–{fmtTime(a.window.endTime)}</b><span className="text-xs text-muted">arrive by {fmtTime(minus(a.window.startTime, arriveEarly))}</span></div>
-            <div className="mt-1 flex items-center gap-2 text-sm text-muted">{a.service && <i className="h-2.5 w-2.5 rounded-[3px]" style={{ background: a.service.color }} />}{a.service?.name ?? 'No visit type'} · {a.window.doctor ?? 'Any doctor'}</div>
+            <div className="mt-1 flex items-center gap-2 text-sm text-muted">{a.service && <i className="h-2.5 w-2.5 rounded" style={{ background: a.service.color }} />}{a.service?.name ?? 'No visit type'} · {a.window.doctor ?? 'Any doctor'}</div>
             {a.series && <div className="mt-1 flex items-center gap-1.5 text-sm text-muted"><Icon name="repeat" className="h-3.5 w-3.5" />Repeat visit {a.series.index} of {a.series.total}</div>}
             {a.note && <div className="mt-2 rounded-xl bg-paper px-3 py-2 text-sm">“{a.note}”</div>}
             {a.cancelReason && a.status === 'cancelled' && <div className="mt-2 text-sm text-rose">Reason: {a.cancelReason}</div>}
@@ -84,7 +84,7 @@ export function AppointmentDrawer({ id, cfg, canWrite, onClose, onArrive }: { id
           {mode === 'move' && <MovePicker appt={a} onPick={(sessionId) => update.mutate({ sessionId })} onClose={() => setMode(null)} busy={update.isPending} />}
 
           <div>
-            <div className="mb-2 text-[11px] font-bold uppercase tracking-wider text-muted">Messages</div>
+            <div className="mb-2 text-xs font-bold uppercase tracking-wider text-muted">Messages</div>
             {a.messages.length === 0 ? <div className="text-sm text-muted">None yet.</div> : a.messages.map((m: any) => (
               <div key={m.id} className="flex items-start gap-2 border-t border-line/60 py-2 text-sm first:border-t-0">
                 <Icon name={m.status === 'sent' ? 'check' : m.status === 'failed' ? 'x' : 'clock'} className={`mt-0.5 h-3.5 w-3.5 shrink-0 ${m.status === 'sent' ? 'text-sage' : m.status === 'failed' ? 'text-rose' : 'text-muted'}`} />
@@ -116,7 +116,7 @@ function MovePicker({ appt, onPick, onClose, busy }: { appt: any; onPick: (sessi
       <div className="flex items-center gap-2"><label className="label !mb-0" htmlFor="mv-day">Move to</label><DateInput id="mv-day" className="input !w-auto" min={today()} value={day} onChange={(e) => { if (e.target.value) { setDay(e.target.value); setSel(null); } }} /></div>
       {ws.isLoading ? <Skeleton rows={2} /> : ws.isError && !ws.data ? <LoadError what="the free times" onRetry={() => ws.refetch()} /> : opts.length === 0 ? <div className="text-sm text-muted">No time free for this doctor on that day.</div> : (
         <div className="grid grid-cols-3 gap-2">{opts.map((w: any) => (
-          <button key={w.id} disabled={busy || w.free < places} aria-pressed={sel?.id === w.id} onClick={() => setSel(w)} className={`tap rounded-xl border px-2 py-2 text-sm font-semibold ${w.free < places ? 'border-transparent text-muted line-through' : sel?.id === w.id ? 'border-ink bg-surface ring-1 ring-ink' : 'border-line bg-surface hover:border-ink'}`}>{fmtTime(w.startTime)}<div className="text-[11px] font-normal text-muted">{w.free} free</div></button>
+          <button key={w.id} disabled={busy || w.free < places} aria-pressed={sel?.id === w.id} onClick={() => setSel(w)} className={`tap rounded-xl border px-2 py-2 text-sm font-semibold ${w.free < places ? 'border-transparent text-muted line-through' : sel?.id === w.id ? 'border-ink bg-surface ring-1 ring-ink' : 'border-line bg-surface hover:border-ink'}`}>{fmtTime(w.startTime)}<div className="text-xs font-normal text-muted">{w.free} free</div></button>
         ))}</div>
       )}
       {sel && <div className="rounded-xl bg-paper px-3 py-2.5 text-sm anim-fade-in" role="status">

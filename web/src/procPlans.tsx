@@ -111,16 +111,16 @@ export function ProcedurePlans({ patientId, patientName, patientPhone, plans, se
     const rows = Array.from({ length: n }, (_, i) => ({ k: i + 1, s: live.filter((x) => x.sittingNo === i + 1).sort((a, b) => String(b.day).localeCompare(String(a.day)))[0] }));
     const rest = rows.filter((x) => !x.s).map((x) => x.k);
     return (
-      <ul className="divide-y divide-line/70 rounded-[10px] border border-line">
+      <ul className="divide-y divide-line/70 rounded-2xl border border-line">
         {rows.filter((x) => x.s).map(({ k, s }) => {
           const [label, tone] = gone(s) ? STATE.missed : STATE[s.state] ?? [s.state, ''];
           return <li key={k}><button type="button" className="flex w-full items-center gap-3 px-3 py-2 text-left hover:bg-surface-2" onClick={() => setOpen(s.id)}>
             <span className={`grid h-6 w-6 shrink-0 place-items-center rounded-full text-xs font-semibold ${s.state === 'completed' ? 'bg-sage text-white' : 'border border-line text-muted'}`}>{k}</span>
-            <span className="min-w-0 flex-1"><span className="block text-[13.5px] font-medium">{defOf(r, k)?.name ?? `Session ${k}`}<span className="ml-2 font-normal text-muted">{shortDay(s.day)}{s.startTime ? `, ${fmtTime(s.startTime)}` : ''}{s.doctor ? ` · ${s.doctor}` : ''}{s.autoBooked && s.state === 'confirmed' && !s.patientConfirmedAt ? ' · booked by the plan' : ''}</span></span>
-              {s.state === 'completed' && <SessionValues planId={r.id} sessionId={s.id} />}{s.notes && <span className="block truncate text-[12.5px] text-muted">{s.notes}</span>}</span>
+            <span className="min-w-0 flex-1"><span className="block text-sm font-medium">{defOf(r, k)?.name ?? `Session ${k}`}<span className="ml-2 font-normal text-muted">{shortDay(s.day)}{s.startTime ? `, ${fmtTime(s.startTime)}` : ''}{s.doctor ? ` · ${s.doctor}` : ''}{s.autoBooked && s.state === 'confirmed' && !s.patientConfirmedAt ? ' · booked by the plan' : ''}</span></span>
+              {s.state === 'completed' && <SessionValues planId={r.id} sessionId={s.id} />}{s.notes && <span className="block truncate text-xs text-muted">{s.notes}</span>}</span>
             <Chip tone={tone as any}>{label}</Chip>
           </button></li>; })}
-        {rest.length > 0 && <li className="px-3 py-2 text-[13px] text-muted">Session{rest.length > 1 ? 's' : ''} {ranges(rest)} · {r.status === 'cancelled' ? 'not done' : 'not booked'}</li>}
+        {rest.length > 0 && <li className="px-3 py-2 text-sm text-muted">Session{rest.length > 1 ? 's' : ''} {ranges(rest)} · {r.status === 'cancelled' ? 'not done' : 'not booked'}</li>}
       </ul>);
   };
 
@@ -134,24 +134,24 @@ export function ProcedurePlans({ patientId, patientName, patientPhone, plans, se
     return (
       <div className="space-y-2">
         <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
-          <b className={sub ? 'text-[14px]' : 'text-[15px]'}>{procName(r)}</b>
+          <b className={sub ? 'text-base' : 'text-md'}>{procName(r)}</b>
           {nth > 1 && r.status !== 'cancelled' && <Chip tone="amber">{`${nth}${nth === 2 ? 'nd' : nth === 3 ? 'rd' : 'th'} time`}</Chip>}
-          <span className="ml-auto flex items-center gap-2 text-[13px] text-muted">{done} of {total} done
+          <span className="ml-auto flex items-center gap-2 text-sm text-muted">{done} of {total} done
             <span className="h-1.5 w-24 overflow-hidden rounded-full bg-paper-2" aria-hidden><span className="block h-full rounded-full bg-sage" style={{ width: `${Math.min(100, (done / total) * 100)}%` }} /></span></span>
           <MoreMenu items={[{ label: 'Price & payments', hidden: !fees, onClick: () => onOpen(r) }, { label: 'View visit', hidden: !e, onClick: () => onVisit(e.id) }, ...(sub ? [] : planItems(g))]} />
         </div>
-        <div className="flex flex-wrap items-center gap-x-1.5 text-[12.5px] text-muted">
+        <div className="flex flex-wrap items-center gap-x-1.5 text-xs text-muted">
           <span>{[`Prescribed ${fmtDate(r.createdAt)}`, doctor, joinList(e?.data?.assessment?.diagnosis), !sub && kind !== 'expired' && till && `valid till ${shortDay(till)}`].filter(Boolean).join(' · ')}</span>
           {fees && kind !== 'price' && !(kind === 'cancelled' && !c) && <><span aria-hidden>·</span><button type="button" className="font-semibold text-clay hover:underline" onClick={() => onOpen(r)}>{c ? (c.stillToPayPaise > 0 ? `${money(c.stillToPayPaise)} due` : 'Fully paid') : 'Price not agreed'}</button></>}
         </div>
-        <div className="flex flex-wrap items-center gap-2 rounded-[10px] border border-line bg-surface-2 px-3 py-2">
-          <span className="min-w-0 flex-1 text-[13.5px]">{text}</span>
+        <div className="flex flex-wrap items-center gap-2 rounded-2xl border border-line bg-surface-2 px-3 py-2">
+          <span className="min-w-0 flex-1 text-sm">{text}</span>
           {!sub && collect(r, !!act?.primary)}
           {log && <button type="button" className="btn btn-sm" onClick={() => setCalling({ r, g })}>Log call</button>}
           {act && <button type="button" className={`btn btn-sm ${act.primary ? 'btn-primary' : ''}`} disabled={confirm.isPending} onClick={act.onClick}>{act.label}</button>}
         </div>
         {tab === 'noshow' && noShowsOf(r).map((x) => { const calls: any[] = missed.find((m) => m.refId === x.id)?.calls ?? [];
-          return <div key={x.id} className="text-[12.5px] text-muted"><b className="font-semibold text-ink-2">Session {x.sittingNo} · {shortDay(x.day)}{x.startTime ? `, ${fmtTime(x.startTime)}` : ''}</b> · {calls.length ? calls.map((c) => `${fmtDate(c.createdAt)} ${c.byName}: ${c.outcome.replace('_', ' ')}${c.note ? ` (${c.note})` : ''}`).join(' · ') : 'No call logged yet'}</div>; })}
+          return <div key={x.id} className="text-xs text-muted"><b className="font-semibold text-ink-2">Session {x.sittingNo} · {shortDay(x.day)}{x.startTime ? `, ${fmtTime(x.startTime)}` : ''}</b> · {calls.length ? calls.map((c) => `${fmtDate(c.createdAt)} ${c.byName}: ${c.outcome.replace('_', ' ')}${c.note ? ` (${c.note})` : ''}`).join(' · ') : 'No call logged yet'}</div>; })}
         <div className="flex flex-wrap items-center gap-2">
           <button type="button" className="btn btn-sm btn-ghost" aria-expanded={seen} onClick={() => setShownSessions((x) => ({ ...x, [r.id]: !seen }))}>
           <Icon name="up" className={`h-3.5 w-3.5 transition-transform ${seen ? '' : 'rotate-180'}`} />{seen ? 'Hide sessions' : total === 1 ? 'Show session' : `All ${total} sessions`}</button>
@@ -175,8 +175,8 @@ export function ProcedurePlans({ patientId, patientName, patientPhone, plans, se
           const till = validUntilOf(g[0]);
           return (
             <div key={pk.group} className="space-y-3 border-b border-line/70 px-5 py-4 last:border-b-0">
-              <div className="flex flex-wrap items-center gap-2"><Icon name="box" className="h-4 w-4 text-clay-ink" /><b className="text-[15px]">{pk.name}</b><span className="rounded bg-clay-soft px-1.5 text-[11px] font-semibold text-clay-ink">Package</span>
-                <span className="text-[13px] text-muted">{g.length} procedure{g.length === 1 ? '' : 's'} · {done} of {total} sessions done{fees && pk.pricePaise ? ` · ${money(pk.pricePaise)}` : ''}{till ? ` · valid till ${shortDay(till)}` : !courseOf(g[0]) && !g[0].noExpiry ? ` · valid ${pk.validMonths} months from agreeing` : ''}</span>
+              <div className="flex flex-wrap items-center gap-2"><Icon name="box" className="h-4 w-4 text-clay-ink" /><b className="text-md">{pk.name}</b><span className="rounded bg-clay-soft px-1.5 text-xs font-semibold text-clay-ink">Package</span>
+                <span className="text-sm text-muted">{g.length} procedure{g.length === 1 ? '' : 's'} · {done} of {total} sessions done{fees && pk.pricePaise ? ` · ${money(pk.pricePaise)}` : ''}{till ? ` · valid till ${shortDay(till)}` : !courseOf(g[0]) && !g[0].noExpiry ? ` · valid ${pk.validMonths} months from agreeing` : ''}</span>
                 <span className="ml-auto flex items-center gap-1">{unpriced && <button type="button" className="btn btn-sm btn-primary" onClick={() => onOpen(unpriced)}>Agree price</button>}{collect(g[0], busy)}<MoreMenu items={planItems(g)} /></span></div>
               <div className="flex">{cancelAll(g)}</div>
               {g.map((r) => <div key={r.id} className="ml-2 border-l-2 border-clay-line pl-4">{procedure(r, g, true)}</div>)}
@@ -206,7 +206,7 @@ const cell = (v: unknown) => (v === undefined || v === null || v === '' || (Arra
 function SessionValues({ planId, sessionId }: { planId: string; sessionId: string }) {
   const h = usePlanForm(planId).data; const x = h?.sessions.find((y: any) => y.id === sessionId);
   const line = h && x ? valuesLine({ sections: [{ key: 'all', title: '', fields: h.fields }] }, x.outcome, 5) : '';
-  return line ? <div className="truncate text-[12.5px] text-ink-2" title={line}>{line}</div> : null;
+  return line ? <div className="truncate text-xs text-ink-2" title={line}>{line}</div> : null;
 }
 
 /** Sessions side by side, one column each; a value that changed from the session before is bold. */
@@ -219,9 +219,9 @@ function CompareSessions({ planId }: { planId: string }) {
   return (
     <div className="pt-1">
       <button type="button" className="btn btn-sm" aria-expanded={on} onClick={() => setOn(!on)}><Icon name="list" className="h-3.5 w-3.5" />{on ? 'Hide comparison' : `Compare sessions · ${done.length}`}</button>
-      {on && <div className="mt-2 overflow-x-auto rounded-[10px] border border-line">
-        <table className="w-full min-w-[480px] border-collapse text-[13px]">
-          <thead><tr className="bg-surface-2 text-left text-[12px] text-muted"><th className="px-3 py-2 font-medium">Field</th>{done.map((x: any) => <th key={x.id} className="px-3 py-2 font-medium">{x.sittingNo} · {fmtDate(x.day)}</th>)}</tr></thead>
+      {on && <div className="mt-2 overflow-x-auto rounded-2xl border border-line">
+        <table className="w-full min-w-[480px] border-collapse text-sm">
+          <thead><tr className="bg-surface-2 text-left text-xs text-muted"><th className="px-3 py-2 font-medium">Field</th>{done.map((x: any) => <th key={x.id} className="px-3 py-2 font-medium">{x.sittingNo} · {fmtDate(x.day)}</th>)}</tr></thead>
           <tbody>
             {rows.map((f: any) => <tr key={f.key} className="border-t border-line/70"><td className="px-3 py-1.5 text-ink-2">{f.label}{f.unit && f.type === 'number' ? ` (${f.unit})` : ''}</td>
               {done.map((x: any, i: number) => { const v = cell(x.outcome[f.key]); const changed = i > 0 && v !== '' && v !== cell(done[i - 1].outcome[f.key]);

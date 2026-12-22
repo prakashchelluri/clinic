@@ -21,7 +21,7 @@ export function PictureUpload({ url, uploadTo, label, hint, empty, wide, maxMb =
   return (
     <div className="flex flex-wrap items-center gap-4">
       <span className={`grid shrink-0 place-items-center overflow-hidden rounded-lg border border-dashed border-line-2 bg-white ${wide ? 'h-16 w-48' : 'h-16 w-16'}`}>
-        {url ? <img src={url} alt={label} className="max-h-full max-w-full object-contain" /> : <span className="px-2 text-center text-[11.5px] text-muted">{empty}</span>}
+        {url ? <img src={url} alt={label} className="max-h-full max-w-full object-contain" /> : <span className="px-2 text-center text-xs text-muted">{empty}</span>}
       </span>
       <div className="space-y-1.5">
         <div className="flex flex-wrap gap-2">

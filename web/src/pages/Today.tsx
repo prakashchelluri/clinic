@@ -152,42 +152,42 @@ export function Today() {
           <section className="card !p-0 overflow-hidden anim-fade-up" aria-label="Action">
             {inRoom.map((v, i) => { const fresh = notOpened(v); const since = v.details?.calledAt ?? v.arrivedAt; return (
               <div key={v.id} className={`flex items-center gap-3 px-4 py-3 ${i === 0 ? 'bg-clay-soft' : 'border-t border-line'}`} role={fresh ? 'alert' : undefined}>
-                <Avatar name={v.patient.fullName} size={`h-9 w-9 text-[12px] ${i === 0 ? '!bg-clay !text-white' : ''}`} />
+                <Avatar name={v.patient.fullName} size={`h-9 w-9 text-xs ${i === 0 ? '!bg-clay !text-white' : ''}`} />
                 <div className="min-w-0 flex-1">
-                  <div className={`text-[12px] font-medium ${i === 0 ? 'text-clay-ink' : 'text-muted'}`}>{junior ? 'With the doctor' : i === 0 ? 'With you' : 'Inside'}{since ? ` · ${dur(minsSince(since))}` : ''}</div>
-                  <div className="flex items-center gap-2 truncate text-[15px] font-semibold">{v.patient.fullName}{fresh && <Chip tone="amber">sent in {dur(minsSince(v.details.calledAt))} ago</Chip>}</div>
+                  <div className={`text-xs font-medium ${i === 0 ? 'text-clay-ink' : 'text-muted'}`}>{junior ? 'With the doctor' : i === 0 ? 'With you' : 'Inside'}{since ? ` · ${dur(minsSince(since))}` : ''}</div>
+                  <div className="flex items-center gap-2 truncate text-md font-semibold">{v.patient.fullName}{fresh && <Chip tone="amber">sent in {dur(minsSince(v.details.calledAt))} ago</Chip>}</div>
                 </div>
                 {can(perms, 'encounter.intake') && <button className={`btn btn-sm ${fresh || i === 0 ? 'btn-primary' : ''}`} disabled={open.isPending} onClick={() => open.mutate(v.id)}>{fresh ? 'Open' : 'Continue'}</button>}
               </div>); })}
             {toScreen.map((v) => (
               <div key={v.id} className="flex items-center gap-3 border-t border-line bg-clay-soft px-4 py-3">
-                <div className="min-w-0 flex-1"><div className="text-[12px] font-medium text-clay-ink">For assessment · {v.opNumber}</div><div className="truncate text-[15px] font-semibold">{v.patient.fullName}</div></div>
+                <div className="min-w-0 flex-1"><div className="text-xs font-medium text-clay-ink">For assessment · {v.opNumber}</div><div className="truncate text-md font-semibold">{v.patient.fullName}</div></div>
                 {can(perms, 'encounter.intake') && <button className="btn btn-sm btn-primary" disabled={open.isPending} onClick={() => open.mutate(v.id)}>Assess</button>}
               </div>))}
-            <div className="flex items-center gap-2 px-4 pb-1.5 pt-3 text-[12.5px] font-semibold text-muted">Waiting{waiting.length ? ` · ${waiting.length}` : ''}
+            <div className="flex items-center gap-2 px-4 pb-1.5 pt-3 text-xs font-semibold text-muted">Waiting{waiting.length ? ` · ${waiting.length}` : ''}
               {withJunior.length > 0 && <span className="ml-auto font-normal">{withJunior.length} with the junior doctor</span>}</div>
             {waiting.length === 0 && <div className="px-4 pb-4 text-sm text-muted">{screening === 'required' && unscreened.length ? `${unscreened.length} waiting for screening.` : 'No patients waiting for you.'}</div>}
             {waiting.slice(0, junior ? undefined : 6).map((v, i) => { const m = minsSince(v.arrivedAt); const first = i === 0;
               const sub = [v.opNumber, complaintOf(v) || (first ? (nextTl.isLoading ? '…' : !nextTl.data ? v.category : lastVisitOf(nextTl.data) ? `Last: ${lastVisitOf(nextTl.data)}` : 'First visit') : v.category)].filter(Boolean).join(' · ');
               return (
               <div key={v.id} className="flex items-center gap-3 border-t border-line px-4 py-2.5">
-                <span className="grid h-6 w-6 shrink-0 place-items-center rounded-[5px] bg-paper-2 text-[12px] font-semibold text-ink-2">{i + 1}</span>
+                <span className="grid h-6 w-6 shrink-0 place-items-center rounded bg-paper-2 text-xs font-semibold text-ink-2">{i + 1}</span>
                 <div className="min-w-0 flex-1">
-                  <div className="truncate text-[14px] font-semibold">{v.patient.fullName} <span className="font-normal text-muted">{ageText(v.patient) ? `${ageText(v.patient)} ${v.patient.sex ?? ''}`.trim() : ''}</span></div>
-                  <div className="truncate text-[12.5px] text-muted" title={sub}>{sub}</div>
-                  {first && nextMed && <div className="truncate text-[12.5px] font-medium text-rose">{nextMed}</div>}
-                  {first && nextTl.isError && !nextTl.data && <div className="text-[12.5px] font-medium text-rose" role="alert">Couldn't load allergies and last visit. <button type="button" className="underline" onClick={() => nextTl.refetch()}>Retry</button></div>}
+                  <div className="truncate text-base font-semibold">{v.patient.fullName} <span className="font-normal text-muted">{ageText(v.patient) ? `${ageText(v.patient)} ${v.patient.sex ?? ''}`.trim() : ''}</span></div>
+                  <div className="truncate text-xs text-muted" title={sub}>{sub}</div>
+                  {first && nextMed && <div className="truncate text-xs font-medium text-rose">{nextMed}</div>}
+                  {first && nextTl.isError && !nextTl.data && <div className="text-xs font-medium text-rose" role="alert">Couldn't load allergies and last visit. <button type="button" className="underline" onClick={() => nextTl.refetch()}>Retry</button></div>}
                 </div>
                 <Chip tone={m >= 30 ? 'amber' : ''}>{dur(m)}</Chip>
                 {(first || junior) && can(perms, 'encounter.intake') && <button className={`btn btn-sm ${first && (junior ? v.status === 'waiting' : !inRoom.length) ? 'btn-primary' : ''}`} disabled={open.isPending} onClick={() => open.mutate(v.id)}>{!junior ? 'Start' : v.status === 'screened' ? 'Edit' : 'Assess'}</button>}
               </div>); })}
-            {!junior && waiting.length > 6 && <div className="border-t border-line px-4 py-2 text-[12.5px] text-muted">+{waiting.length - 6} more waiting</div>}
+            {!junior && waiting.length > 6 && <div className="border-t border-line px-4 py-2 text-xs text-muted">+{waiting.length - 6} more waiting</div>}
             {readyOrders.length > 0 && <>
-              <div className="flex items-center gap-2 border-t border-line px-4 pb-1.5 pt-3 text-[12.5px] font-semibold text-muted">Results to review · {readyOrders.length}{abnormalCount > 0 && <span className="ml-auto font-normal text-rose">{abnormalCount} out of range</span>}</div>
-              {readyOrders.map((o: any) => { const out = outTests(o); return <div key={o.key} className="flex items-center gap-3 border-t border-line px-4 py-2.5"><div className="min-w-0 flex-1"><div className="truncate text-[14px] font-semibold">{o.patient.fullName}</div><div className="truncate text-[12.5px] text-muted">{o.tests.map((t: any) => t.name).join(', ')}</div>{out.length > 0 && <div className="truncate text-[12.5px] text-rose">out of range: {out.join(', ')}</div>}</div><button className="btn btn-sm" onClick={() => nav(o.held ? `/encounter/${o.encounterId}?review=1` : `/tests?open=${encodeURIComponent(o.key)}`)}>Review</button></div>; })}</>}
+              <div className="flex items-center gap-2 border-t border-line px-4 pb-1.5 pt-3 text-xs font-semibold text-muted">Results to review · {readyOrders.length}{abnormalCount > 0 && <span className="ml-auto font-normal text-rose">{abnormalCount} out of range</span>}</div>
+              {readyOrders.map((o: any) => { const out = outTests(o); return <div key={o.key} className="flex items-center gap-3 border-t border-line px-4 py-2.5"><div className="min-w-0 flex-1"><div className="truncate text-base font-semibold">{o.patient.fullName}</div><div className="truncate text-xs text-muted">{o.tests.map((t: any) => t.name).join(', ')}</div>{out.length > 0 && <div className="truncate text-xs text-rose">out of range: {out.join(', ')}</div>}</div><button className="btn btn-sm" onClick={() => nav(o.held ? `/encounter/${o.encounterId}?review=1` : `/tests?open=${encodeURIComponent(o.key)}`)}>Review</button></div>; })}</>}
             {missing.length > 0 && <LoadError what="everything that needs you" className="border-t border-line !py-3" onRetry={() => missing.forEach((x) => void x.refetch())} />}
             {otherCount > 0 && <>
-              <div className="border-t border-line px-4 pb-1.5 pt-3 text-[12.5px] font-semibold text-muted">Needs your attention · {otherCount}</div>
+              <div className="border-t border-line px-4 pb-1.5 pt-3 text-xs font-semibold text-muted">Needs your attention · {otherCount}</div>
               {asksN > 0 && <DiscountAsks />}
               {toApprove > 0 && <Attn title={`${toApprove} procedure session${toApprove === 1 ? '' : 's'} to approve`} sub={`From the coordinator${approvals.data?.weeks?.length ? ` · week of ${new Date(approvals.data.weeks[0] + 'T00:00:00Z').toLocaleDateString('en-IN', { day: 'numeric', month: 'short', timeZone: 'UTC' })}` : ''}`} action="Review" onClick={() => setReviewing(true)} />}
               {drafts.map((v: any) => <Attn key={v.id} title={v.patient.fullName} sub={`Arrived ${hhmm(v.arrivedAt)} · consultation notes pending`} action="Complete" onClick={() => open.mutate(v.id)} />)}
@@ -219,7 +219,7 @@ export function Today() {
 function Attn({ title, sub, action, onClick }: { title: string; sub: string; action: string; onClick: () => void }) {
   return (
     <div className="flex items-center gap-3 border-t border-line px-4 py-2.5">
-      <div className="min-w-0 flex-1"><div className="truncate text-[14px] font-semibold">{title}</div><div className="truncate text-[12.5px] text-muted">{sub}</div></div>
+      <div className="min-w-0 flex-1"><div className="truncate text-base font-semibold">{title}</div><div className="truncate text-xs text-muted">{sub}</div></div>
       <button className="btn btn-sm" onClick={onClick}>{action}</button>
     </div>
   );

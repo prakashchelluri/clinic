@@ -1,7 +1,8 @@
 import { useState } from 'react';
 import { useMutation, useQuery } from '@tanstack/react-query';
 import { api, get, patch, post, qc, errText } from '../api';
-import { Drawer, Chip, Empty, Icon, MoreMenu, NumInput, MoneyInput, Skeleton, ask, money, toPaise, toast, Tabs } from '../ui';
+import { Drawer, Chip, Empty, Icon, MoreMenu, NumInput, MoneyInput, Skeleton, ask, money, toPaise, toast, Tabs, LoadError, SearchInput } from '../ui';
+import { Stale } from '../table';
 import { KINDS, norm, type Linked, type Tmpl, type TmplKind } from '../templates';
 import { useLabTests } from '../blockedTests';
 import { templateProblems, whyWord, type Catalog } from '../templateCheck';
@@ -146,17 +147,18 @@ export function TemplatesTab({ cfg }: { cfg: any }) {
         {waiting.map((t) => <div key={t.id} className="mt-2 flex flex-wrap items-center gap-2 text-sm"><Chip tone="amber">{KINDS.find((k) => k.kind === t.kind)?.one}</Chip><b>{t.name}</b><span className="text-xs text-muted">{summary(t)}</span><span className="ml-auto flex gap-1.5"><button className="btn btn-sm" onClick={() => { setKind(t.kind); setEdit({ t }); }}>Review</button><button className="btn btn-sm btn-primary" onClick={() => upd.mutate({ id: t.id, draft: false })}>Approve</button></span></div>)}</div>}
       {broken.length > 0 && <div className="card !p-4 !bg-amber-soft" role="status"><b className="text-sm">{broken.length} template{broken.length === 1 ? ' needs' : 's need'} fixing</b>
         {broken.map(({ t, problems }) => <div key={t.id} className="mt-2 flex flex-wrap items-center gap-2 text-sm"><Chip tone="amber">{t.kind ? KINDS.find((k) => k.kind === t.kind)?.one : 'whole Rxpad'}</Chip><b>{t.name}</b><span className="text-xs text-muted">{problems.map((p) => `${p.type === 'procedure' ? 'A procedure' : p.name} (${whyWord[p.why]})`).join(', ')}</span><button type="button" className="btn btn-sm ml-auto" onClick={() => setFixId(t.id)}>Fix</button></div>)}</div>}
+      {[all, protos].some((x) => x.isError && x.data) && <Stale onRetry={() => { all.refetch(); protos.refetch(); }} />}
       <div className="overflow-x-auto"><Tabs<string> value={kind} onChange={(k) => { setKind(k as any); setQ(''); }} options={[{ value: 'protocol', label: 'Whole Rxpad', count: count('protocol') }, ...KINDS.map((k) => ({ value: k.kind as string, label: k.label, count: count(k.kind) }))]} /></div>
       {kind === 'protocol' ? (
         <div className="card !p-0">
           <div className="border-b border-line/70 px-4 py-3 text-xs text-muted">A whole-Rxpad template is a whole saved note: complaint, findings, diagnosis, medicines, advice and review. Doctors make them with Templates › “Save this pad as a template” on the Rxpad. Link each to its diagnoses so it is suggested.</div>
-          {protos.isLoading ? <Skeleton rows={3} /> : (protos.data ?? []).length === 0 ? <Empty icon="list" title="No whole-Rxpad templates yet" hint="A doctor makes the first one on the Rxpad: Templates › Save this pad as a template." /> :
+          {protos.isError && !protos.data ? <LoadError what="the whole-Rxpad templates" onRetry={() => protos.refetch()} /> : protos.isLoading ? <Skeleton rows={3} /> : (protos.data ?? []).length === 0 ? <Empty icon="list" title="No whole-Rxpad templates yet" hint="A doctor makes the first one on the Rxpad: Templates › Save this pad as a template." /> :
             (protos.data ?? []).map((t) => <div key={t.id} className="flex flex-wrap items-center gap-2 border-t border-line/70 px-4 py-3 first:border-t-0"><div className="min-w-0 flex-1"><b>{t.name}</b><div className="mt-1 flex flex-wrap gap-1">{linkChips(t.linked ?? {})}</div></div>{wrong(t)}<span className="text-xs text-muted">{t.uses}×</span><button className="btn btn-sm" onClick={() => editProto(t)}><Icon name="edit" className="h-3.5 w-3.5" />Link</button></div>)}
         </div>
       ) : (
         <div className="card !p-0">
-          <div className="flex items-center gap-2 border-b border-line/70 px-4 py-3"><input aria-label="Search" className="input !py-2 max-w-xs" placeholder={`Search ${KINDS.find((k) => k.kind === kind)!.label.toLowerCase()}`} value={q} onChange={(e) => setQ(e.target.value)} /><button type="button" className="btn btn-primary btn-sm ml-auto" onClick={() => setEdit({ t: null })}><Icon name="plus" className="h-3.5 w-3.5" />New template</button></div>
-          {all.isLoading ? <Skeleton rows={4} /> : rows.length === 0 ? <Empty icon="list" title={q ? 'Nothing by that name' : `No ${KINDS.find((k) => k.kind === kind)!.label.toLowerCase()} yet`} hint={q ? undefined : KINDS.find((k) => k.kind === kind)!.hint} /> :
+          <div className="flex items-center gap-2 border-b border-line/70 px-4 py-3"><SearchInput className="w-full max-w-xs" placeholder={`Search ${KINDS.find((k) => k.kind === kind)!.label.toLowerCase()}`} value={q} onChange={setQ} /><button type="button" className="btn btn-primary btn-sm ml-auto" onClick={() => setEdit({ t: null })}><Icon name="plus" className="h-3.5 w-3.5" />New template</button></div>
+          {all.isError && !all.data ? <LoadError what="the templates" onRetry={() => all.refetch()} /> : all.isLoading ? <Skeleton rows={4} /> : rows.length === 0 ? <Empty icon="list" title={q ? 'Nothing by that name' : `No ${KINDS.find((k) => k.kind === kind)!.label.toLowerCase()} yet`} hint={q ? undefined : KINDS.find((k) => k.kind === kind)!.hint} /> :
             rows.map((t) => (
               <div key={t.id} className={`flex flex-wrap items-center gap-2 border-t border-line/70 px-4 py-3 first:border-t-0 ${t.active ? '' : 'opacity-55'}`}>
                 <div className="min-w-0 flex-1"><div className="flex flex-wrap items-center gap-2"><b>{t.name}</b>{t.mode === 'auto' && <Chip tone="sky">adds itself</Chip>}{t.draft && <Chip tone="amber">waiting for approval</Chip>}{!t.active && <Chip>retired</Chip>}<span className="text-xs text-muted">{summary(t)}</span></div>

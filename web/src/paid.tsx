@@ -1,7 +1,7 @@
 import { useSyncExternalStore } from 'react';
 import { useQuery } from '@tanstack/react-query';
 import { get, post, errText } from './api';
-import { Icon, Modal, money, toast } from './ui';
+import { Icon, LoadError, Modal, money, toast } from './ui';
 import { printReceipt } from './invoices';
 import { printInvoice } from './billing';
 
@@ -43,6 +43,7 @@ function PaidDialog({ p }: { p: Paid }) {
     <Modal title={title} subtitle={sub || undefined} onClose={close} width="max-w-md">
       <div className="flex flex-col gap-2">
         {p.note && !(r && !bills.length) && <div className="text-sm text-muted">{p.note}</div>}
+        {q.isError && !r && <LoadError what="this receipt's invoice" onRetry={() => q.refetch()} className="!py-2" />}
         {p.print && <button autoFocus type="button" className="btn btn-primary justify-center" onClick={p.print.run}><Icon name="print" className="h-4 w-4" />{p.print.label}</button>}
         {bills.map((b) => <div key={b.id} className="text-sm font-semibold">Invoice {b.invoiceNo}</div>)}
         {bills.map((b, i) => <button key={b.id} autoFocus={i === 0} type="button" className={`btn justify-center ${i === 0 ? 'btn-primary' : ''}`} onClick={() => printInvoice(b.id)}><Icon name="print" className="h-4 w-4" />Print invoice{bills.length > 1 ? ` ${b.invoiceNo}` : ''}</button>)}

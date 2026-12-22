@@ -84,10 +84,10 @@ export function CourseList() {
         {FILTERS.map(([k, t]) => { const n = k === 'all' ? found.length : found.filter((p) => p.stage === k).length;
           return <button key={k} title={MEANS[k]} className={`toggle-opt ${f === k ? 'on' : ''}`} aria-pressed={f === k} onClick={() => { setF(k); setSel(null); }}>{t} <b className="ml-1">{n}</b></button>; })}
       </div>
-      <div className="text-[12.5px] text-muted">{f === 'all' ? 'Overdue: a session was missed or its date has passed. Procedures not yet booked are on Follow-ups.' : MEANS[f]}</div>
+      <div className="text-xs text-muted">{f === 'all' ? 'Overdue: a session was missed or its date has passed. Procedures not yet booked are on Follow-ups.' : MEANS[f]}</div>
       <TableScroll label="Treatment plans" className="card !p-0">
         <table className="w-full text-sm">
-          <thead><tr className="bg-surface-2 text-left text-[11px] font-bold uppercase tracking-wider text-muted"><th className="px-4 py-2.5">Patient</th><th className="px-4">Procedure</th><th className="px-4">Progress</th><th className="px-4 text-center">Next session</th>{showMoney && <th className="px-4">Payment</th>}<th className="px-4">Done by</th><th className="px-4"><span className="sr-only">Next step</span></th></tr></thead>
+          <thead><tr className="bg-surface-2 text-left text-xs font-bold uppercase tracking-wider text-muted"><th className="px-4 py-2.5">Patient</th><th className="px-4">Procedure</th><th className="px-4">Progress</th><th className="px-4 text-center">Next session</th>{showMoney && <th className="px-4">Payment</th>}<th className="px-4">Done by</th><th className="px-4"><span className="sr-only">Next step</span></th></tr></thead>
           <tbody>
             {rows.map((p) => { const s = standing(p); const m = moneyLine(p);
               return (
@@ -123,7 +123,7 @@ function CourseSide({ p, canBook, onClose, onSchedule, onCourse, onPay, onRecord
         {p.ledger.map((l: any) => { const [label, cls] = SIT[l.state] ?? [l.state, '']; const isNext = p.next && l.n === (p.next.sittingNo ?? p.doneSittings + 1) && l.state !== 'done';
           const what = isNext ? `Booked ${day(p.next.day)}, ${fmtTime(p.next.startTime)}` : l.day && l.state !== 'planned' && l.state !== 'cancelled' ? `${label} ${fmtDate(l.day)}` : l.n === p.doneSittings + 1 && open && p.stage !== 'advised' ? 'Due, not booked' : 'Not booked';
           return <div key={l.n} className="grid grid-cols-[26px_minmax(0,1fr)_auto] items-center gap-2.5 border-t border-line/60 py-2 text-sm">
-            <span className={`grid h-[22px] w-[22px] place-items-center rounded-full text-[11px] font-bold ${isNext ? SIT.confirmed[1] : cls}`}>{l.n}</span>
+            <span className={`grid h-[22px] w-[22px] place-items-center rounded-full text-xs font-bold ${isNext ? SIT.confirmed[1] : cls}`}>{l.n}</span>
             <span>{what}{l.did ? <span className="block text-xs text-muted">{l.did}</span> : null}</span>
             <span className="text-xs text-muted">{l.paid ? (l.prepaid ? 'prepaid' : 'paid') : l.state === 'done' && l.amountPaise ? `${money(l.amountPaise)} due` : ''}</span>
           </div>; })}

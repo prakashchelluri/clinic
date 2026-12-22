@@ -93,7 +93,7 @@ function Sidebar({ items, active, clinic, me, roles, badges = {}, onSignOut, onN
     <div className={`side-dark flex h-full flex-col px-3 pb-3 ${slim ? 'side-slim' : ''}`}>
       <Link to="/" onClick={onNavigate} className="flex h-[64px] shrink-0 items-center gap-2.5 px-1.5" title={clinic}>
         <img src="/cubott.png" alt="" className="h-7 w-7 shrink-0 object-contain" />
-        <span className="side-text min-w-0 leading-tight"><span className="block truncate text-[14px] font-semibold text-ink">Cubott OPD</span><span title={clinic} className="block line-clamp-2 break-words text-[11.5px] text-muted">{clinic}</span></span>
+        <span className="side-text min-w-0 leading-tight"><span className="block truncate text-base font-semibold text-ink">Cubott OPD</span><span title={clinic} className="block line-clamp-2 break-words text-xs text-muted">{clinic}</span></span>
       </Link>
       <nav className="-mx-1 flex flex-1 flex-col gap-px overflow-y-auto px-1 no-scrollbar" aria-label="Sections">
         {items.map((n, i) => <span key={n.to} className="contents">{i > 0 && GROUP[n.to] && <span className="side-group" aria-hidden="true">{GROUP[n.to]}</span>}{link(n)}</span>)}
@@ -103,8 +103,8 @@ function Sidebar({ items, active, clinic, me, roles, badges = {}, onSignOut, onN
       {/* on a record the top bar steps aside, so its light / dark switch comes here */}
       {slim && onTheme && <button type="button" onClick={onTheme} className="nav-item" aria-label={theme === 'dark' ? 'Switch to light' : 'Switch to dark'} title={theme === 'dark' ? 'Light' : 'Dark'}><Icon name={theme === 'dark' ? 'spark' : 'moon'} className="h-4 w-4" /></button>}
       <div className="side-foot mt-2 flex items-center gap-2.5 border-t border-line px-1 pt-3">
-        <span className="relative shrink-0"><Avatar name={me.name} size="h-8 w-8 text-[11px]" /><span role="img" aria-label="Signed in" title="Signed in" className="absolute -bottom-px -right-px h-2.5 w-2.5 rounded-full bg-sage" style={{ boxShadow: '0 0 0 2px var(--color-sidebar)' }} /></span>
-        <div className="side-text min-w-0 flex-1"><div title={me.name} className="line-clamp-2 break-words text-[13px] font-medium text-ink">{me.name}</div><div className="truncate text-[11.5px] text-muted">{roles.map(roleLabel).join(' · ')}</div></div>
+        <span className="relative shrink-0"><Avatar name={me.name} size="h-8 w-8 text-xs" /><span role="img" aria-label="Signed in" title="Signed in" className="absolute -bottom-px -right-px h-2.5 w-2.5 rounded-full bg-sage" style={{ boxShadow: '0 0 0 2px var(--color-sidebar)' }} /></span>
+        <div className="side-text min-w-0 flex-1"><div title={me.name} className="line-clamp-2 break-words text-sm font-medium text-ink">{me.name}</div><div className="truncate text-xs text-muted">{roles.map(roleLabel).join(' · ')}</div></div>
         <button type="button" onClick={openChangePassword} aria-label="Change my password" title="Change my password" className="side-text btn btn-ghost btn-icon text-muted hover:!bg-paper-2 hover:text-ink"><Icon name="lock" className="h-4 w-4" /></button>
         <button onClick={onSignOut} aria-label="Sign out" title="Sign out" className="btn btn-ghost btn-icon text-muted hover:!bg-paper-2 hover:text-ink"><Icon name="logout" className="h-4 w-4" /></button>
       </div>
@@ -189,7 +189,7 @@ export function App() {
     if (e instanceof ApiError && (e.status === 401 || e.body?.code === 'IP_NOT_ALLOWED')) { if (e.status === 401 && location.pathname !== '/login') location.href = '/login'; return null; }
     return (
       <div className="min-h-dvh grid place-items-center p-6 text-center anim-fade-in" role="alert">
-        <div className="space-y-3"><div className="text-[15px] font-semibold">Can't reach the clinic server. Retrying…</div><div className="text-sm text-muted">{online ? 'The app tries again every few seconds.' : 'No internet on this computer. Check the Wi-Fi or cable.'}</div>
+        <div className="space-y-3"><div className="text-md font-semibold">Can't reach the clinic server. Retrying…</div><div className="text-sm text-muted">{online ? 'The app tries again every few seconds.' : 'No internet on this computer. Check the Wi-Fi or cable.'}</div>
           <button className="btn btn-primary" disabled={me.isFetching} onClick={() => me.refetch()}>{me.isFetching ? 'Trying…' : 'Retry'}</button></div>
       </div>
     );
@@ -238,18 +238,18 @@ export function App() {
         <Link to="/" aria-label="Cubott OPD · home" title="Cubott OPD" className="flex h-full shrink-0 items-center justify-center px-2 md:hidden"><img src="/cubott.png" alt="Cubott" className="h-8 w-8 object-contain" /></Link>
         <div className="flex min-w-0 flex-1 items-center gap-2 pr-3 md:px-7">
           {parent && !record && <button type="button" className="btn btn-ghost btn-icon !h-9 !w-9 shrink-0" aria-label="Back" title="Back" onClick={goBack}><Icon name="chevL" className="h-5 w-5" /></button>}
-          {<nav aria-label="Breadcrumb" className="flex min-w-0 items-center gap-2 text-[17px] font-semibold tracking-tight text-muted">{topic ? <><button type="button" className="truncate hover:text-ink" onClick={() => nav('/settings')}>Settings</button><Icon name="chevR" className="h-4 w-4 shrink-0" /><span className="truncate text-ink">{topic}</span></> : <span className="truncate text-ink">{active?.label ?? (loc.pathname.startsWith('/encounter') ? 'Consultation' : loc.pathname.startsWith('/help') ? 'Help' : loc.pathname.startsWith('/procedure-sessions/') ? 'Procedure session' : 'Home')}</span>}</nav>}
+          {<nav aria-label="Breadcrumb" className="flex min-w-0 items-center gap-2 text-lg font-semibold tracking-tight text-muted">{topic ? <><button type="button" className="truncate hover:text-ink" onClick={() => nav('/settings')}>Settings</button><Icon name="chevR" className="h-4 w-4 shrink-0" /><span className="truncate text-ink">{topic}</span></> : <span className="truncate text-ink">{active?.label ?? (loc.pathname.startsWith('/encounter') ? 'Consultation' : loc.pathname.startsWith('/help') ? 'Help' : loc.pathname.startsWith('/procedure-sessions/') ? 'Procedure session' : 'Home')}</span>}</nav>}
           <span className="ml-auto" />
           {/* theme and help as one grouped control */}
-          <span className="hidden overflow-hidden rounded-[6px] border border-line-2 bg-field sm:flex">
+          <span className="hidden overflow-hidden rounded-md border border-line-2 bg-field sm:flex">
           <button type="button" onClick={(e) => revealTheme(e, theme === 'dark' ? 'light' : 'dark', toggleTheme)} className="grid h-[36px] w-[36px] place-items-center text-muted hover:bg-paper-2 hover:text-ink" aria-label={theme === 'dark' ? 'Switch to light' : 'Switch to dark'} title={theme === 'dark' ? 'Light' : 'Dark'}><Icon name={theme === 'dark' ? 'spark' : 'moon'} className="h-4 w-4" /></button>
           {!onPad && <Link to={`/help?from=${encodeURIComponent(loc.pathname.split('/')[1] ?? '')}`} aria-label="Help: how the clinic runs" title="Help: how the clinic runs" className="grid h-[36px] w-[36px] place-items-center border-l border-line-2 text-muted hover:bg-paper-2 hover:text-ink"><Icon name="help" className="h-4 w-4" /></Link>}
           </span>
           {!platform && !onPad && (() => { const acts = createActions(c, loc.pathname + loc.search); return acts.length > 0 && (
             // this page's main action, named for what it does; the page's other creates (if any) under ▾
             <div className="relative flex shrink-0">
-              <button onClick={() => { setPlus(false); nav(acts[0].to, { viewTransition: true }); }} title={acts[0].hint || acts[0].label} className={`btn btn-primary !h-[36px] !min-h-[36px] !px-3 justify-center ${acts.length > 1 ? '!rounded-l-[6px] !rounded-r-none' : '!rounded-[6px]'}`}><Icon name="plus" className="h-4 w-4" /><span className="hidden sm:inline">{acts[0].label}</span>{acts[0].fkey && <span className="kbd hidden lg:inline-block">{acts[0].fkey}</span>}<span className="sm:hidden sr-only">{acts[0].label}</span></button>
-              {acts.length > 1 && <button onClick={() => setPlus((o) => !o)} aria-label="More to create on this page" aria-expanded={plus} className="btn btn-primary !h-[36px] !min-h-[36px] !rounded-l-none !rounded-r-[6px] !border-l !border-l-white/25 !px-2"><Icon name="up" className="h-4 w-4 rotate-180" /></button>}
+              <button onClick={() => { setPlus(false); nav(acts[0].to, { viewTransition: true }); }} title={acts[0].hint || acts[0].label} className={`btn btn-primary !h-[36px] !min-h-[36px] !px-3 justify-center ${acts.length > 1 ? '!rounded-l-md !rounded-r-none' : '!rounded-md'}`}><Icon name="plus" className="h-4 w-4" /><span className="hidden sm:inline">{acts[0].label}</span>{acts[0].fkey && <span className="kbd hidden lg:inline-block">{acts[0].fkey}</span>}<span className="sm:hidden sr-only">{acts[0].label}</span></button>
+              {acts.length > 1 && <button onClick={() => setPlus((o) => !o)} aria-label="More to create on this page" aria-expanded={plus} className="btn btn-primary !h-[36px] !min-h-[36px] !rounded-l-none !rounded-r-md !border-l !border-l-white/25 !px-2"><Icon name="up" className="h-4 w-4 rotate-180" /></button>}
               {plus && acts.length > 1 && <><div className="fixed inset-0 z-30" onClick={() => setPlus(false)} />
                 <div className="menu anim-menu right-0 top-full z-40 !w-[240px]" role="menu">{acts.slice(1).map((x) => <button key={x.key} role="menuitem" onClick={() => { setPlus(false); nav(x.to, { viewTransition: true }); }}><Icon name={x.icon} className="h-4 w-4" />{x.label}{x.fkey && <span className="kbd ml-auto">{x.fkey}</span>}</button>)}</div></>}
             </div>); })()}
@@ -260,7 +260,7 @@ export function App() {
         </div>
       </header>
 
-        {offlineAt !== null && <div role="status" className="no-print sticky top-[64px] z-30 bg-amber-soft px-4 py-1.5 text-center text-[13px] font-semibold text-amber md:px-7">Offline{offlineAt ? ` · showing what was loaded at ${offlineAt}` : ''}. Nothing you change is saved until the internet is back.</div>}
+        {offlineAt !== null && <div role="status" className="no-print sticky top-[64px] z-30 bg-amber-soft px-4 py-1.5 text-center text-sm font-semibold text-amber md:px-7">Offline{offlineAt ? ` · showing what was loaded at ${offlineAt}` : ''}. Nothing you change is saved until the internet is back.</div>}
 
         <div className={`mx-auto w-full px-4 py-4 md:px-7 md:py-5 ${loc.pathname.startsWith('/encounter') || WIDE.test(loc.pathname) ? 'max-w-none' : 'max-w-[1520px]'} ${fit ? 'md:flex md:min-h-0 md:flex-1 md:flex-col' : 'pb-16'}`}>
           <main id="main" tabIndex={-1} key={loc.pathname.split('/')[1]} className={`page ${fit ? 'md:flex-1 md:min-h-0 md:flex md:flex-col' : ''}`}>{blocked ? <NoAccess what={pageRule?.label} /> : <PageSearchCtx.Provider value={setPageSearch}><PageError key={loc.pathname}><Suspense fallback={<Skeleton rows={6} />}><Outlet context={{ me: me.data, perms, cfg: cfg.data }} /></Suspense></PageError></PageSearchCtx.Provider>}</main>

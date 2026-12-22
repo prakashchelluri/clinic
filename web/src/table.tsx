@@ -2,7 +2,10 @@ import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { useSearchParams } from 'react-router';
 import { Floating, Icon, PageSearchBox, Skeleton, Tabs, useFitHeight, usePageSearch } from './ui';
 import { listOut, qc, useMe } from './api';
+import { Select } from './controls';
 import './table.css';
+
+export { Stale } from './stale';
 
 /** One column: what its cell shows, and optionally how it sorts and what it exports. */
 export type Col<T> = {
@@ -130,7 +133,7 @@ export function DataTable<T>(p: Props<T>) {
                 <Floating anchor={anchorOf(f.key)} open={open === f.key} onClose={() => setOpen(null)} align="left">
                   <div role="menu" className="menu-list">{f.options.map((o) => (
                     <button key={o.value} type="button" role="menuitemradio" aria-checked={o.value === v} onClick={() => { setOpen(null); write({ [f.key]: o.value === (f.initial ?? f.options[0].value) ? null : o.value }); }}>
-                      <Icon name="check" className={`h-4 w-4 text-clay ${o.value === v ? '' : 'invisible'}`} /><span className="flex-1">{o.label}</span>{f.test && !p.server && <span className="text-[12px] font-medium text-muted">{base.filter((r) => f.test!(r, o.value)).length}</span>}
+                      <Icon name="check" className={`h-4 w-4 text-clay ${o.value === v ? '' : 'invisible'}`} /><span className="flex-1">{o.label}</span>{f.test && !p.server && <span className="text-xs font-medium text-muted">{base.filter((r) => f.test!(r, o.value)).length}</span>}
                     </button>))}</div>
                 </Floating>
               </span>);
@@ -143,23 +146,23 @@ export function DataTable<T>(p: Props<T>) {
             <button ref={ref('_cols')} type="button" className="dt-ghost" aria-haspopup="menu" aria-expanded={open === '_cols'} onClick={() => setOpen(open === '_cols' ? null : '_cols')}><Icon name="list" className="h-3.5 w-3.5 text-muted" />Columns</button>
             <Floating anchor={anchorOf('_cols')} open={open === '_cols'} onClose={() => setOpen(null)}>
               <div className="menu-list">{offerable.map((c) => (
-                <label key={c.key} className="flex cursor-pointer items-center gap-2.5 rounded-[12px] px-3 py-2 text-[13.5px] font-semibold hover:bg-ink/6"><input type="checkbox" className="dt-cb" checked={!hidden.includes(c.key)} onChange={() => saveHidden(hidden.includes(c.key) ? hidden.filter((k) => k !== c.key) : [...hidden, c.key])} />{c.label}</label>))}</div>
+                <label key={c.key} className="flex cursor-pointer items-center gap-2.5 rounded-3xl px-3 py-2 text-sm font-semibold hover:bg-ink/6"><input type="checkbox" className="dt-cb" checked={!hidden.includes(c.key)} onChange={() => saveHidden(hidden.includes(c.key) ? hidden.filter((k) => k !== c.key) : [...hidden, c.key])} />{c.label}</label>))}</div>
             </Floating>
           </>}
           {canExport && <button type="button" className="dt-ghost" onClick={exportGuarded} disabled={!list.length} title={p.server ? 'Download this page as a spreadsheet (CSV)' : 'Download what is shown, every page, as a spreadsheet (CSV)'}><Icon name="download" className="h-3.5 w-3.5 text-muted" />Export</button>}
         </div>
       )}
 
-      {failed && total > 0 && <div role="alert" className="flex flex-wrap items-center gap-2 border-b border-line bg-amber-soft px-5 py-2 text-[13px] font-semibold text-amber">Couldn't refresh this list. What you see may be out of date.<button type="button" className="dt-link" onClick={retry}>Retry</button></div>}
+      {failed && total > 0 && <div role="alert" className="flex flex-wrap items-center gap-2 border-b border-line bg-amber-soft px-5 py-2 text-sm font-semibold text-amber">Couldn't refresh this list. What you see may be out of date.<button type="button" className="dt-link" onClick={retry}>Retry</button></div>}
       {p.loading ? <Skeleton rows={5} /> : failed && total === 0 ? (
         <div className="px-5 py-14 text-center" role="alert">
-          <div className="text-[15px] font-bold">Couldn't load. Check the internet and try again.</div>
+          <div className="text-md font-bold">Couldn't load. Check the internet and try again.</div>
           <button type="button" className="dt-ghost mt-3" onClick={retry}>Retry</button>
         </div>
       ) : total === 0 ? (
         <div className="px-5 py-14 text-center">
-          <div className="text-[15px] font-bold">{hiddenByFilters > 0 ? 'Nothing matches these filters' : p.empty?.title ?? 'Nothing here'}</div>
-          {(hiddenByFilters > 0 || p.empty?.hint) && <div className="mt-1 text-[13px] text-muted">{hiddenByFilters > 0 ? `${hiddenByFilters} hidden by the filters` : p.empty?.hint}</div>}
+          <div className="text-md font-bold">{hiddenByFilters > 0 ? 'Nothing matches these filters' : p.empty?.title ?? 'Nothing here'}</div>
+          {(hiddenByFilters > 0 || p.empty?.hint) && <div className="mt-1 text-sm text-muted">{hiddenByFilters > 0 ? `${hiddenByFilters} hidden by the filters` : p.empty?.hint}</div>}
           {hiddenByFilters > 0 && <button type="button" className="dt-ghost mt-3" onClick={() => write(Object.fromEntries(filters.map((f) => [f.key, f.options[0].value === (f.initial ?? f.options[0].value) ? null : f.options[0].value])))}>Show all</button>}
         </div>
       ) : (
@@ -188,7 +191,7 @@ export function DataTable<T>(p: Props<T>) {
           <span>Showing <b>{(page - 1) * size + 1}–{Math.min(total, page * size)}</b> of <b>{total}</b></span>
           {hiddenByFilters > 0 && <button type="button" className="dt-link" onClick={() => write(Object.fromEntries(filters.map((f) => [f.key, f.options[0].value === (f.initial ?? f.options[0].value) ? null : f.options[0].value])))}>+ {hiddenByFilters} hidden by filters</button>}
           <div className="flex-1" />
-          <label className="inline-flex items-center gap-2">Rows per page<select className="dt-select" value={size} onChange={(e) => write({ n: Number(e.target.value) === (p.pageSize ?? 25) ? null : e.target.value })}>{SIZES.map((n) => <option key={n} value={n}>{n}</option>)}</select></label>
+          <label className="inline-flex items-center gap-2">Rows per page<Select aria-label="Rows per page" className="dt-select" value={size} onChange={(e) => write({ n: Number(e.target.value) === (p.pageSize ?? 25) ? null : e.target.value })}>{SIZES.map((n) => <option key={n} value={n}>{n}</option>)}</Select></label>
           {pages > 1 && <>
             <span>Page <b>{page}</b> of {pages}</span>
             <nav aria-label="Pages" className="flex gap-1">

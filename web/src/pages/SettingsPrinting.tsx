@@ -61,7 +61,7 @@ function PaperCards<T extends Common>({ kind, title, sizes, f, setF, imageUrl }:
 }
 
 function Checks<K extends string>({ list, show, onChange }: { list: readonly (readonly [K, string])[]; show: Record<K, boolean>; onChange: (k: K, v: boolean) => void }) {
-  return <div className="grid grid-cols-1 gap-2 text-[13px] sm:grid-cols-2">{list.map(([k, l]) => <label key={k} className="flex items-center gap-2"><input type="checkbox" className="h-4 w-4 accent-ink" checked={show[k]} onChange={(e) => onChange(k, e.target.checked)} />{l}</label>)}</div>;
+  return <div className="grid grid-cols-1 gap-2 text-sm sm:grid-cols-2">{list.map(([k, l]) => <label key={k} className="flex items-center gap-2"><input type="checkbox" className="h-4 w-4 accent-ink" checked={show[k]} onChange={(e) => onChange(k, e.target.checked)} />{l}</label>)}</div>;
 }
 
 function SaveBar({ dirty, pending, onSave, onDiscard, onTest, testLabel }: { dirty: boolean; pending: boolean; onSave: () => void; onDiscard: () => void; onTest: () => void; testLabel: string }) {

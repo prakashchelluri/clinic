@@ -83,10 +83,10 @@ export function Checks({ label, options, value, onChange }: { label: string; opt
   return (
     <fieldset className="min-w-0"><legend className="label">{label}</legend>
       <div className="grid grid-cols-2 gap-x-3 sm:grid-cols-3">
-        {[...new Set([...options, ...value])].map((o) => <label key={o} className="flex cursor-pointer items-center gap-2.5 py-1.5 text-[13.5px] font-semibold text-ink-2">
+        {[...new Set([...options, ...value])].map((o) => <label key={o} className="flex cursor-pointer items-center gap-2.5 py-1.5 text-sm font-semibold text-ink-2">
           <input type="checkbox" className="h-[18px] w-[18px] shrink-0 accent-clay" checked={value.includes(o)} onChange={() => onChange(value.includes(o) ? value.filter((x) => x !== o) : [...value, o])} />{o}</label>)}
       </div>
-      <input aria-label={`${label}: other`} className="input mt-2 !min-h-0 !w-60 !py-1.5 text-[13px]" maxLength={80} placeholder="Other, press Enter" value={other} onChange={(e) => setOther(e.target.value)} onKeyDown={(e) => { if (e.key === 'Enter') { e.preventDefault(); add(); } }} />
+      <input aria-label={`${label}: other`} className="input mt-2 !min-h-0 !w-60 !py-1.5 text-sm" maxLength={80} placeholder="Other, press Enter" value={other} onChange={(e) => setOther(e.target.value)} onKeyDown={(e) => { if (e.key === 'Enter') { e.preventDefault(); add(); } }} />
     </fieldset>
   );
 }
@@ -98,13 +98,13 @@ export function Tags({ id, label, options, value, onChange }: { id: string; labe
   const rest = options.filter((o) => !value.includes(o));
   return (
     <div className="min-w-0"><label htmlFor={id} className="label">{label}</label>
-      <div className="flex min-h-[42px] flex-wrap items-center gap-1.5 rounded-[12px] bg-surface p-1.5 shadow-[var(--ring)]">
-        {value.map((x) => <span key={x} className="inline-flex h-7 items-center gap-1 rounded-[8px] bg-rose-soft pl-2.5 pr-1 text-[12.5px] font-bold text-rose">{x}
-          <button type="button" aria-label={`Remove ${x}`} className="grid h-5 w-5 place-items-center rounded-[5px] hover:bg-rose/10" onClick={() => onChange(value.filter((y) => y !== x))}><Icon name="x" className="h-3 w-3" /></button></span>)}
-        <input id={id} className="min-w-[110px] flex-1 border-0 bg-transparent px-1.5 text-[13.5px] text-ink outline-none placeholder:text-muted/70" maxLength={80} placeholder={value.length ? 'Add another…' : 'None known · type to add'} value={t}
+      <div className="flex min-h-[42px] flex-wrap items-center gap-1.5 rounded-3xl bg-surface p-1.5 shadow-[var(--ring)]">
+        {value.map((x) => <span key={x} className="inline-flex h-7 items-center gap-1 rounded-xl bg-rose-soft pl-2.5 pr-1 text-xs font-bold text-rose">{x}
+          <button type="button" aria-label={`Remove ${x}`} className="grid h-5 w-5 place-items-center rounded hover:bg-rose/10" onClick={() => onChange(value.filter((y) => y !== x))}><Icon name="x" className="h-3 w-3" /></button></span>)}
+        <input id={id} className="min-w-[110px] flex-1 border-0 bg-transparent px-1.5 text-sm text-ink outline-none placeholder:text-muted/70" maxLength={80} placeholder={value.length ? 'Add another…' : 'None known · type to add'} value={t}
           onChange={(e) => setT(e.target.value)} onKeyDown={(e) => { if (e.key === 'Enter') { e.preventDefault(); add(t); } else if (e.key === 'Backspace' && !t && value.length) onChange(value.slice(0, -1)); }} />
       </div>
-      {rest.length > 0 && <div className="mt-1.5 text-[12.5px] text-muted">Common: {rest.slice(0, 6).map((o, i) => <span key={o}>{i ? ' · ' : ''}<button type="button" className="font-semibold text-clay hover:underline" onClick={() => add(o)}>{o}</button></span>)}</div>}
+      {rest.length > 0 && <div className="mt-1.5 text-xs text-muted">Common: {rest.slice(0, 6).map((o, i) => <span key={o}>{i ? ' · ' : ''}<button type="button" className="font-semibold text-clay hover:underline" onClick={() => add(o)}>{o}</button></span>)}</div>}
     </div>
   );
 }

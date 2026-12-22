@@ -29,8 +29,8 @@ export function Inbox() {
     { key: 'name', label: 'Patient', fixed: true, sort: (c) => who(c).toLowerCase(), csv: (c) => who(c), cell: (c) => <span className={c.unread ? 'font-semibold' : ''}>{who(c)}</span> },
     { key: 'phone', label: 'Phone', csv: (c) => c.phone, cell: (c) => <span className="whitespace-nowrap tabular-nums">{c.phone}</span> },
     { key: 'last', label: 'Last message', cell: (c) => <span className="block max-w-[360px] truncate text-ink-2">{c.last ? `${c.last.by === 'patient' ? '' : `${c.last.by === 'WhatsApp assistant' ? 'Assistant' : c.last.by}: `}${c.last.body}` : ''}</span> },
-    { key: 'status', label: 'Status', align: 'center', sort: (c) => c.status, csv: (c) => STATUS[c.status]?.label, cell: (c) => <span className="inline-flex items-center gap-2 whitespace-nowrap"><Chip tone={STATUS[c.status]?.tone}>{STATUS[c.status]?.label ?? c.status}</Chip>{c.status === 'staff' && c.reason && <span className="text-[12.5px] text-muted">{c.reason}</span>}</span> },
-    { key: 'at', label: 'When', align: 'right', sort: (c) => c.lastAt, csv: (c) => c.lastAt, cell: (c) => <span className="whitespace-nowrap text-muted">{when(c.lastAt)}{c.unread > 0 && <b className="ml-2 rounded-full bg-clay px-1.5 text-[11px] text-white">{c.unread}</b>}</span> },
+    { key: 'status', label: 'Status', align: 'center', sort: (c) => c.status, csv: (c) => STATUS[c.status]?.label, cell: (c) => <span className="inline-flex items-center gap-2 whitespace-nowrap"><Chip tone={STATUS[c.status]?.tone}>{STATUS[c.status]?.label ?? c.status}</Chip>{c.status === 'staff' && c.reason && <span className="text-xs text-muted">{c.reason}</span>}</span> },
+    { key: 'at', label: 'When', align: 'right', sort: (c) => c.lastAt, csv: (c) => c.lastAt, cell: (c) => <span className="whitespace-nowrap text-muted">{when(c.lastAt)}{c.unread > 0 && <b className="ml-2 rounded-full bg-clay px-1.5 text-xs text-white">{c.unread}</b>}</span> },
   ];
 
   return (
@@ -58,12 +58,12 @@ export function Inbox() {
 function Options({ o, onTap }: { o: any; onTap?: (id: string, title: string) => void }) {
   return (
     <div className={`mt-2 ${o.kind === 'list' ? 'space-y-1' : 'flex flex-wrap gap-1.5'}`}>
-      {o.kind === 'list' && <div className="text-[11.5px] font-medium text-muted">{o.button}</div>}
+      {o.kind === 'list' && <div className="text-xs font-medium text-muted">{o.button}</div>}
       {o.options.map((x: any) => {
         const label = <><span className="font-medium">{x.title}</span>{x.description && <span className="ml-1.5 text-muted">{x.description}</span>}</>;
         return onTap
-          ? <button key={x.id} type="button" className={`rounded-[8px] border border-line bg-white px-2.5 py-1 text-left text-[12.5px] hover:border-ink-2 ${o.kind === 'list' ? 'block w-full' : ''}`} onClick={() => onTap(x.id, x.title)}>{label}</button>
-          : <div key={x.id} className={`rounded-[8px] border border-line bg-white/70 px-2.5 py-1 text-[12.5px] ${o.kind === 'list' ? '' : 'inline-block'}`}>{label}</div>;
+          ? <button key={x.id} type="button" className={`rounded-xl border border-line bg-white px-2.5 py-1 text-left text-xs hover:border-ink-2 ${o.kind === 'list' ? 'block w-full' : ''}`} onClick={() => onTap(x.id, x.title)}>{label}</button>
+          : <div key={x.id} className={`rounded-xl border border-line bg-white/70 px-2.5 py-1 text-xs ${o.kind === 'list' ? '' : 'inline-block'}`}>{label}</div>;
       })}
     </div>
   );
@@ -76,12 +76,12 @@ function Lines({ lines, onTap }: { lines: any[]; onTap?: (id: string, title: str
   return (
     <div className="space-y-2">
       {lines.map((l) => l.direction === 'event'
-        ? <div key={l.id} className="text-center text-[12px] text-muted">{l.body} · {when(l.createdAt)}</div>
+        ? <div key={l.id} className="text-center text-xs text-muted">{l.body} · {when(l.createdAt)}</div>
         : <div key={l.id} className={`flex ${l.direction === 'in' ? 'justify-start' : 'justify-end'}`}>
-        <div className={`max-w-[85%] rounded-[12px] px-3 py-2 text-[13.5px] ${l.direction === 'in' ? 'bg-paper-2 border border-line' : l.by === 'WhatsApp assistant' ? 'bg-sage-soft' : 'bg-clay-soft'}`}>
+        <div className={`max-w-[85%] rounded-3xl px-3 py-2 text-sm ${l.direction === 'in' ? 'bg-paper-2 border border-line' : l.by === 'WhatsApp assistant' ? 'bg-sage-soft' : 'bg-clay-soft'}`}>
           <div className="whitespace-pre-wrap">{l.body}</div>
           {l.options && <Options o={l.options} onTap={onTap} />}
-          <div className="mt-1 text-[11px] text-muted">{l.direction === 'in' ? 'Patient' : l.by === 'WhatsApp assistant' ? 'Assistant' : l.by} · {when(l.createdAt)}</div>
+          <div className="mt-1 text-xs text-muted">{l.direction === 'in' ? 'Patient' : l.by === 'WhatsApp assistant' ? 'Assistant' : l.by} · {when(l.createdAt)}</div>
         </div></div>)}
       <div ref={end} />
     </div>
@@ -102,7 +102,7 @@ function ChatDrawer({ id, canWrite, onClose }: { id: string; canWrite: boolean; 
         {q.isError && <Stale className="" onRetry={() => q.refetch()} />}
         <div className="flex flex-wrap items-center gap-2">
           <Chip tone={STATUS[c.status]?.tone}>{STATUS[c.status]?.label}</Chip>
-          {c.status === 'staff' && c.reason && <span className="text-[13px] text-muted">{c.reason}</span>}
+          {c.status === 'staff' && c.reason && <span className="text-sm text-muted">{c.reason}</span>}
           {c.patients.map((p: any) => <button key={p.id} type="button" className="btn btn-sm ml-auto" onClick={() => nav(`/patients/${p.id}`)}>{c.patients.length > 1 ? p.fullName : 'View profile'}</button>)}
         </div>
         <Lines lines={c.lines} />
@@ -139,13 +139,13 @@ function TestChat({ onClose }: { onClose: () => void }) {
       <div className="flex flex-col gap-4">
         <label className="block text-sm"><span className="text-muted">Patient's mobile number</span>
           <input className="input mt-1 w-full tabular-nums" value={phone} inputMode="numeric" onChange={(e) => { setPhone(e.target.value); setChatId(null); }} />
-          <span className="mt-1 block text-[12.5px] text-muted">Use a patient's number to see their visits; any other number is a new patient.</span></label>
+          <span className="mt-1 block text-xs text-muted">Use a patient's number to see their visits; any other number is a new patient.</span></label>
         <label className="block text-sm"><span className="text-muted">Their WhatsApp name (optional)</span>
           <input className="input mt-1 w-full" maxLength={60} placeholder="e.g. Prakash" value={waName} onChange={(e) => setWaName(e.target.value)} />
-          <span className="mt-1 block text-[12.5px] text-muted">WhatsApp sends it with each message; a new patient is booked under it.</span></label>
+          <span className="mt-1 block text-xs text-muted">WhatsApp sends it with each message; a new patient is booked under it.</span></label>
         {chatId && lines.isError && (lines.data ? <Stale className="" onRetry={() => lines.refetch()} /> : <LoadError what="the replies" onRetry={() => lines.refetch()} />)}
         {chatId && <Lines lines={lines.data?.lines ?? []} onTap={(id, title) => { if (!send.isPending) send.mutate({ id, title }); }} />}
-        {send.isPending && <div className="text-[13px] text-muted">The assistant is replying…</div>}
+        {send.isPending && <div className="text-sm text-muted">The assistant is replying…</div>}
         <form className="flex gap-2" onSubmit={(e) => { e.preventDefault(); if (text.trim() && ok) send.mutate(undefined); }}>
           <input className="input flex-1" placeholder="e.g. Hi, or Can I come tomorrow evening?" value={text} onChange={(e) => setText(e.target.value)} />
           <button type="submit" className="btn btn-primary" disabled={!text.trim() || !ok || send.isPending}>Send</button>

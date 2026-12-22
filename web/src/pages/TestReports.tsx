@@ -67,7 +67,7 @@ export function ReportDialog({ order, testId, onClose, inVisit }: { order: Order
         <div>
           <span className="label">Pages</span>
           <div className="flex flex-wrap gap-2">
-            {files.map((f, i) => <span key={i} className="inline-flex items-center gap-2 rounded-xl border border-line bg-surface px-2.5 py-1.5 text-sm">{f.type.startsWith('image/') ? <img src={URL.createObjectURL(f)} alt="" className="h-9 w-9 rounded-md object-cover" /> : <span className="grid h-9 w-9 place-items-center rounded-md bg-clay-soft text-[10px] font-bold text-clay">PDF</span>}<span className="max-w-32 truncate">{f.name}</span><button type="button" aria-label={`Remove ${f.name}`} onClick={() => setFiles(files.filter((_, j) => j !== i))}><Icon name="x" className="h-3.5 w-3.5" /></button></span>)}
+            {files.map((f, i) => <span key={i} className="inline-flex items-center gap-2 rounded-xl border border-line bg-surface px-2.5 py-1.5 text-sm">{f.type.startsWith('image/') ? <img src={URL.createObjectURL(f)} alt="" className="h-9 w-9 rounded-md object-cover" /> : <span className="grid h-9 w-9 place-items-center rounded-md bg-clay-soft text-xs font-bold text-clay">PDF</span>}<span className="max-w-32 truncate">{f.name}</span><button type="button" aria-label={`Remove ${f.name}`} onClick={() => setFiles(files.filter((_, j) => j !== i))}><Icon name="x" className="h-3.5 w-3.5" /></button></span>)}
             <button type="button" className="btn !min-h-12" onClick={() => input.current?.click()}><Icon name="plus" className="h-4 w-4" />{files.length ? 'Another page' : 'Photo or file'}</button>
           </div>
           <input ref={input} type="file" accept="image/*,application/pdf" multiple className="hidden" onChange={(e) => { setFiles([...files, ...Array.from(e.target.files ?? [])].slice(0, 12)); e.target.value = ''; }} />
@@ -80,10 +80,10 @@ export function ReportDialog({ order, testId, onClose, inVisit }: { order: Order
             {rows.map((r, i) => { const p = findParam(r.test, cfg?.labParams ?? []); const fl = flagFor(r.value, p); const named = i < ((t.params ?? []).length || 1);
               return (
                 <div key={i} className="mt-1.5 grid grid-cols-[minmax(0,1.4fr)_130px_minmax(0,1fr)] items-center gap-2 first:mt-0">
-                  {named ? <span className="truncate text-[13.5px] text-ink-2">{r.test}</span>
+                  {named ? <span className="truncate text-sm text-ink-2">{r.test}</span>
                     : <input list="lab-params" aria-label={`Value name under ${t.name}`} className="input !py-1.5" placeholder="Name, e.g. Vitamin D" value={r.test} onChange={(e) => setRow(i, { test: e.target.value })} />}
                   <input aria-label={`${r.test || 'Value'} for ${t.name}`} className={`input !py-1.5 ${isOut(fl) ? '!text-rose !shadow-[inset_0_0_0_1.5px_var(--color-rose)]' : ''}`} placeholder={p?.expect ? p.expect : ''} value={r.value} onChange={(e) => setRow(i, { value: e.target.value })} />
-                  <span className="truncate text-[12px] text-muted">{[p?.unit, rangeText(p)].filter(Boolean).join(' · ')}{fl && fl !== 'normal' && <b className="ml-1.5 text-rose">{fl}</b>}</span>
+                  <span className="truncate text-xs text-muted">{[p?.unit, rangeText(p)].filter(Boolean).join(' · ')}{fl && fl !== 'normal' && <b className="ml-1.5 text-rose">{fl}</b>}</span>
                 </div>); })}
             <button type="button" className="btn btn-ghost btn-sm mt-1.5" onClick={() => setRows([...rows, { test: '', value: '', note: '' }])}><Icon name="plus" className="h-3.5 w-3.5" />Another value</button>
           </div>
@@ -114,9 +114,9 @@ function BulkResults({ order, onClose }: { order: Order; onClose: () => void }) 
         {todo.map((t) => <div key={t.id}><b className="text-sm">{t.name}</b>
           <div className="mt-1 rounded-2xl bg-paper-2/60 p-3">{rows[t.id].map((r, i) => { const p = findParam(r.test, cfg?.labParams ?? []); const fl = flagFor(r.value, p);
             return <div key={i} className="mt-1.5 grid grid-cols-[minmax(0,1.4fr)_130px_minmax(0,1fr)] items-center gap-2 first:mt-0">
-              <span className="truncate text-[13.5px] text-ink-2">{r.test}</span>
+              <span className="truncate text-sm text-ink-2">{r.test}</span>
               <input aria-label={`${r.test} for ${t.name}`} className={`input !py-1.5 ${isOut(fl) ? '!text-rose !shadow-[inset_0_0_0_1.5px_var(--color-rose)]' : ''}`} placeholder={p?.expect ? p.expect : ''} value={r.value} onChange={(e) => set(t.id, i, e.target.value)} />
-              <span className="truncate text-[12px] text-muted">{[p?.unit, rangeText(p)].filter(Boolean).join(' · ')}{fl && fl !== 'normal' && <b className="ml-1.5 text-rose">{fl}</b>}</span>
+              <span className="truncate text-xs text-muted">{[p?.unit, rangeText(p)].filter(Boolean).join(' · ')}{fl && fl !== 'normal' && <b className="ml-1.5 text-rose">{fl}</b>}</span>
             </div>; })}</div></div>)}
         <div className="modal-foot"><span className="mr-auto text-xs text-muted" role="status">{filled.length ? `${filled.length} of ${todo.length} tests to save` : 'Type at least one value'}</span><button className="btn btn-ghost" onClick={onClose}>Cancel</button>
           <button className="btn btn-primary" disabled={save.isPending || !filled.length} onClick={() => save.mutate()}><Icon name="check" />{save.isPending ? 'Saving…' : 'Save all'}</button></div>
@@ -144,7 +144,7 @@ function standing(o: Order): { t: string; sub: string; tone: string } {
 }
 
 const Steps = ({ state }: { state: Order['state'] }) => (
-  <ol className="flex flex-wrap items-center gap-x-1 text-[12px] font-semibold text-muted" aria-label={`Step: ${STEPS[stepOf(state)]}`}>
+  <ol className="flex flex-wrap items-center gap-x-1 text-xs font-semibold text-muted" aria-label={`Step: ${STEPS[stepOf(state)]}`}>
     {STEPS.map((s, i) => <li key={s} className={i === stepOf(state) ? 'text-ink' : i < stepOf(state) ? 'text-sage' : ''}>{i > 0 && <span className="mx-1 font-normal">›</span>}{s}</li>)}
   </ol>
 );
@@ -176,7 +176,7 @@ function OrderDrawer({ o, perms, isDoctor, onAdd, onBulk, onClose }: { o: Order;
                 {!t.receivedAt && !done && can(perms, 'worklist.write') && <button className="btn btn-sm" disabled={called.isPending} onClick={() => called.mutate(t.id)}>Called lab</button>}
                 {canUpload && <button className={`btn btn-sm ${!t.receivedAt && !done ? 'btn-primary' : ''}`} onClick={() => onAdd(t.id)}><Icon name="plus" className="h-3.5 w-3.5" />{t.receivedAt ? 'Add file' : 'Add result'}</button>}
               </div>
-              {(t.values ?? []).length > 0 && <div className="mt-1.5 grid grid-cols-[minmax(0,1.3fr)_auto_minmax(0,1fr)] gap-x-3 gap-y-1 text-[13px]">
+              {(t.values ?? []).length > 0 && <div className="mt-1.5 grid grid-cols-[minmax(0,1.3fr)_auto_minmax(0,1fr)] gap-x-3 gap-y-1 text-sm">
                 {(t.values ?? []).map((v) => { const bad = isOut(v.flag); return (
                   <div key={v.id} className="contents">
                     <span className={`truncate ${bad ? 'font-semibold text-rose' : 'text-ink-2'}`}>{v.test}</span>
@@ -237,7 +237,7 @@ export function TestReports() {
           </div>
           <TableScroll label="Test reports" className="card !p-0">
             <table className="w-full text-sm stack-on-phone">
-              <thead><tr className="bg-surface-2 text-left text-[11px] font-bold uppercase tracking-wider text-muted"><th className="px-4 py-2.5">Patient</th><th className="px-4">Tests</th><th className="px-4">Ordered</th><th className="px-4 text-center">Status</th><th className="px-4">Doctor</th><th className="px-4"><span className="sr-only">Actions</span></th></tr></thead>
+              <thead><tr className="bg-surface-2 text-left text-xs font-bold uppercase tracking-wider text-muted"><th className="px-4 py-2.5">Patient</th><th className="px-4">Tests</th><th className="px-4">Ordered</th><th className="px-4 text-center">Status</th><th className="px-4">Doctor</th><th className="px-4"><span className="sr-only">Actions</span></th></tr></thead>
               <tbody>
                 {rows.map((o) => { const s = standing(o);
                   return (

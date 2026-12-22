@@ -132,13 +132,13 @@ export function Calls() {
       </span> },
     { key: 'phone', label: 'Phone', csv: (r) => r.patient.phone ?? '', cell: (r) => r.patient.phone ? <PhoneLink phone={r.patient.phone} /> : <span className="text-muted">No phone</span> },
     { key: 'reason', label: 'Reason', sort: (r) => reason(r), csv: (r) => `${reason(r)}: ${r.what}`, cell: (r) => { const more = r.items?.length > 1 ? r.items.map((i: any) => i.what.split(' · ')[0]).join(', ') : r.what;
-      return <span className="block max-w-[320px]"><span className="whitespace-nowrap font-medium">{reason(r)}</span>{more && more !== reason(r) && more !== 'Review' && <span className="block truncate text-[12.5px] text-muted" title={more}>{more}</span>}</span>; } },
+      return <span className="block max-w-[320px]"><span className="whitespace-nowrap font-medium">{reason(r)}</span>{more && more !== reason(r) && more !== 'Review' && <span className="block truncate text-xs text-muted" title={more}>{more}</span>}</span>; } },
     { key: 'last', label: 'Last call', sort: (r) => r.lastCall?.at ?? '', csv: (r) => lastContact(r), cell: (r) => <span title={lastCallTip(r)} className={`whitespace-nowrap text-ink-2 ${r.lastCall ? 'cursor-help' : ''}`}>{lastContact(r)}{r.lastCall?.attempts > 1 ? <span className="text-muted"> · {r.lastCall.attempts} tries</span> : null}</span> },
     { key: 'stage', label: 'Stage', align: 'center', sort: (r) => STAGES.findIndex(([k]) => k === r.stage), csv: (r) => `${STAGE_LABEL[r.stage] ?? ''} · ${lastContact(r)}`, cell: (r) => <span title={lastCallTip(r)} className={`whitespace-nowrap ${r.lastCall ? 'cursor-help' : ''}`}>{STAGE_LABEL[r.stage] ?? ''}{r.lastCall?.outcome === 'no_answer' ? <span className="text-muted"> · no answer</span> : null}</span> },
     { key: 'due', label: 'Next call', fixed: true, sort: (r) => noCall(r) ? '9999' : callOn(r), csv: (r) => noCall(r) ? '' : callOn(r), cell: (r) => {
       if (noCall(r)) return <span className="text-muted">—</span>;
       const d = callOn(r); const n = days(d);
-      return <span className="whitespace-nowrap"><b className="font-semibold">{n === 0 ? 'Today' : n === 1 ? 'Tomorrow' : fmtDate(d)}</b>{n < 0 && <span className="text-[12.5px] font-medium text-rose"> · {overdue(-n)}</span>}</span>;
+      return <span className="whitespace-nowrap"><b className="font-semibold">{n === 0 ? 'Today' : n === 1 ? 'Tomorrow' : fmtDate(d)}</b>{n < 0 && <span className="text-xs font-medium text-rose"> · {overdue(-n)}</span>}</span>;
     } },
     { key: 'agreed', label: 'Agreed date', sort: (r) => agreedDay(r), csv: (r) => agreedDay(r), cell: (r) => <span className="whitespace-nowrap">{agreedDay(r) ? `${fmtDate(agreedDay(r))}${r.sitting ? `, ${fmtTime(r.sitting.startTime)}` : ''}` : <span className="text-muted">—</span>}</span> },
     { key: 'presc', label: 'Prescribed on', sort: (r) => advisedDay(r), csv: (r) => advisedDay(r), cell: (r) => <span className="whitespace-nowrap">{advisedDay(r) ? advisedDay(r) === now ? 'Today' : fmtDate(advisedDay(r)) : <span className="text-muted">—</span>}</span> },
@@ -163,18 +163,18 @@ export function Calls() {
   const names = (list: [string, string][], keys: string[]) => keys.map((k) => list.find((x) => x[0] === k)?.[1]).join(', ');
   const chip = (label: string, clear: () => void) => <span key={label} className="dt-tok set"><button type="button" onClick={() => setPop(true)}>{label}</button><button type="button" className="x" aria-label={`Remove: ${label}`} onClick={clear}>×</button></span>;
   const picker = (label: string, g: Range, set: (g: Range) => void, opts: [string, string][], max?: string) => <div>
-    <div className="mb-1.5 text-[12.5px] font-semibold text-ink-2">{label}</div>
+    <div className="mb-1.5 text-xs font-semibold text-ink-2">{label}</div>
     <div className="flex flex-wrap gap-1.5">{opts.map(([k, l]) => <button key={k} type="button" className={`toggle-opt ${g.p === k ? 'on' : ''}`} aria-pressed={g.p === k} onClick={() => set({ ...g, p: k })}>{l}</button>)}</div>
-    {g.p === 'pick' && <div className="mt-2 flex items-center gap-2 text-[12.5px] text-muted"><DateInput aria-label={`${label}, from`} className="input !w-36 !py-1" max={g.to || max} value={g.from} onChange={(e) => set({ ...g, from: e.target.value })} />to<DateInput aria-label={`${label}, to`} className="input !w-36 !py-1" min={g.from} max={max} value={g.to} onChange={(e) => set({ ...g, to: e.target.value })} /></div>}
+    {g.p === 'pick' && <div className="mt-2 flex items-center gap-2 text-xs text-muted"><DateInput aria-label={`${label}, from`} className="input !w-36 !py-1" max={g.to || max} value={g.from} onChange={(e) => set({ ...g, from: e.target.value })} />to<DateInput aria-label={`${label}, to`} className="input !w-36 !py-1" min={g.from} max={max} value={g.to} onChange={(e) => set({ ...g, to: e.target.value })} /></div>}
   </div>;
   const bar = <>
     <button ref={filterBtn} type="button" className={`dt-ghost ${nFilters ? '!border-clay-line !bg-clay-soft !text-clay-ink' : ''}`} aria-haspopup="dialog" aria-expanded={pop} onClick={() => setPop(!pop)}>
-      <Icon name="filter" className="h-3.5 w-3.5 opacity-70" />Filters{nFilters > 0 && <b className="ml-1 rounded-full bg-clay px-1.5 text-[11.5px] text-white">{nFilters}</b>}</button>
+      <Icon name="filter" className="h-3.5 w-3.5 opacity-70" />Filters{nFilters > 0 && <b className="ml-1 rounded-full bg-clay px-1.5 text-xs text-white">{nFilters}</b>}</button>
     <Floating anchor={filterBtn} open={pop} onClose={() => setPop(false)} align="left" width={440}>
       <div role="dialog" aria-label="Filters" className="space-y-4 p-4">
-        <div><div className="mb-1.5 text-[12.5px] font-semibold text-ink-2">Reason</div>
+        <div><div className="mb-1.5 text-xs font-semibold text-ink-2">Reason</div>
           <div className="flex flex-wrap gap-1.5">{REASONS.map(([k, l]) => <button key={k} type="button" className={`toggle-opt ${f.reason.includes(k) ? 'on' : ''}`} aria-pressed={f.reason.includes(k)} onClick={() => setF({ ...f, reason: toggle(f.reason, k) })}>{l}</button>)}</div></div>
-        <div><div className="mb-1.5 text-[12.5px] font-semibold text-ink-2">Last call</div>
+        <div><div className="mb-1.5 text-xs font-semibold text-ink-2">Last call</div>
           <div className="flex flex-wrap gap-1.5">{LAST.map(([k, l]) => <button key={k} type="button" className={`toggle-opt ${f.last.includes(k) ? 'on' : ''}`} aria-pressed={f.last.includes(k)} onClick={() => setF({ ...f, last: toggle(f.last, k) })}>{l}</button>)}</div></div>
         {picker('Prescribed on', f.presc, (g) => setF({ ...f, presc: g }), [['any', 'Any'], ['today', 'Today'], ['week', 'Last 7 days'], ['month', 'This month'], ['pick', 'Pick dates…']], now)}
         {picker('Next call', f.next, (g) => setF({ ...f, next: g }), [['any', 'Any'], ['today', 'Today'], ['week', 'Next 7 days'], ['pick', 'Pick dates…']])}
@@ -207,7 +207,7 @@ export function Calls() {
           <button type="button" className="dt-ghost" disabled={many.isPending} onClick={() => many.mutate({ list, send: false }, { onSuccess: clear })}>No answer</button>
         </> : undefined}
       />
-      <div className="mt-2 flex items-center gap-3 px-1 text-[12.5px] text-muted">
+      <div className="mt-2 flex items-center gap-3 px-1 text-xs text-muted">
         <span>{rows.length} follow-up{rows.length === 1 ? '' : 's'}</span>
       </div>
       {row && <CallDrawer key={row.key + (start ?? '')} row={row} start={start} fees={can(perms, 'fees.see')} canWrite={canWrite && row.stage !== 'closed'} onEstimate={(it: any) => { setOpen(null); setEstimate(it); }} onBook={!(row.items?.length > 1) && bookable(row) ? () => book(row) : undefined} onBookItem={(it: any) => { setOpen(null); book(it); }} onMove={isConfirm(row) && canWrite ? () => setMoving(row) : undefined} onProfile={() => nav(`/patients/${row.patient.id}`)} onClose={() => setOpen(null)} />}
@@ -247,28 +247,28 @@ export function CallDrawer({ row, start, noDecline, fees, canWrite, onBook, onBo
     <Drawer title={<button type="button" className="text-left text-clay hover:underline" onClick={onProfile}>{row.patient.fullName}</button>} subtitle={row.patient.phone ? <PhoneLink phone={row.patient.phone} /> : 'No phone'} onClose={onClose} width="max-w-md">
       <div className="space-y-5">
         <section className="space-y-2">
-          <div className="flex items-center gap-2"><Chip tone={typeOf(row) === 'proc' ? 'sage' : typeOf(row) === 'payment' ? 'rose' : 'clay'}>{TYPE_LABEL[typeOf(row)]}</Chip><span className="text-[12.5px] text-muted">{STAGE_LABEL[row.stage]}</span>
-            {!noCall(row) && <span className={`ml-auto text-[12.5px] font-medium ${n < 0 ? 'text-rose' : 'text-muted'}`}>Call {n === 0 ? 'today' : n === 1 ? 'tomorrow' : fmtDate(d)}{n < 0 ? ` · ${overdue(-n)}` : ''}</span>}</div>
-          {!!agreedDay(row) && !row.sitting && <div className="text-[13px]">Patient named <b>{fmtDate(agreedDay(row))}</b>. Call two days before to fix the time.</div>}
+          <div className="flex items-center gap-2"><Chip tone={typeOf(row) === 'proc' ? 'sage' : typeOf(row) === 'payment' ? 'rose' : 'clay'}>{TYPE_LABEL[typeOf(row)]}</Chip><span className="text-xs text-muted">{STAGE_LABEL[row.stage]}</span>
+            {!noCall(row) && <span className={`ml-auto text-xs font-medium ${n < 0 ? 'text-rose' : 'text-muted'}`}>Call {n === 0 ? 'today' : n === 1 ? 'tomorrow' : fmtDate(d)}{n < 0 ? ` · ${overdue(-n)}` : ''}</span>}</div>
+          {!!agreedDay(row) && !row.sitting && <div className="text-sm">Patient named <b>{fmtDate(agreedDay(row))}</b>. Call two days before to fix the time.</div>}
           {canWrite && !items.length && row.kind === 'advised' && row.procedureId && <button type="button" className="btn btn-sm btn-primary" onClick={() => onEstimate(row)}><Icon name="rupee" className="h-3.5 w-3.5" />Generate estimate</button>}
-          <div className="text-[15px] font-semibold">{reason(row)}</div>
-          {row.advised && <div className="text-[13px] text-muted">{row.advised.total} procedures were advised in all; {row.advised.settled > 0 ? `${row.advised.settled} already scheduled or done, ` : ''}{items.length || 1} still to book.</div>}
-          <dl className="grid grid-cols-[100px_1fr] gap-x-3 gap-y-1.5 text-[13px]">{facts.flatMap(([k, v]) => [<dt key={`t${k}`} className="text-muted">{k}</dt>, <dd key={`d${k}`}>{v}</dd>])}</dl>
-          {items.length > 0 && <div className="divide-y divide-line rounded-[8px] border border-line">{items.map((it) => <div key={it.key} className="flex items-center gap-3 px-3 py-2 text-[13px]">
+          <div className="text-md font-semibold">{reason(row)}</div>
+          {row.advised && <div className="text-sm text-muted">{row.advised.total} procedures were advised in all; {row.advised.settled > 0 ? `${row.advised.settled} already scheduled or done, ` : ''}{items.length || 1} still to book.</div>}
+          <dl className="grid grid-cols-[100px_1fr] gap-x-3 gap-y-1.5 text-sm">{facts.flatMap(([k, v]) => [<dt key={`t${k}`} className="text-muted">{k}</dt>, <dd key={`d${k}`}>{v}</dd>])}</dl>
+          {items.length > 0 && <div className="divide-y divide-line rounded-xl border border-line">{items.map((it) => <div key={it.key} className="flex items-center gap-3 px-3 py-2 text-sm">
             <span className="min-w-0 flex-1">{it.what}{fees && it.detail?.amountPaise ? <span className="text-muted"> · {money(it.detail.amountPaise)}</span> : null}</span>
             {canWrite && it.kind === 'advised' && it.procedureId && <button type="button" className="btn btn-sm" onClick={() => onEstimate(it)}>Estimate</button>}
             {canWrite && it.recId && it.procedureId && <button type="button" className="btn btn-sm" onClick={() => onBookItem(it)}><Icon name="calendar" className="h-3.5 w-3.5" />Book</button>}</div>)}</div>}
         </section>
         <section className="space-y-2">
-          <div className="text-[13px] font-semibold text-ink-2">Call history · {history.length}</div>
-          {history.length === 0 ? <div className="text-[13px] text-muted">Not called yet.</div>
-            : <div className="divide-y divide-line rounded-[8px] border border-line">{history.map((c, i) => <div key={i} className="flex gap-3 px-3 py-2 text-[13px]">
+          <div className="text-sm font-semibold text-ink-2">Call history · {history.length}</div>
+          {history.length === 0 ? <div className="text-sm text-muted">Not called yet.</div>
+            : <div className="divide-y divide-line rounded-xl border border-line">{history.map((c, i) => <div key={i} className="flex gap-3 px-3 py-2 text-sm">
               <span className="w-[118px] shrink-0 whitespace-nowrap text-muted">{when(c.at)}</span>
               <span className="min-w-0 flex-1">{OUT[c.outcome as Out] ?? c.outcome}{c.callbackOn ? ` · call back ${fmtDate(c.callbackOn)}` : ''}{c.note ? ` · ${fixNote(c.note)}` : ''}</span>
               <span className="shrink-0 text-muted">{String(c.by).split(' (')[0]}</span></div>)}</div>}
         </section>
         {canWrite && <section className="space-y-3">
-          <div className="text-[13px] font-semibold text-ink-2">Call outcome</div>
+          <div className="text-sm font-semibold text-ink-2">Call outcome</div>
           <div className="flex flex-wrap gap-1.5" role="radiogroup" aria-label="How did the call go">{list.map((y, i) => (y.out !== 'book' || onBook) && (y.out !== 'move' || onMove) && <button key={y.label} type="button" role="radio" aria-checked={pick === i} className={`toggle-opt ${pick === i ? 'on' : ''}`} onClick={() => setPick(i)}>{y.label}</button>)}</div>
           {outcome === 'date_agreed' && <div><label className="label" htmlFor="ag">Date the patient named</label><DateInput id="ag" min={today()} className="input !w-auto" value={agreed} onChange={(e) => setAgreed(e.target.value)} /><div className="mt-1 text-xs text-muted">The call to fix the time comes up two days before.</div></div>}
           {(outcome === 'call_later' || outcome === 'will_confirm' || outcome === 'later') && <div><label className="label" htmlFor="cb">{outcome === 'call_later' ? 'Call back on' : outcome === 'later' ? 'Call again on (optional)' : 'Call again on (3 days if left empty)'}</label>

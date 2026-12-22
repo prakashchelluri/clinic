@@ -3,7 +3,9 @@ import { useState } from 'react';
 import { useMutation, useQuery } from '@tanstack/react-query';
 import { useNavigate, useOutletContext } from 'react-router';
 import { get, api, qc, errText, post } from '../api';
-import { fmtWhen, fmtTime, Drawer, Chip, Empty, Icon, PageSearchBox, Segmented, Skeleton, toast, Filter, usePageSearch, ask, money } from '../ui';
+import { fmtWhen, fmtTime, Drawer, Chip, Icon, LoadError, PageSearchBox, Segmented, Skeleton, Tabs, toast, Filter, usePageSearch, ask, money } from '../ui';
+import { DataTable, Stale, type Col } from '../table';
+import { AppProblems } from '../appProblems';
 
 const ROLE_NAMES: Record<string, string> = { owner: 'Owner', admin: 'Admin', doctor: 'Doctor', receptionist: 'Reception', assistant: 'Junior doctor', coordinator: 'Coordinator', pharmacist: 'Pharmacy' };
 const when = fmtWhen;
@@ -18,7 +20,8 @@ export function PrivacyTab() {
   const q = useQuery({ queryKey: ['security'], queryFn: () => get('/security') });
   const save = useMutation({ mutationFn: (s: any) => api('PUT', '/security', s), onSuccess: () => { qc.invalidateQueries({ queryKey: ['security'] }); qc.invalidateQueries({ queryKey: ['me'] }); toast('Saved'); }, onError: (e) => toast(errText(e), 'err') });
   const [adding, setAdding] = useState<null | { label: string; from: string; to: string; range: boolean }>(null);
-  if (q.isLoading || !q.data) return <Skeleton rows={6} />;
+  if (q.isError && !q.data) return <div className="card"><LoadError what="the privacy settings" onRetry={() => q.refetch()} /></div>;
+  if (!q.data) return <Skeleton rows={6} />;
   const d = q.data; const s = d.security;
   const put = (patch: any) => save.mutate({ ...s, ...patch, ipLock: { ...s.ipLock, ...(patch.ipLock ?? {}) } });
   const toggle = (list: string[], v: string) => (list.includes(v) ? list.filter((x) => x !== v) : [...list, v]);
@@ -44,9 +47,10 @@ export function PrivacyTab() {
 
   return (
     <div className="grid grid-cols-1 gap-4 xl:grid-cols-[minmax(0,1.2fr)_minmax(0,1fr)]">
+      {q.isError && <Stale className="xl:col-span-2" onRetry={() => q.refetch()} />}
       <div className="space-y-4">
         <section className="card-flat p-5">
-          <div className="flex items-center gap-3"><b className="text-[16px]">Work only from the clinic</b>
+          <div className="flex items-center gap-3"><b className="text-lg">Work only from the clinic</b>
             <button role="switch" aria-checked={s.ipLock.enabled} aria-label="Work only from the clinic" disabled={save.isPending} onClick={setLock}
               className={`relative ml-auto h-6 w-11 rounded-full transition-colors ${s.ipLock.enabled ? 'bg-sage' : 'bg-ink/20'}`}><span className={`absolute top-0.5 h-5 w-5 rounded-full bg-white transition-all ${s.ipLock.enabled ? 'left-[22px]' : 'left-0.5'}`} /></button></div>
           <div className="mt-1 text-sm text-muted">Staff can sign in and use the app only from the clinic's internet. The owner and admins can work from anywhere.</div>
@@ -54,10 +58,10 @@ export function PrivacyTab() {
             This computer: <b className="font-mono">{d.myIp}</b>{d.myIpAllowed ? <Chip tone="sage">allowed</Chip> : <span className="text-xs text-muted">Not in the list</span>}
           </div>
 
-          <div className="mt-4 text-[11px] font-bold uppercase tracking-wider text-muted">Allowed internet addresses</div>
+          <div className="mt-4 text-xs font-bold uppercase tracking-wider text-muted">Allowed internet addresses</div>
           {s.ipLock.allowed.length === 0 ? <div className="py-2 text-sm text-muted">None yet. Add the clinic's address before turning this on.</div> : s.ipLock.allowed.map((a: any, i: number) => (
             <div key={i} className="flex flex-wrap items-center gap-3 border-t border-line/60 py-2.5 text-sm first:border-t-0">
-              <b className="min-w-0 flex-1">{a.label}</b><span className="font-mono text-[13px]">{a.from}{a.to ? ` – ${a.to}` : ''}</span>
+              <b className="min-w-0 flex-1">{a.label}</b><span className="font-mono text-sm">{a.from}{a.to ? ` – ${a.to}` : ''}</span>
               <button className="btn btn-sm" disabled={save.isPending} aria-label={`Remove ${a.label}`} onClick={() => removeAddress(i)}>Remove</button>
             </div>))}
           <div className="mt-3 flex flex-wrap gap-2">
@@ -65,16 +69,16 @@ export function PrivacyTab() {
             <button className="btn btn-sm" onClick={() => setAdding({ label: '', from: '', to: '', range: false })}>Add another address</button>
           </div>
 
-          <div className="mt-5 text-[11px] font-bold uppercase tracking-wider text-muted">Can also work from anywhere</div>
+          <div className="mt-5 text-xs font-bold uppercase tracking-wider text-muted">Can also work from anywhere</div>
           <div className="mt-2 flex flex-wrap gap-1.5">
             {staff.length === 0 ? <span className="text-sm text-muted">No other staff.</span> : staff.map((u: any) => <button key={u.id} role="checkbox" aria-checked={s.ipLock.anywhere.includes(u.id)} disabled={save.isPending} className={`toggle-opt ${s.ipLock.anywhere.includes(u.id) ? 'on' : ''}`}
-              onClick={() => put({ ipLock: { anywhere: toggle(s.ipLock.anywhere, u.id) } })}>{u.name} <span className="ml-1 text-[11px] opacity-60">{u.roles.map((r: string) => ROLE_NAMES[r] ?? r).join(', ')}</span></button>)}
+              onClick={() => put({ ipLock: { anywhere: toggle(s.ipLock.anywhere, u.id) } })}>{u.name} <span className="ml-1 text-xs opacity-60">{u.roles.map((r: string) => ROLE_NAMES[r] ?? r).join(', ')}</span></button>)}
           </div>
           <div className="mt-1.5 text-xs text-muted">For example a doctor checking reports at night.</div>
         </section>
 
         <section className="card-flat p-5">
-          <div className="flex items-center gap-2"><b className="text-[16px]">Stopped sign-ins</b>{d.stopped.length > 0 && <Chip tone="rose">{d.stopped.length}</Chip>}</div>
+          <div className="flex items-center gap-2"><b className="text-lg">Stopped sign-ins</b>{d.stopped.length > 0 && <Chip tone="rose">{d.stopped.length}</Chip>}</div>
           {d.stopped.length === 0 ? <div className="py-2 text-sm text-muted">No one was stopped in the last two weeks.</div> : d.stopped.map((x: any) => (
             <div key={x.id} className="flex flex-wrap items-center gap-3 border-t border-line/60 py-2.5 text-sm first:border-t-0">
               <span className="min-w-0 flex-1"><b>{x.name}</b> <span className="text-muted">· {ROLE_NAMES[x.role] ?? x.role}</span><span className="block text-xs text-muted">{when(x.at)} · <span className="font-mono">{x.ip}</span></span></span>
@@ -87,24 +91,24 @@ export function PrivacyTab() {
 
       <div className="space-y-4">
         <section className="card-flat p-5">
-          <b className="text-[16px]">Sign out when idle</b><div className="mt-1 text-sm text-muted">For shared front-desk and pharmacy computers.</div>
+          <b className="text-lg">Sign out when idle</b><div className="mt-1 text-sm text-muted">For shared front-desk and pharmacy computers.</div>
           <div className="mt-3" role="radiogroup" aria-label="Sign out when idle"><Segmented<string> value={String(s.idleMinutes)} onChange={(v) => put({ idleMinutes: Number(v) })} options={[{ value: '10', label: '10 min' }, { value: '30', label: '30 min' }, { value: '60', label: '1 hour' }, { value: '0', label: 'Never' }]} /></div>
           <div className="mt-2 text-xs text-muted">Anything being typed is saved first. A doctor in a consultation is not signed out.</div>
         </section>
         <section className="card-flat p-5">
-          <b className="text-[16px]">Phone numbers</b><div className="mt-1 text-sm text-muted">Who sees full patient phone numbers. Others see 98••• ••345.</div>
+          <b className="text-lg">Phone numbers</b><div className="mt-1 text-sm text-muted">Who sees full patient phone numbers. Others see 98••• ••345.</div>
           <div className="mt-3 flex flex-wrap gap-1.5">{d.roles.map((r: string) => { const fixed = r === 'owner' || r === 'admin'; const on = fixed || s.phoneRoles.includes(r); return (
             <button key={r} role="checkbox" aria-checked={on} disabled={fixed || save.isPending} title={fixed ? 'Always' : undefined} className={`toggle-opt ${on ? 'on' : ''}`} onClick={() => put({ phoneRoles: toggle(s.phoneRoles, r) })}>{ROLE_NAMES[r] ?? r}</button>); })}</div>
           <div className="mt-2 text-xs text-muted">WhatsApp messages still reach patients. Roles that phone patients (reception, coordinator) need this ticked.</div>
         </section>
         <section className="card-flat p-5">
-          <b className="text-[16px]">Lists of patients</b><div className="mt-1 text-sm text-muted">Who may download or print lists (front desk list, history, daily report).</div>
+          <b className="text-lg">Lists of patients</b><div className="mt-1 text-sm text-muted">Who may download or print lists (front desk list, history, daily report).</div>
           <div className="mt-3 flex flex-wrap gap-1.5">{d.roles.map((r: string) => { const fixed = r === 'owner'; const on = fixed || s.listRoles.includes(r); return (
             <button key={r} role="checkbox" aria-checked={on} disabled={fixed || save.isPending} className={`toggle-opt ${on ? 'on' : ''}`} onClick={() => put({ listRoles: toggle(s.listRoles, r) })}>{ROLE_NAMES[r] ?? r}</button>); })}</div>
           <div className="mt-2 text-xs text-muted">One prescription or one bill is not a list: everyone still prints those. Every list download is in the audit log.</div>
         </section>
         <section className="card-flat p-5">
-          <div className="flex items-center"><b className="text-[16px]">Audit log</b><button className="btn btn-sm ml-auto" onClick={() => nav('/audit')}>Open the audit log</button></div>
+          <div className="flex items-center"><b className="text-lg">Audit log</b><button className="btn btn-sm ml-auto" onClick={() => nav('/audit')}>Open the audit log</button></div>
           <div className="mt-1 text-sm text-muted">Every action by every user: payments, changes with before and after, cancellations, records opened, prints and downloads, sign-ins, settings. No one can edit or delete it.</div>
         </section>
       </div>
@@ -133,6 +137,7 @@ export function AuditLog() {
   const { me } = useOutletContext<any>();
   const nav = useNavigate();
   const [days, setDays] = useState('1'); const [kind, setKind] = useState(''); const [userId, setUserId] = useState(''); const [unusual, setUnusual] = useState(false);
+  const [tab, setTab] = useState<'log' | 'problems'>('log');
   const [pq, setPq] = usePageSearch('Search by name, phone or patient ID'); const [patient, setPatient] = useState<any>(null); const [open, setOpen] = useState<any>(null);
   const users = useQuery({ queryKey: ['users'], queryFn: () => get('/users') });
   const found = useQuery({ queryKey: ['patients', pq], queryFn: () => get(`/patients?q=${encodeURIComponent(pq)}`), enabled: pq.trim().length >= 2 && !patient });
@@ -147,10 +152,20 @@ export function AuditLog() {
       .map((r) => r.map((c) => `"${String(c).replace(/"/g, '""')}"`).join(',')).join('\n');
     const url = URL.createObjectURL(new Blob(['﻿' + csv], { type: 'text/csv;charset=utf-8' })); const a = document.createElement('a'); a.href = url; a.download = `audit-log-${days}d.csv`; a.click(); URL.revokeObjectURL(url);
   };
+  const columns: Col<any>[] = [
+    { key: 'when', label: 'When', fixed: true, sort: (r) => r.at, cell: (r) => <span className="whitespace-nowrap font-semibold">{when(r.at)}</span> },
+    { key: 'who', label: 'Who', sort: (r) => r.userName ?? '', cell: (r) => <span className="whitespace-nowrap">{r.userName ?? '—'}<span className="block text-xs text-muted">{ROLE_NAMES[r.role] ?? r.role ?? ''}</span></span> },
+    { key: 'what', label: 'What', cell: (r) => <span className="flex flex-wrap items-center gap-1.5">{r.kind !== 'change' && r.kind !== 'signin' && <Chip tone={KIND_TONE[r.kind] ?? ''}>{KINDS.find((k) => k[0] === r.kind)?.[1].split(' /')[0].toLowerCase()}</Chip>}{r.summary}{r.unusual && <Chip tone="amber">unusual</Chip>}</span> },
+    { key: 'patient', label: 'Patient', cell: (r) => r.patient ? <button type="button" className="text-left hover:underline" onClick={() => nav(`/patients/${r.patientId}`)}>{r.patient}<span className="block text-xs text-muted">{r.patientNo}</span></button> : <span className="text-muted">—</span> },
+    { key: 'from', label: 'From', cell: (r) => <span className="whitespace-nowrap font-mono text-xs text-muted">{r.ip ?? ''}</span> },
+  ];
+  const tabs = <Tabs<'log' | 'problems'> value={tab} onChange={setTab} options={[{ value: 'log', label: 'Audit log' }, { value: 'problems', label: 'App problems' }]} />;
+  if (tab === 'problems') return <div className="space-y-3">{tabs}<AppProblems /></div>;
   return (
     <div className="space-y-3">
+      {tabs}
       <div className="flex flex-wrap items-end gap-3 anim-fade-up">
-        <PageSearchBox placeholder="Search by name, phone or patient ID" className="order-last !h-9 w-full sm:w-[300px]" /><div className="mr-auto"><h1 className="sr-only">Audit log</h1><div className="text-[14px] text-muted">Every action by every user, kept a year. No one can edit or delete it.</div></div>
+        <PageSearchBox placeholder="Search by name, phone or patient ID" className="order-last !h-9 w-full sm:w-[300px]" /><div className="mr-auto"><h1 className="sr-only">Audit log</h1><div className="text-base text-muted">Every action by every user, kept a year. No one can edit or delete it.</div></div>
         {canDownload && <button className="btn" disabled={!rows.length} onClick={download}><Icon name="download" className="h-4 w-4" />Download</button>}</div>
       <div className="flex flex-wrap items-center gap-2">
         <Filter icon="calendar" value={days} onChange={setDays} options={[{ value: '1', label: 'Today' }, { value: '7', label: 'Last 7 days' }, { value: '30', label: 'Last 30 days' }, { value: '365', label: 'Last year' }]} />
@@ -162,20 +177,13 @@ export function AuditLog() {
         </div>
         <label className="ml-1 flex items-center gap-1.5 text-sm"><input type="checkbox" checked={unusual} onChange={(e) => setUnusual(e.target.checked)} />Only unusual</label>
       </div>
+      {users.isError && !users.data && <LoadError what="the staff list" onRetry={() => users.refetch()} className="!py-2" />}
+      {found.isError && <LoadError what="the patient search" onRetry={() => found.refetch()} className="!py-2" />}
       <Filter value={kind} onChange={setKind} options={KINDS.map(([value, label]) => ({ value, label }))} />
       <section className="card-flat overflow-hidden">
-        {q.isLoading ? <div className="p-4"><Skeleton rows={6} /></div> : rows.length === 0 ? <Empty icon="lock" title="Nothing in this period" hint="Try a longer period or clear the filters." /> : (
-          <div className="overflow-x-auto"><table className="table min-w-[760px]">
-            <thead><tr><th>When</th><th>Who</th><th>What</th><th>Patient</th><th>From</th></tr></thead>
-            <tbody>{rows.map((r) => (
-              <tr key={r.id} className="cursor-pointer hover:bg-surface/60" onClick={() => setOpen(r)}>
-                <td className="whitespace-nowrap font-semibold">{when(r.at)}</td>
-                <td className="whitespace-nowrap">{r.userName ?? '—'}<span className="block text-xs text-muted">{ROLE_NAMES[r.role] ?? r.role ?? ''}</span></td>
-                <td><span className="flex flex-wrap items-center gap-1.5">{r.kind !== 'change' && r.kind !== 'signin' && <Chip tone={KIND_TONE[r.kind] ?? ''}>{KINDS.find((k) => k[0] === r.kind)?.[1].split(' /')[0].toLowerCase()}</Chip>}{r.summary}{r.unusual && <Chip tone="amber">unusual</Chip>}</span></td>
-                <td>{r.patient ? <button className="text-left hover:underline" onClick={(e) => { e.stopPropagation(); nav(`/patients/${r.patientId}`); }}>{r.patient}<span className="block text-xs text-muted">{r.patientNo}</span></button> : <span className="text-muted">—</span>}</td>
-                <td className="whitespace-nowrap font-mono text-xs text-muted">{r.ip ?? ''}</td>
-              </tr>))}</tbody>
-          </table></div>)}
+        {/* the server sends the latest 200; this pages through them */}
+        <DataTable id="audit-log" label="Audit log" rows={rows} rowKey={(r: any) => String(r.id)} columns={columns} onRow={setOpen} selected={open ? String(open.id) : null} tab={qs} exportable={false}
+          loading={q.isLoading} error={q.error} onRetry={() => q.refetch()} empty={{ title: 'Nothing in this period', hint: 'Try a longer period or clear the filters.' }} />
         {rows.length === 200 && <div className="p-3 text-center text-xs text-muted">Showing the latest 200. Narrow the filters to see older ones.</div>}
       </section>
       {open && <Drawer title={open.summary} subtitle={`${when(open.at)} · ${open.userName ?? ''}${open.ip ? ` · ${open.ip}` : ''}`} onClose={() => setOpen(null)} width="max-w-2xl">

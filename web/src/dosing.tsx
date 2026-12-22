@@ -61,7 +61,7 @@ export function DoseDrawer({ rows, meds, weight, onWeight, onApply, onClose }: {
     <div className="space-y-3">
       <Tabs<'rx' | 'lib'> value={tab} onChange={(t) => { setTab(t); setOpen(''); }} options={[{ value: 'rx', label: 'This prescription' }, { value: 'lib', label: 'Dose library' }]} />
       {tab === 'rx' && <>
-        <details className="rounded-lg bg-field px-3 py-2 text-[12.5px] leading-relaxed"><summary className="cursor-pointer font-semibold">How the dose is worked out</summary>
+        <details className="rounded-lg bg-field px-3 py-2 text-xs leading-relaxed"><summary className="cursor-pointer font-semibold">How the dose is worked out</summary>
           <div className="mt-1.5 space-y-1">
             <div><b>Dose</b> = mg per kg × weight (kg) ÷ strength, shown as ml, tablets or capsules.</div>
             <div><b>Weight</b> comes from Vitals. A weight typed here is used on this prescription only; record it in Vitals to keep it.</div>
@@ -74,18 +74,18 @@ export function DoseDrawer({ rows, meds, weight, onWeight, onApply, onClose }: {
         <div className="-mt-1 text-xs text-muted">Used for this prescription only. Record it in Vitals to keep it.</div>
         {!rows.length && <div className="text-sm text-muted">No medicines on the prescription yet. Add one and its dose fills in.</div>}
         {dosed.map((r) => <div key={r.k} className="rounded-lg border border-line p-3">
-          <div className="flex items-start gap-3"><div className="min-w-0 flex-1"><b className="text-[13.5px]">{r.name}</b>
-            <div className="text-[12.5px] text-muted">{!r.result ? 'No dose set up' : 'why' in r.result ? r.result.why : r.result.need === 'weight' ? 'Enter the weight' : r.result.need === 'frequency' ? 'Choose how often, so the day’s dose can be split' : 'Less than one unit: choose a syrup or write it yourself'}</div></div>
-            {r.result && 'text' in r.result && <b className="shrink-0 text-[15px]">{r.result.text}</b>}{edit(r.med)}</div>
+          <div className="flex items-start gap-3"><div className="min-w-0 flex-1"><b className="text-sm">{r.name}</b>
+            <div className="text-xs text-muted">{!r.result ? 'No dose set up' : 'why' in r.result ? r.result.why : r.result.need === 'weight' ? 'Enter the weight' : r.result.need === 'frequency' ? 'Choose how often, so the day’s dose can be split' : 'Less than one unit: choose a syrup or write it yourself'}</div></div>
+            {r.result && 'text' in r.result && <b className="shrink-0 text-md">{r.result.text}</b>}{edit(r.med)}</div>
           {open === r.med.id && <SetUp med={r.med} onDone={() => setOpen('')} />}
         </div>)}
-        {others.length > 0 && <div className="text-[12.5px] text-muted">Not dosed by weight here: {others.map((r) => r.name).join(', ')}.</div>}
+        {others.length > 0 && <div className="text-xs text-muted">Not dosed by weight here: {others.map((r) => r.name).join(', ')}.</div>}
       </>}
       {tab === 'lib' && <>
         <input className="input" aria-label="Search medicines" placeholder="Search tablets, capsules, syrups, injections" value={q} onChange={(e) => setQ(e.target.value)} />
         {!library.length && <div className="text-sm text-muted">No tablet, capsule, syrup or injection by that name in the clinic’s list.</div>}
         {library.slice(0, 40).map((m) => <div key={m.id} className="border-b border-line/70 pb-2">
-          <div className="flex items-center gap-3"><div className="min-w-0 flex-1"><b className="text-[13.5px]">{m.name}</b><div className="text-[12.5px] text-muted">{said(m)}</div></div>{edit(m)}</div>
+          <div className="flex items-center gap-3"><div className="min-w-0 flex-1"><b className="text-sm">{m.name}</b><div className="text-xs text-muted">{said(m)}</div></div>{edit(m)}</div>
           {open === m.id && <SetUp med={m} onDone={() => setOpen('')} />}
         </div>)}
       </>}

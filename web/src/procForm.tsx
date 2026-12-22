@@ -44,11 +44,11 @@ export function FieldInput({ f, value, onChange, readOnly, id }: { f: FormField;
         onClick={() => onChange(many ? (on(o) ? (value as string[]).filter((x) => x !== o) : [...(Array.isArray(value) ? value : []), o]) : on(o) ? '' : o)}>{o}</button>)}
     </div>;
   }
-  if (f.type === 'checkbox') return <label className="flex h-9 items-center gap-2 text-[14px]"><input id={id} type="checkbox" className="h-4 w-4 accent-clay" disabled={readOnly} checked={value === true} onChange={(e) => onChange(e.target.checked)} />Yes</label>;
+  if (f.type === 'checkbox') return <label className="flex h-9 items-center gap-2 text-base"><input id={id} type="checkbox" className="h-4 w-4 accent-clay" disabled={readOnly} checked={value === true} onChange={(e) => onChange(e.target.checked)} />Yes</label>;
   if (f.type === 'select') return <Select id={id} className="input" disabled={readOnly} value={String(value ?? '')} onChange={(e) => onChange(e.target.value)}><option value="">Choose</option>{opts.map((o) => <option key={o}>{o}</option>)}</Select>;
   if (f.type === 'textarea') return <textarea id={id} className="input min-h-[64px]" readOnly={readOnly} value={String(value ?? '')} placeholder={f.placeholder} onChange={(e) => onChange(e.target.value)} />;
   if (f.type === 'number') return <div className="relative"><input id={id} className={`input ${f.unit ? 'pr-16' : ''}`} inputMode="decimal" readOnly={readOnly} value={value === undefined || value === null ? '' : String(value)}
-    onChange={(e) => { const t = e.target.value.replace(/[^0-9.\-]/g, ''); onChange(t); }} />{f.unit && <span className="pointer-events-none absolute right-3 top-1/2 -translate-y-1/2 text-[12.5px] text-muted">{f.unit}</span>}</div>;
+    onChange={(e) => { const t = e.target.value.replace(/[^0-9.\-]/g, ''); onChange(t); }} />{f.unit && <span className="pointer-events-none absolute right-3 top-1/2 -translate-y-1/2 text-xs text-muted">{f.unit}</span>}</div>;
   if (f.type === 'date') return <DateInput id={id} readOnly={readOnly} value={String(value ?? '')} onChange={(e) => onChange(e.target.value)} />;
   return <input id={id} className="input" type="text" readOnly={readOnly} value={String(value ?? '')} placeholder={f.placeholder} onChange={(e) => onChange(e.target.value)} />;
 }

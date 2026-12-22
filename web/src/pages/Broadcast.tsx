@@ -3,7 +3,8 @@ import { useQuery, useMutation } from '@tanstack/react-query';
 import { useOutletContext } from 'react-router';
 import { get, post, qc, errText } from '../api';
 import { normPhone } from '../phone';
-import { Drawer, Chip, Empty, Icon, Modal, Section, Skeleton, ask, fmtDate, toast } from '../ui';
+import { Drawer, Chip, Empty, Icon, LoadError, Modal, SearchInput, Section, Skeleton, ask, fmtDate, toast } from '../ui';
+import { Stale } from '../table';
 
 type Aud = 'all' | 'recent' | 'lapsed' | 'followup' | 'course' | 'pick';
 const AUDIENCES: { key: Aud; label: string; days?: number }[] = [
@@ -49,16 +50,17 @@ export function BroadcastDialog({ onClose, onSent }: { onClose: () => void; onSe
           <div><div className="label">Send to</div><div className="flex flex-wrap gap-1.5" role="radiogroup" aria-label="Who gets the message">{AUDIENCES.map((a) => <button key={a.key} role="radio" aria-checked={aud === a.key} className={`toggle-opt ${aud === a.key ? 'on' : ''}`} onClick={() => setAud(a.key)}>{a.label}</button>)}</div></div>
           {!aud ? <div className="rounded-2xl bg-surface/70 px-4 py-3 text-sm text-muted">Pick who should get this message.</div> : <>
           <div className="rounded-2xl bg-surface/70 px-4 py-3">
-            {pre.isLoading ? <span className="text-sm text-muted">Counting…</span> : pre.isError ? <span className="text-sm text-rose">{errText(pre.error)}</span> : <><b className="text-[15px]">{checked.size} patient{checked.size === 1 ? '' : 's'}</b> <span className="text-sm text-muted">ticked of {total} in this group</span>
+            {pre.isLoading ? <span className="text-sm text-muted">Counting…</span> : pre.isError && !pre.data ? <LoadError what="the patients in this group" onRetry={() => pre.refetch()} className="!p-0" /> : <><b className="text-md">{checked.size} patient{checked.size === 1 ? '' : 's'}</b> <span className="text-sm text-muted">ticked of {total} in this group</span>
               {(pre.data?.skipped ?? 0) > 0 && <div className="text-xs text-muted mt-0.5">{pre.data.skipped} left out: {[pre.data.optedOut ? `${pre.data.optedOut} asked for no WhatsApp` : '', pre.data.skipped - (pre.data.optedOut ?? 0) > 0 ? `${pre.data.skipped - (pre.data.optedOut ?? 0)} without a valid mobile number` : ''].filter(Boolean).join(', ')}</div>}
               {capped && <div className="text-xs text-amber mt-0.5">Only the first {listed.toLocaleString('en-IN')} of {total.toLocaleString('en-IN')} (A to Z by name) can be listed here. The other {(total - listed).toLocaleString('en-IN')} will not get this message; send to smaller groups to reach them.</div>}</>}
           </div>
           <div>
             <div className="mb-1.5 flex items-center gap-2"><span className="label !mb-0">Recipients</span><span className="ml-auto" />
               <button className="text-xs underline" onClick={() => setChecked(new Set([...checked, ...shown.map((r) => r.id)]))}>Tick these {shown.length}</button><button className="text-xs underline" onClick={() => { const n = new Set(checked); shown.forEach((r) => n.delete(r.id)); setChecked(n); }}>Untick these {shown.length}</button></div>
-            <input className="input !py-2 mb-2" aria-label="Search recipients" placeholder="Search name, phone or ID" value={find} onChange={(e) => setFind(e.target.value)} />
+            {pre.isError && pre.data && <Stale className="mb-2" onRetry={() => pre.refetch()} />}
+            <SearchInput className="mb-2 w-full" placeholder="Search name, phone or ID" value={find} onChange={setFind} />
             <div className="card-flat max-h-64 overflow-y-auto">
-              {pre.isLoading ? <div className="p-3"><Skeleton rows={3} /></div> : shown.length === 0 ? <div className="p-4 text-sm text-muted">{all.length === 0 ? 'No patient matches this group.' : 'No match.'}</div> : shown.slice(0, 300).map((r) => (
+              {pre.isLoading ? <div className="p-3"><Skeleton rows={3} /></div> : shown.length === 0 ? <div className="p-4 text-sm text-muted">{pre.isError && !pre.data ? 'The list could not be loaded.' : all.length === 0 ? 'No patient matches this group.' : 'No match.'}</div> : shown.slice(0, 300).map((r) => (
                 <label key={r.id} className="row cursor-pointer text-sm"><input type="checkbox" className="h-4 w-4 accent-clay" checked={checked.has(r.id)} onChange={() => toggle(r.id)} /><span className={`min-w-0 flex-1 truncate ${checked.has(r.id) ? '' : 'text-muted'}`}><b className="font-medium">{r.fullName}</b> <span className="text-xs text-muted">{r.phone} · {r.patientNo}</span></span></label>))}
               {shown.length > 300 && <div className="p-2 text-center text-xs text-muted">Showing the first 300. Use search to narrow the list.</div>}
             </div>
@@ -107,8 +109,9 @@ export function SentMessages() {
   return (
     <div className="space-y-3">
       <div className="card !py-3 !bg-amber-soft/60 text-sm"><b>Demo mode</b> <span className="text-muted">· messages are recorded but not sent until WhatsApp is connected</span></div>
+      {list.isError && list.data && <Stale onRetry={() => list.refetch()} />}
       <Section>
-        {list.isLoading ? <Skeleton rows={3} /> : rows.length === 0 ? <Empty icon="message" title="No messages sent yet" hint="Use + → Message patients to write to a group of patients." /> : rows.map((b) => (
+        {list.isError && !list.data ? <LoadError what="the sent messages" onRetry={() => list.refetch()} /> : list.isLoading ? <Skeleton rows={3} /> : rows.length === 0 ? <Empty icon="message" title="No messages sent yet" hint="Use + → Message patients to write to a group of patients." /> : rows.map((b) => (
           <button key={b.id} className="row w-full text-left" onClick={() => setOpen(b.id)}>
             <span className="w-28 shrink-0 text-xs text-muted">{when(b.createdAt)}</span>
             <span className="min-w-0 flex-1"><span className="block truncate font-medium">{b.title}</span><span className="block truncate text-xs text-muted">{b.body}</span><span className="block text-xs text-muted">{b.audienceLabel} · by {b.by ?? 'staff'}</span></span>
@@ -117,7 +120,7 @@ export function SentMessages() {
           </button>))}
       </Section>
       {open && <Drawer title={detail.data?.title ?? 'Message'} subtitle={detail.data ? `${when(detail.data.createdAt)} · ${detail.data.audienceLabel} · ${detail.data.recipients} recipients` : undefined} onClose={() => setOpen(null)} width="max-w-lg">
-        {!detail.data ? <Skeleton rows={4} /> : <div className="space-y-4">
+        {!detail.data ? (detail.isError ? <LoadError what="this message" onRetry={() => detail.refetch()} /> : <Skeleton rows={4} />) : <div className="space-y-4">
           <div className="whitespace-pre-wrap rounded-2xl bg-[#DCF8C6] px-4 py-3 text-sm leading-relaxed">{detail.data.body}</div>
           <div><div className="label">Who got it</div><div className="card-flat max-h-64 overflow-y-auto">{detail.data.to.map((t: any, i: number) => <div key={i} className="row text-sm"><span className="min-w-0 flex-1 truncate">{t.name ?? 'Unknown'} <span className="text-xs text-muted">{t.phone}</span></span><Chip tone={t.status === 'sent' ? 'sage' : 'amber'}>{t.status === 'logged' ? 'demo' : t.status}</Chip></div>)}</div></div>
         </div>}
@@ -131,8 +134,10 @@ export function PatientMessages({ id }: { id: string }) {
   const q = useQuery({ queryKey: ['messages', 'patient', id], queryFn: () => get(`/messages?patientId=${id}&limit=20`) });
   const rows: any[] = q.data ?? [];
   if (q.isLoading) return null;
+  if (q.isError && !q.data) return <Section title="Messages" delay={120}><LoadError what="the messages" onRetry={() => q.refetch()} /></Section>;
   return (
     <Section title={<>Messages <span className="text-muted font-normal">· {rows.length}</span></>} delay={120}>
+      {q.isError && <Stale onRetry={() => q.refetch()} />}
       {rows.length === 0 ? <div className="p-4 text-sm text-muted">Nothing sent to this patient yet.</div> : rows.map((m) => (
         <div key={m.id} className="row text-sm">
           <div className="min-w-0 flex-1"><div className="truncate font-medium">{m.kind === 'broadcast' ? m.body : m.kind.replace('_', ' ')}</div><div className="text-xs text-muted">{fmtDate(m.sendAfter)} · {m.kind === 'broadcast' ? 'broadcast' : 'automatic'}</div></div>

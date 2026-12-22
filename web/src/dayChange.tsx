@@ -2,7 +2,7 @@ import { DateInput } from './controls';
 import { useState } from 'react';
 import { useMutation, useQuery } from '@tanstack/react-query';
 import { del, errText, get, post, qc, today } from './api';
-import { fmtTime, Icon, Modal, Skeleton, toast } from './ui';
+import { fmtTime, Icon, LoadError, Modal, Skeleton, toast } from './ui';
 
 export type ChangeKind = 'late' | 'break' | 'early' | 'extra' | 'away' | 'stop';
 const toMin = (t: string) => { const [h, m] = t.split(':').map(Number); return h * 60 + m; };
@@ -37,9 +37,9 @@ export function ChangeMyDay({ practitionerId, name, initialKind = 'late', initia
   const needsTime = kind === 'early' || kind === 'extra';
   const timeBad = needsTime && (!/^\d{2}:\d{2}$/.test(t) || (kind === 'early' && (!first || !last || toMin(t) <= toMin(first) || toMin(t) >= toMin(last)))
     || (kind === 'extra' && toMin(t) + mins > 23 * 60 + 59) || (isToday && kind === 'early' && t < nowHHMM()));
-  const notWorking = kind !== 'extra' && !cal.isLoading && !ws.length;
+  const notWorking = kind !== 'extra' && !!cal.data && !ws.length;
   const body = { practitionerId, day, kind, minutes: ['late', 'break', 'extra'].includes(kind) ? mins : undefined, time: needsTime ? t : undefined, reason: reason.trim() || undefined };
-  const ready = !cal.isLoading && !notWorking && !timeBad;
+  const ready = !!cal.data && !notWorking && !timeBad;
   const pv = useQuery({ queryKey: ['day-change', body], queryFn: () => post('/calendar/day-change', { ...body, preview: true }), enabled: ready, retry: false });
   const affected: any[] = pv.data?.affected ?? [];
   const here = affected.filter((a) => a.status === 'arrived'); // already checked in: the desk sees them too and decides
@@ -68,39 +68,41 @@ export function ChangeMyDay({ practitionerId, name, initialKind = 'late', initia
     <Modal title={opt.title} subtitle={`${name} · ${opt.hint}`} onClose={onClose} width="max-w-md">
       <div className="space-y-4">
         {/* the day: plain text when it can only be today, else a date */}
-        {todayOnly ? <div className="text-[13.5px]"><span className="text-muted">Today</span> · {dayLabel(day)}{ws.length ? <span className="text-muted"> · hours {fmtTime(first!)}–{fmtTime(last!)}</span> : null}</div>
-          : <div className="flex flex-wrap items-center gap-2 text-[13.5px]">
+        {todayOnly ? <div className="text-sm"><span className="text-muted">Today</span> · {dayLabel(day)}{ws.length ? <span className="text-muted"> · hours {fmtTime(first!)}–{fmtTime(last!)}</span> : null}</div>
+          : <div className="flex flex-wrap items-center gap-2 text-sm">
             <label className="text-muted" htmlFor="dc-day">{kind === 'away' ? 'Which day?' : 'Day'}</label>
             <DateInput id="dc-day" min={today()} className="input !w-auto !py-1.5" value={day} onChange={(e) => e.target.value >= today() && setDay(e.target.value)} />
-            <span className="text-muted">{cal.isLoading ? '…' : ws.length ? `hours ${fmtTime(first!)}–${fmtTime(last!)}` : 'not working'}</span>
+            <span className="text-muted">{!cal.data ? (cal.isError ? '—' : '…') : ws.length ? `hours ${fmtTime(first!)}–${fmtTime(last!)}` : 'not working'}</span>
           </div>}
 
-        {ask && <div><div className="mb-1.5 text-[13.5px] text-muted">{ask}</div>
+        {cal.isError && !cal.data && <LoadError what="the doctor's hours" onRetry={() => cal.refetch()} className="!py-2" />}
+
+        {ask && <div><div className="mb-1.5 text-sm text-muted">{ask}</div>
           <div className="flex flex-wrap gap-1.5" role="radiogroup" aria-label={ask}>
             {(kind === 'extra' ? [60, 90, 120] : [15, 30, 45, 60]).map((m) => <button key={m} role="radio" aria-checked={mins === m} className={`toggle-opt ${mins === m ? 'on' : ''}`} onClick={() => setMinutes(m)}>{m >= 60 && m % 60 === 0 ? `${m / 60} hour${m > 60 ? 's' : ''}` : m > 60 ? `${Math.floor(m / 60)}h ${m % 60}m` : `${m} min`}</button>)}
           </div></div>}
-        {needsTime && <div className="flex flex-wrap items-center gap-2 text-[13.5px]">
+        {needsTime && <div className="flex flex-wrap items-center gap-2 text-sm">
           <label className="text-muted" htmlFor="dc-time">{kind === 'early' ? 'Leaving at what time?' : 'From'}</label>
           <input id="dc-time" type="time" step={300} className={`input !w-auto !py-1.5 ${timeBad ? '!border-rose' : ''}`} value={t} onChange={(e) => setTime(e.target.value)} />
           {kind === 'early' && last && <span className="text-muted">instead of {fmtTime(last)}</span>}
         </div>}
         {needsTime && timeBad && t && <div className="text-xs text-rose">{kind === 'early' ? `Pick a time inside ${first ? fmtTime(first) : ''}–${last ? fmtTime(last) : ''}${isToday ? ', not in the past' : ''}.` : 'Pick a time that ends before midnight.'}</div>}
         {(kind === 'early' || kind === 'away') && <input aria-label="Reason (optional)" className="input" maxLength={200} placeholder="Reason (optional), e.g. hospital call" value={reason} onChange={(e) => setReason(e.target.value)} />}
-        {notWorking && <div className="text-[13.5px] text-muted">Not working on {dayLabel(day)}. Nothing to change.</div>}
+        {notWorking && <div className="text-sm text-muted">Not working on {dayLabel(day)}. Nothing to change.</div>}
 
         {ready && tells && (pv.isLoading ? <Skeleton rows={1} /> : pv.error ? <div className="text-sm text-rose">{errText(pv.error)}</div> : affected.length === 0
-          ? <div className="text-[13.5px] text-muted">No patients are booked{kind === 'early' ? ` after ${fmtTime(t)}` : ''}, so there is nothing for the front desk to handle.</div>
+          ? <div className="text-sm text-muted">No patients are booked{kind === 'early' ? ` after ${fmtTime(t)}` : ''}, so there is nothing for the front desk to handle.</div>
           : <div className="space-y-3">
-            <div className="text-[13.5px]">{affected.length} patient{affected.length === 1 ? '' : 's'} affected{here.length ? `, ${here.length} already checked in` : ''}. The front desk sees this on their screen and decides for each: move to another doctor, pick another date and time, or look after those already waiting. <b className="font-medium">No one is moved or messaged until the front desk confirms.</b> · <button type="button" className="font-medium text-clay hover:underline" aria-expanded={details} onClick={() => setDetails(!details)}>{details ? 'Hide' : 'See who'}</button></div>
-            {details && <div className="max-h-48 overflow-y-auto rounded-[8px] border border-line">{affected.map((a) => (
-              <div key={a.id} className="flex items-center gap-3 border-t border-line px-3 py-1.5 text-[13px] first:border-t-0">
+            <div className="text-sm">{affected.length} patient{affected.length === 1 ? '' : 's'} affected{here.length ? `, ${here.length} already checked in` : ''}. The front desk sees this on their screen and decides for each: move to another doctor, pick another date and time, or look after those already waiting. <b className="font-medium">No one is moved or messaged until the front desk confirms.</b> · <button type="button" className="font-medium text-clay hover:underline" aria-expanded={details} onClick={() => setDetails(!details)}>{details ? 'Hide' : 'See who'}</button></div>
+            {details && <div className="max-h-48 overflow-y-auto rounded-xl border border-line">{affected.map((a) => (
+              <div key={a.id} className="flex items-center gap-3 border-t border-line px-3 py-1.5 text-sm first:border-t-0">
                 <b className="w-[4.5rem] shrink-0 font-medium">{fmtTime(a.time)}</b><span className="min-w-0 flex-1 truncate">{a.name}{a.status === 'arrived' ? <span className="text-muted"> · already here</span> : ''}</span>
                 {a.phone && <span className="shrink-0 text-xs text-muted">{a.phone}</span>}
               </div>))}</div>}
           </div>)}
-        {kind === 'stop' && ready && <div className="text-[13.5px] text-muted">No one is messaged. Everyone already booked stays booked.</div>}
+        {kind === 'stop' && ready && <div className="text-sm text-muted">No one is messaged. Everyone already booked stays booked.</div>}
 
-        {existing.length > 0 && <div className="text-[13px]"><div className="text-muted">Already changed on {dayLabel(day)}</div>
+        {existing.length > 0 && <div className="text-sm"><div className="text-muted">Already changed on {dayLabel(day)}</div>
           {existing.map((b: any) => <div key={b.id} className="mt-1 flex items-center gap-2"><span className="flex-1">{b.note ?? b.kind}{b.startTime !== b.endTime && b.kind !== 'leave' ? ` · ${fmtTime(b.startTime)}–${fmtTime(b.endTime)}` : ''}</span><button className="font-medium text-clay hover:underline" disabled={undo.isPending} onClick={() => undo.mutate(b.id)}>Undo</button></div>)}</div>}
 
         <div className="modal-foot">

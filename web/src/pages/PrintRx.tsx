@@ -3,6 +3,7 @@ import { useQuery } from '@tanstack/react-query';
 import { useParams } from 'react-router';
 import { get } from '../api';
 import { joinList } from '../encounterDetail';
+import { LoadError } from '../ui';
 import { ageText } from '../rxLine';
 import { Paper, rxPaper } from '../paper';
 
@@ -22,7 +23,7 @@ export function PrintRx({ id: idProp, embed = false, mode: modeProp, data, page 
   const q = useQuery({ queryKey: ['print', id], queryFn: () => get(`/encounters/${id}/print`), enabled: !data }); // data: the sample in Settings › Printing
   useEffect(() => { if (!embed && q.data && new URLSearchParams(location.search).get('auto') !== '0') setTimeout(() => window.print(), 400); }, [q.data]);
   const e = data ?? q.data;
-  if (!e) return <div className="p-8">Loading…</div>; const p = e.patient; const d = e.data ?? {};
+  if (!e) return q.isError ? <LoadError what="this prescription" onRetry={() => q.refetch()} /> : <div className="p-8">Loading…</div>; const p = e.patient; const d = e.data ?? {};
   const pr = e.printRx ?? { lang: 'te+en', outOfRangeOnly: true, vitals: ['weight_kg', 'bp'] };
   const padOn = (k: string) => (e.pad ?? []).find((s: any) => s.key === k)?.print ?? true;
   const on = (k: string) => (results ? !['symptoms', 'exam', 'history', 'vitals', 'tests'].includes(k) : true) && padOn(k);
@@ -87,16 +88,16 @@ export function PrintRx({ id: idProp, embed = false, mode: modeProp, data, page 
         {on('diagnosis') && dxs.length > 0 && <Field label="Diagnosis">{dxs.map((x) => x.name + (x.since || x.severity || x.status || x.note ? ` (${line([x.since ? `since ${x.since}` : null, x.severity?.toLowerCase(), x.status?.toLowerCase(), x.note])})` : '')).join(', ')}</Field>}
       </div>
       {on('medicines') && (!results || rxLines.length > 0) && <div className="mt-3">
-        <b>Medication (Rx):</b>{results && <span className="ml-2 text-[11px] text-gray-600">Added after the reports</span>}
-        <table className="mt-1 w-full border-collapse text-[11.5px]" style={{ tableLayout: 'fixed' }}>
+        <b>Medication (Rx):</b>{results && <span className="ml-2 text-xs text-gray-600">Added after the reports</span>}
+        <table className="mt-1 w-full border-collapse text-xs" style={{ tableLayout: 'fixed' }}>
           <colgroup><col style={{ width: '7%' }} /><col style={{ width: '33%' }} /><col style={{ width: '13%' }} /><col style={{ width: '17%' }} /><col style={{ width: '12%' }} /><col style={{ width: '18%' }} /></colgroup>
           <thead><tr>{['No.', 'Medicines', 'Dose', 'Frequency', 'Duration', 'Notes'].map((h) => <th key={h} className={`${CELL} text-left font-semibold`}>{h}</th>)}</tr></thead>
           <tbody>{rxLines.map((i: any, k: number) => { const days = i.durationDays ? `${i.durationDays} days` : i.durationNote ?? null; const note = line([i.instructions, i.route && i.route !== 'oral' ? i.route : null]);
             return (
             <tr key={i.id}>
               <td className={CELL}>{k + 1}</td>
-              <td className={CELL}><b>{i.name}</b>{i.generic && <div className="text-[10.5px] text-gray-600">{i.generic}</div>}</td>
-              <td className={CELL}>{i.dose || '—'}{i.qty ? <div className="text-[10.5px] text-gray-600">Qty {i.qty}</div> : null}</td>
+              <td className={CELL}><b>{i.name}</b>{i.generic && <div className="text-xs text-gray-600">{i.generic}</div>}</td>
+              <td className={CELL}>{i.dose || '—'}{i.qty ? <div className="text-xs text-gray-600">Qty {i.qty}</div> : null}</td>
               <td className={CELL}>{i.frequency || '—'}{i.timing && <div>{i.timing}</div>}{localLine([i.frequency, i.timing]) && <div className="text-gray-700">{localLine([i.frequency, i.timing])}</div>}</td>
               <td className={CELL}>{days || '—'}{tel(days) && <div className="text-gray-700">{tel(days)}</div>}</td>
               <td className={CELL}>{note || '-'}{tel(i.instructions) && <div className="text-gray-700">{tel(i.instructions)}</div>}</td>
@@ -107,12 +108,12 @@ export function PrintRx({ id: idProp, embed = false, mode: modeProp, data, page 
       {on('advice') && advice.length > 0 && <List label="Advices" items={advice} local={tel} />}
       {procs.length > 0 && <List label="Procedures advised" items={procs.map((r: any) => `${r.procedure?.name ?? r.procedureName ?? 'Procedure'}${r.sittings ? ` (${r.sittings} sessions)` : ''}${r.notes ? ` — ${r.notes}` : ''}`)} />}
       {d.plan?.notes && <Field label="Notes"><span className="whitespace-pre-line">{d.plan.notes}</span></Field>}
-      {modules.map((m: any, k: number) => <div key={k} className="mt-2"><b>{m.name}:</b><table className="mt-1 w-full border-collapse text-[11.5px]"><thead><tr>{m.columns.map((c: string) => <th key={c} className={`${CELL} text-left font-semibold`}>{c}</th>)}</tr></thead><tbody>{m.rows.map((r: string[], i: number) => <tr key={i}>{m.columns.map((c: string, j: number) => <td key={c} className={`${CELL} whitespace-pre-line`}>{r[j] ?? ''}</td>)}</tr>)}</tbody></table></div>)}
+      {modules.map((m: any, k: number) => <div key={k} className="mt-2"><b>{m.name}:</b><table className="mt-1 w-full border-collapse text-xs"><thead><tr>{m.columns.map((c: string) => <th key={c} className={`${CELL} text-left font-semibold`}>{c}</th>)}</tr></thead><tbody>{m.rows.map((r: string[], i: number) => <tr key={i}>{m.columns.map((c: string, j: number) => <td key={c} className={`${CELL} whitespace-pre-line`}>{r[j] ?? ''}</td>)}</tr>)}</tbody></table></div>)}
       {canvases.map((c: any) => <img key={c.id} src={`/api/documents/${c.docId}/file`} alt={c.name} className="mt-2 max-h-[70mm] max-w-full border border-gray-300" />)}
       {on('referral') && d.referral?.to && <Field label="Referred to">{line([d.referral.to, d.referral.speciality])}{d.referral.reason ? ` — ${d.referral.reason}` : ''}</Field>}
       {followups.length > 0 && <div className="mt-3 inline-block rounded border border-gray-500 px-3 py-1.5">{followups.map((r: any) => <div key={r.id}><b>Follow-up:</b> {r.dueOn ? new Date(`${r.dueOn}T00:00:00`).toLocaleDateString('en-IN', { weekday: 'short', day: 'numeric', month: 'short', year: 'numeric' }) : 'as advised'}{d.plan?.followupNote ? ` — ${d.plan.followupNote}` : ''}</div>)}</div>}
-      {(e.amendments ?? []).length > 0 && <div className="mt-3 border-t border-black pt-1 text-[11px]">{e.amendments.map((a: any, k: number) => <div key={k}><b>Amended on {new Date(a.at).toLocaleDateString('en-IN', { day: '2-digit', month: 'short', year: 'numeric' })}:</b> {a.reason}</div>)}</div>}
-      <div className="mt-16 flex justify-between items-end"><div className="text-[10px] text-gray-600">{e.clinic.footer}</div>{draft ? <div className="text-[11px] font-semibold text-red-700">Draft — not signed</div> : paper.show.signature && <div className="w-48 text-center">{e.doctor?.signatureUrl && <img src={e.doctor.signatureUrl} alt="Doctor's signature" className="mx-auto mb-1 h-12 max-w-full object-contain" />}<div className="border-t border-black pt-1">Signature</div></div>}</div>
+      {(e.amendments ?? []).length > 0 && <div className="mt-3 border-t border-black pt-1 text-xs">{e.amendments.map((a: any, k: number) => <div key={k}><b>Amended on {new Date(a.at).toLocaleDateString('en-IN', { day: '2-digit', month: 'short', year: 'numeric' })}:</b> {a.reason}</div>)}</div>}
+      <div className="mt-16 flex justify-between items-end"><div className="text-xs text-gray-600">{e.clinic.footer}</div>{draft ? <div className="text-xs font-semibold text-red-700">Draft — not signed</div> : paper.show.signature && <div className="w-48 text-center">{e.doctor?.signatureUrl && <img src={e.doctor.signatureUrl} alt="Doctor's signature" className="mx-auto mb-1 h-12 max-w-full object-contain" />}<div className="border-t border-black pt-1">Signature</div></div>}</div>
       {!embed && <button className="no-print btn mt-6" onClick={() => window.print()}>Print</button>}
     </Paper>
   );

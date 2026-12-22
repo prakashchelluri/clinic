@@ -102,8 +102,8 @@ export function Login() {
           <ol className="grid grid-cols-4 gap-3.5 max-w-[700px] w-full self-center">
             {STEPS.map(([cls, color, head, body]) => (
               <li key={head} className={`${cls} flex flex-col gap-1 pt-2.5`} style={{ borderTop: `3px ${cls ? 'solid' : 'dashed'} ${color}` }}>
-                <span className="text-[12.5px] font-bold text-muted">{head}</span>
-                <span className="text-[14px] font-semibold leading-snug text-ink">{body}</span>
+                <span className="text-xs font-bold text-muted">{head}</span>
+                <span className="text-base font-semibold leading-snug text-ink">{body}</span>
               </li>))}
           </ol>
         </div>
@@ -114,12 +114,12 @@ export function Login() {
         <form onSubmit={submit} className="w-full max-w-[380px] flex flex-col gap-4 anim-fade-up">
           <div className="flex items-center gap-4 mb-3">
             <img src="/cubott.png" alt="" className="h-[66px] w-[52px] object-contain" />
-            <h1 className="text-[34px] leading-none tracking-[-0.03em] text-ink" style={{ fontWeight: 700 }}>Cubott <span className="text-muted" style={{ fontWeight: 600 }}>OPD</span></h1>
+            <h1 className="text-4xl leading-none tracking-[-0.03em] text-ink" style={{ fontWeight: 700 }}>Cubott <span className="text-muted" style={{ fontWeight: 600 }}>OPD</span></h1>
           </div>
 
           {blocked !== null && <div className="rounded-2xl bg-amber-soft p-4 text-center anim-fade-up" role="alert">
             <Icon name="lock" className="mx-auto h-6 w-6" />
-            <b className="mt-2 block text-[16px]">Not available from here</b>
+            <b className="mt-2 block text-lg">Not available from here</b>
             <p className="mt-1 text-sm text-ink-2">This clinic's app can be used only from the clinic's internet. If you are at the clinic, the owner has been told and can allow this connection.</p>
             {blocked && <div className="mt-2 font-mono text-xs text-muted">Your address: {blocked}</div>}
           </div>}
@@ -129,14 +129,14 @@ export function Login() {
           <div><label htmlFor="login-password" className="label">Password</label><input id="login-password" className="input !py-3" type="password" autoComplete="current-password" value={f.password} onChange={(e) => setF({ ...f, password: e.target.value })} /></div>
           {clinics && <div className="rounded-2xl bg-surface-2 p-3 anim-fade-up"><div className="text-xs text-muted mb-2">This email belongs to more than one clinic. Which one?</div><div className="flex flex-col gap-1">{clinics.map((c) => <button type="button" key={c.slug} className="btn justify-start" onClick={() => submit(undefined, f.email, c.slug)}>{c.name}</button>)}</div></div>}
           {err && <div className="text-sm text-rose anim-fade-in" role="alert">{err}</div>}
-          <button className="btn btn-primary w-full !py-3.5 !text-[15px]" disabled={busy || !f.email}>{busy ? 'Signing in…' : 'Login'}<Icon name="chevR" /></button>
+          <button className="btn btn-primary w-full !py-3.5 !text-md" disabled={busy || !f.email}>{busy ? 'Signing in…' : 'Login'}<Icon name="chevR" /></button>
 
           {SHOW_DEMO && <div className="mt-3">{/* SHOW_DEMO is fixed at build time, so a clinic's build carries none of this text */}
             <div className="label">Demo accounts · password demo1234</div>
             <div className="grid grid-cols-2 gap-2 stagger">
               {DEMO.map(([e, role, hint], i) => (
-                <button type="button" key={e} style={{ ['--i' as any]: i }} className="glass card-hover !rounded-[12px] px-3.5 py-2.5 text-left" onClick={() => submit(undefined, e)}>
-                  <div className="text-sm font-semibold">{role}</div><div className="text-[11.5px] text-muted mt-0.5">{hint}</div>
+                <button type="button" key={e} style={{ ['--i' as any]: i }} className="glass card-hover !rounded-3xl px-3.5 py-2.5 text-left" onClick={() => submit(undefined, e)}>
+                  <div className="text-sm font-semibold">{role}</div><div className="text-xs text-muted mt-0.5">{hint}</div>
                 </button>))}
             </div>
           </div>}

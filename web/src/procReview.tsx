@@ -39,31 +39,31 @@ export function ProcReview({ onClose }: { onClose: () => void }) {
       {q.isError && data && <Stale onRetry={() => q.refetch()} />}
       {q.isError && !data ? <LoadError what="the sessions to approve" onRetry={() => q.refetch()} /> : q.isLoading ? <Skeleton rows={6} /> : !waiting.length ? <div className="py-8 text-center text-muted">Nothing waiting for you. Everything is approved.</div> : (
         <div className="space-y-3">
-          <div className="flex flex-wrap items-center gap-2"><span className="text-[13.5px] text-muted">Check the dates, then approve. Move or send back only what needs it.</span><span className="flex-1" />
+          <div className="flex flex-wrap items-center gap-2"><span className="text-sm text-muted">Check the dates, then approve. Move or send back only what needs it.</span><span className="flex-1" />
             <button type="button" className="btn text-rose" aria-expanded={allBack} onClick={() => { setAllBack(!allBack); setBack(null); setNote(''); }}>Send back all</button>
             <button type="button" className="btn btn-primary" disabled={decide.isPending} onClick={() => decide.mutate({ ids: waiting.map((x) => x.id), action: 'approve' })}><Icon name="check" />Approve all {waiting.length}</button></div>
-          {allBack && <div className="flex flex-wrap items-center gap-2 rounded-[10px] bg-rose-soft px-3 py-2.5">
-            <span className="text-[13.5px] font-medium text-rose">Send all {waiting.length} back to the coordinator. They stay booked; the coordinator decides what to do with them.</span>
+          {allBack && <div className="flex flex-wrap items-center gap-2 rounded-2xl bg-rose-soft px-3 py-2.5">
+            <span className="text-sm font-medium text-rose">Send all {waiting.length} back to the coordinator. They stay booked; the coordinator decides what to do with them.</span>
             <input autoFocus aria-label="Note for the coordinator" className="input !w-auto min-w-[260px] flex-1" maxLength={200} placeholder="Why, e.g. I am at a conference that week" value={note} onChange={(e) => setNote(e.target.value)} />
             <button className="btn btn-sm" onClick={() => setAllBack(false)}>Cancel</button>
             <button className="btn btn-sm btn-primary" disabled={!note.trim() || decide.isPending} onClick={() => decide.mutate({ ids: waiting.map((x) => x.id), action: 'change', note: note.trim() }, { onSuccess: () => setAllBack(false) })}>Send back all {waiting.length}</button>
           </div>}
-          <div className="overflow-hidden rounded-[10px] border border-line">
+          <div className="overflow-hidden rounded-2xl border border-line">
             {days.map((d) => (
               <div key={d}>
-                <div className="border-b border-line bg-paper-2 px-4 py-2 text-[13px] font-semibold text-ink-2">{fmt(d, { weekday: 'long', day: 'numeric', month: 'short' })}{awayOn(d) && <span className="ml-2 font-normal text-rose">You are away</span>}</div>
+                <div className="border-b border-line bg-paper-2 px-4 py-2 text-sm font-semibold text-ink-2">{fmt(d, { weekday: 'long', day: 'numeric', month: 'short' })}{awayOn(d) && <span className="ml-2 font-normal text-rose">You are away</span>}</div>
                 {all.filter((s) => s.day === d).map((s) => { const f = s.approval === 'sent' ? flag(s) : ''; return (
                   <div key={s.id} className="border-b border-line px-4 py-2.5 last:border-b-0">
                     <div className="flex flex-wrap items-center gap-x-3 gap-y-1.5">
-                      <span className="w-28 shrink-0 text-[13.5px] font-medium">{t12(s.startTime)}–{t12(s.endTime)}</span>
-                      <span className="min-w-[180px] flex-1"><b className="block text-[14.5px] font-semibold">{s.patient}</b>
-                        <span className="block text-[12.5px] text-muted">{[`${s.procedure ?? 'Procedure'} · session ${s.sittingNo}${s.of ? ` of ${s.of}` : ''}`, s.room, s.lastDone ? `last ${fmt(s.lastDone, { day: 'numeric', month: 'short' })}` : 'first session'].filter(Boolean).join(' · ')}</span>
-                        {f && <span className="block text-[12.5px] font-semibold text-rose">{f}</span>}</span>
+                      <span className="w-28 shrink-0 text-sm font-medium">{t12(s.startTime)}–{t12(s.endTime)}</span>
+                      <span className="min-w-[180px] flex-1"><b className="block text-base font-semibold">{s.patient}</b>
+                        <span className="block text-xs text-muted">{[`${s.procedure ?? 'Procedure'} · session ${s.sittingNo}${s.of ? ` of ${s.of}` : ''}`, s.room, s.lastDone ? `last ${fmt(s.lastDone, { day: 'numeric', month: 'short' })}` : 'first session'].filter(Boolean).join(' · ')}</span>
+                        {f && <span className="block text-xs font-semibold text-rose">{f}</span>}</span>
                       {s.approval === 'sent' ? <span className="flex flex-wrap gap-1.5">
                         <button className="btn btn-sm btn-primary" disabled={decide.isPending} onClick={() => decide.mutate({ ids: [s.id], action: 'approve' })}>Approve</button>
                         <button className="btn btn-sm" onClick={() => setMoving(s)}>Move</button>
                         <button className="btn btn-sm text-rose" aria-expanded={back === s.id} onClick={() => { setBack(back === s.id ? null : s.id); setNote(''); }}>Send back</button>
-                      </span> : <span className="text-[12.5px] text-muted">{s.approval === 'approved' ? 'Approved' : s.approval === 'change' ? `Sent back: ${s.approvalNote ?? ''}` : ''}</span>}
+                      </span> : <span className="text-xs text-muted">{s.approval === 'approved' ? 'Approved' : s.approval === 'change' ? `Sent back: ${s.approvalNote ?? ''}` : ''}</span>}
                     </div>
                     {back === s.id && <div className="mt-2 flex flex-wrap items-center gap-2 pl-0 sm:pl-[124px]">
                       <input autoFocus aria-label="Note for the coordinator" className="input !w-auto min-w-[260px] flex-1" maxLength={200} placeholder="Why, e.g. not this week, after OP around 5" value={note} onChange={(e) => setNote(e.target.value)} onKeyDown={(e) => { if (e.key === 'Enter' && note.trim()) decide.mutate({ ids: [s.id], action: 'change', note: note.trim() }); }} />

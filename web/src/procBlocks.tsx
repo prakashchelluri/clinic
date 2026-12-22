@@ -79,7 +79,7 @@ export function AssignDoctor({ s, docs, onClose }: { s: any; docs: any[]; onClos
       <div className="space-y-4">
         <div><label className="label" htmlFor="as-doc">Done by</label>
           <Select id="as-doc" className="input" value={doc} onChange={(e) => { setDoc(e.target.value); setConf(null); }}>{!doc && <option value="">Pick who does it</option>}{people.map((p: any) => <option key={p.id} value={p.id}>{p.name}</option>)}</Select>
-          {doc && !tech && doc !== s.practitionerId && <div className="mt-1 text-[11px] text-muted">It goes to {docs.find((p: any) => p.id === doc)?.name ?? 'the doctor'} to approve.</div>}</div>
+          {doc && !tech && doc !== s.practitionerId && <div className="mt-1 text-xs text-muted">It goes to {docs.find((p: any) => p.id === doc)?.name ?? 'the doctor'} to approve.</div>}</div>
         <div><label className="label" htmlFor="as-sup">{tech ? 'Doctor to review (optional)' : 'Supervised by (optional)'}</label><Select id="as-sup" className="input" value={sup} onChange={(e) => setSup(e.target.value)}><option value="">No one</option>{docs.filter((p: any) => p.id !== doc).map((p: any) => <option key={p.id} value={p.id}>{p.name}</option>)}</Select></div>
         {conf && <div className="rounded-xl bg-amber-soft p-3 text-sm text-amber anim-fade-up"><div className="mb-1 font-medium">This time clashes:</div>{conf.map((c, i) => <div key={i}>• {clashLabel(c.kind)}: {c.who} ({fmtTime(c.startTime)}–{fmtTime(c.endTime)})</div>)}</div>}
         <div className="modal-foot"><button className="btn btn-ghost" onClick={onClose}>Cancel</button>

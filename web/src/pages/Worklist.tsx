@@ -107,15 +107,15 @@ export function ScheduleProcedure({ cfg, onClose, at, head }: { cfg: any; onClos
       <div className="space-y-3">{head}
         <SearchInput autoFocus className="w-full" placeholder="Patient name, phone or P-number" value={q} onChange={setQ} />
         {plans.isError && plans.data && <Stale className="" onRetry={() => plans.refetch()} />}
-        {plans.isError && !plans.data ? <LoadError what="the prescribed procedures" onRetry={() => plans.refetch()} /> : plans.isLoading ? <Skeleton rows={3} /> : open.length === 0 ? <div className="py-6 text-center text-[14px] text-muted">{f ? 'No prescribed procedure for this patient.' : 'No prescribed procedures are waiting.'}<div className="mt-1 text-[13px]">The doctor prescribes procedures on the consultation pad.</div></div>
-          : <div className="overflow-hidden rounded-[10px] border border-line">{open.slice(0, 40).map((r: any) => (
+        {plans.isError && !plans.data ? <LoadError what="the prescribed procedures" onRetry={() => plans.refetch()} /> : plans.isLoading ? <Skeleton rows={3} /> : open.length === 0 ? <div className="py-6 text-center text-base text-muted">{f ? 'No prescribed procedure for this patient.' : 'No prescribed procedures are waiting.'}<div className="mt-1 text-sm">The doctor prescribes procedures on the consultation pad.</div></div>
+          : <div className="overflow-hidden rounded-2xl border border-line">{open.slice(0, 40).map((r: any) => (
             <button key={r.id} type="button" className="flex w-full items-center gap-3 border-t border-line px-3.5 py-3 text-left first:border-t-0 hover:bg-surface-2" onClick={() => setPick(r)}>
-              <span className="min-w-0 flex-1"><b className="block truncate text-[14.5px] font-semibold">{r.patient.fullName}</b>
-                <span className="block truncate text-[12.5px] text-muted">{[r.patient.patientNo, r.patient.phone].filter(Boolean).join(' · ')}</span>
-                <span className="block truncate text-[13px]">{r.procedure ?? 'Procedure'} · session {(r.done ?? 0) + 1}{r.sittings ? ` of ${r.sittings}` : ''}<span className="text-muted"> · {r.next ? `next booked ${day(r.next.day)}` : 'not booked'}</span></span></span>
+              <span className="min-w-0 flex-1"><b className="block truncate text-base font-semibold">{r.patient.fullName}</b>
+                <span className="block truncate text-xs text-muted">{[r.patient.patientNo, r.patient.phone].filter(Boolean).join(' · ')}</span>
+                <span className="block truncate text-sm">{r.procedure ?? 'Procedure'} · session {(r.done ?? 0) + 1}{r.sittings ? ` of ${r.sittings}` : ''}<span className="text-muted"> · {r.next ? `next booked ${day(r.next.day)}` : 'not booked'}</span></span></span>
               <span className="btn btn-sm shrink-0">{r.next ? 'Book another' : 'Book'}</span>
             </button>))}</div>}
-        {open.length > 40 && <div className="text-[12.5px] text-muted">Showing 40 of {open.length}. Type a name to narrow it.</div>}
+        {open.length > 40 && <div className="text-xs text-muted">Showing 40 of {open.length}. Type a name to narrow it.</div>}
       </div>
     </Drawer>
   );

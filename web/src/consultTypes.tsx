@@ -2,7 +2,8 @@ import { Select } from './controls';
 import { useState } from 'react';
 import { useQuery, useMutation } from '@tanstack/react-query';
 import { get, post, patch, errText, qc } from './api';
-import { Drawer, Chip, Empty, Icon, Skeleton, money, toast, ask, NumInput, MoneyInput, toPaise } from './ui';
+import { Drawer, Chip, Empty, Icon, Skeleton, money, toast, ask, NumInput, MoneyInput, toPaise, LoadError } from './ui';
+import { Stale } from './table';
 
 /** Consultation types: what a patient comes in for. One record holds the fee charged at check-in and how it is booked on the calendar
  *  (it used to be two lists, Consultation fees and Visit types). The server keeps the fee and its visit type in step. */
@@ -40,12 +41,13 @@ export function ConsultTypesTab({ cfg, onSaved }: { cfg: any; onSaved: () => voi
         <button type="button" className="btn btn-primary ml-auto" onClick={add}><Icon name="plus" />Add consultation type</button>
       </div>
       <div className="card !p-0 overflow-x-auto">
-        {q.isLoading ? <div className="p-4"><Skeleton rows={4} /></div> : rows.length === 0 ? <Empty icon="calendar" title={show === 'active' ? 'No consultation types yet' : 'Nothing inactive'} hint={show === 'active' ? 'Add what patients come in for: a new consultation, a review, a report review.' : undefined} /> : (
+        {q.isError && q.data && <Stale onRetry={() => q.refetch()} />}
+        {q.isError && !q.data ? <LoadError what="the consultation types" onRetry={() => q.refetch()} /> : q.isLoading ? <div className="p-4"><Skeleton rows={4} /></div> : rows.length === 0 ? <Empty icon="calendar" title={show === 'active' ? 'No consultation types yet' : 'Nothing inactive'} hint={show === 'active' ? 'Add what patients come in for: a new consultation, a review, a report review.' : undefined} /> : (
           <table className="table min-w-[760px]">
             <thead><tr><th className="pl-4">Name</th><th>Code</th><th className="!text-right">Fee</th><th>Booking</th><th>Doctors</th><th>Rules</th></tr></thead>
             <tbody>{rows.map((t) => (
               <tr key={t.id} className="cursor-pointer hover:bg-surface-2" onClick={() => open(t)}>
-                <td className="pl-4"><button type="button" className="flex items-center gap-2.5 text-left font-medium" onClick={(e) => { e.stopPropagation(); open(t); }}><i className="h-2.5 w-2.5 shrink-0 rounded-[3px]" style={{ background: t.booking?.active ? t.booking.color : 'var(--color-line-2)' }} />{t.name}</button></td>
+                <td className="pl-4"><button type="button" className="flex items-center gap-2.5 text-left font-medium" onClick={(e) => { e.stopPropagation(); open(t); }}><i className="h-2.5 w-2.5 shrink-0 rounded" style={{ background: t.booking?.active ? t.booking.color : 'var(--color-line-2)' }} />{t.name}</button></td>
                 <td className="font-mono text-xs text-ink-2">{t.code}</td>
                 <td className="text-right">{t.amountPaise === 0 ? 'Free' : money(t.amountPaise)}</td>
                 <td className="text-ink-2">{t.booking?.active ? `${t.booking.places} ${t.booking.places === 1 ? 'place' : 'places'}` : <span className="text-muted">Check-in only</span>}</td>
@@ -57,7 +59,7 @@ export function ConsultTypesTab({ cfg, onSaved }: { cfg: any; onSaved: () => voi
       {unlinked.length > 0 && <div className="card space-y-2">
         <div className="card-title">Visit types with no fee</div>
         <div className="text-xs text-muted">These were set up before fees and visit types became one. Tie each to a consultation type; until then the desk picks the fee at check-in.</div>
-        {unlinked.map((s) => <div key={s.id} className="flex flex-wrap items-center gap-2 border-t border-line/70 pt-2 text-sm"><i className="h-2.5 w-2.5 rounded-[3px]" style={{ background: s.color }} /><b className="mr-auto font-medium">{s.name}</b>
+        {unlinked.map((s) => <div key={s.id} className="flex flex-wrap items-center gap-2 border-t border-line/70 pt-2 text-sm"><i className="h-2.5 w-2.5 rounded" style={{ background: s.color }} /><b className="mr-auto font-medium">{s.name}</b>
           <Select className="input !w-60" aria-label={`Tie ${s.name} to`} value="" onChange={(e) => e.target.value && link.mutate({ id: s.id, feeCategoryId: e.target.value })}><option value="">Tie to…</option>{all.filter((t) => t.active && !t.booking?.active).map((t) => <option key={t.id} value={t.id}>{t.name}</option>)}</Select>
           <button type="button" className="btn btn-sm" onClick={() => link.mutate({ id: s.id, active: false })}>Mark inactive</button></div>)}
       </div>}

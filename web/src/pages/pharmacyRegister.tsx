@@ -48,12 +48,12 @@ export function RegisterTab({ clinic, licence }: { clinic: string; licence?: str
   };
   return (
     <div className="space-y-3">
-      {noRx > 0 && <div className="rounded-[10px] bg-amber-soft px-3.5 py-2 text-sm text-[#6E4D10]">{noRx} entr{noRx === 1 ? 'y was' : 'ies were'} sold without a prescription line (older bills, before the counter checked this). These drugs need one: check those bills.</div>}
+      {noRx > 0 && <div className="rounded-2xl bg-amber-soft px-3.5 py-2 text-sm text-[#6E4D10]">{noRx} entr{noRx === 1 ? 'y was' : 'ies were'} sold without a prescription line (older bills, before the counter checked this). These drugs need one: check those bills.</div>}
       <DataTable id="schedule-register" rows={rows.map((r, i) => ({ ...r, _k: i }))} rowKey={(r: any) => String(r._k)} columns={COLUMNS} loading={q.isLoading} exportable={false} label="Schedule H register" error={bad ? undefined : q.error} onRetry={() => q.refetch()}
         sort={{ key: '0', dir: -1 }} filters={[RANGE, SCHED]} search={{ placeholder: 'Find in the register: patient, medicine or bill', text: (r: any) => [r.patient, r.patientNo, r.medicine, r.invoiceNo, r.batchNo] }}
         empty={{ title: bad ? 'Check the dates' : 'Nothing sold in this period', hint: bad ? '“From” is after “to”.' : "Medicines marked Schedule H, H1 or X appear here by themselves when they are billed. Set a medicine's schedule in Inventory › Stock." }}
         toolbar={<>
-          {range === 'custom' && <span className="inline-flex items-center gap-1.5 text-[12.5px] text-muted"><DateInput aria-label="From" className={`dt-select ${bad ? '!border-rose' : ''}`} value={from} onChange={(e) => setDate('from', e.target.value)} />to<DateInput aria-label="To" className={`dt-select ${bad ? '!border-rose' : ''}`} value={to} onChange={(e) => setDate('to', e.target.value)} /></span>}
+          {range === 'custom' && <span className="inline-flex items-center gap-1.5 text-xs text-muted"><DateInput aria-label="From" className={`dt-select ${bad ? '!border-rose' : ''}`} value={from} onChange={(e) => setDate('from', e.target.value)} />to<DateInput aria-label="To" className={`dt-select ${bad ? '!border-rose' : ''}`} value={to} onChange={(e) => setDate('to', e.target.value)} /></span>}
           <span className="order-last ml-auto flex gap-2"><button type="button" className="dt-ghost" disabled={!rows.length || bad} onClick={print}><Icon name="print" className="h-3.5 w-3.5" />Print</button><button type="button" className="dt-ghost" disabled={!rows.length || bad} onClick={csv}><Icon name="download" className="h-3.5 w-3.5" />Download</button></span>
         </>} />
       <div className="text-xs text-muted">Built from the pharmacy bills, so it cannot be edited. A return shows in the Returned column. Print or download is recorded in the audit log.</div>

@@ -4,7 +4,9 @@ import { useNavigate, useOutletContext, useSearchParams } from 'react-router';
 import { LabTestsTab, useAdminTests } from './LabTests';
 import { get, post, patch, qc, errText } from '../api';
 import { can } from '../App';
-import { Drawer, Chip, Tabs, Icon, PageHeader, Section, Skeleton, money, toast, NumInput, MoneyInput, ask } from '../ui';
+import { Drawer, Chip, Tabs, Icon, PageHeader, Section, Skeleton, money, toast, NumInput, MoneyInput, ask, LoadError, SearchInput } from '../ui';
+import { DataTable, type Col } from '../table';
+import { Select } from '../controls';
 import { RolesTab, DiscountCap } from './Roles';
 import { vitalFields, DEFAULT_VITALS, BUILTIN_VITALS, type VitalField } from '../vitals';
 import { PrivacyTab } from './Privacy';
@@ -65,8 +67,8 @@ export function Settings() {
   const first = groups[0]?.[1][0];
   const menu = admin && (
     <nav aria-label="Settings" className="settings-nav">
-      <label className="settings-find"><Icon name="search" className="h-4 w-4 shrink-0 text-muted" /><input type="search" aria-label="Search settings" placeholder="Search settings" value={find} onChange={(e) => setFind(e.target.value)} onKeyDown={(e) => { if (e.key === 'Enter' && first) { setTab(first[0]); setFind(''); } if (e.key === 'Escape') setFind(''); }} /></label>
-      {groups.length === 0 && <div className="px-2.5 py-3 text-[13px] text-muted">No setting matches “{find}”.</div>}
+      <SearchInput className="mb-1.5 shrink-0" placeholder="Search settings" value={find} onChange={setFind} onKeyDown={(e) => { if (e.key === 'Enter' && first) { setTab(first[0]); setFind(''); } }} />
+      {groups.length === 0 && <div className="px-2.5 py-3 text-sm text-muted">No setting matches “{find}”.</div>}
       {groups.map(([g, ts]) => <div key={g}><div className="settings-nav-group">{g}</div>
         {ts.map(([k, label]) => <button key={k} type="button" aria-current={tab === k ? 'page' : undefined} className={`settings-nav-item ${tab === k ? 'on' : ''}`} onClick={() => { setTab(k); setFind(''); }}>{label}{k === 'labtests' && !!needs && <span className="settings-new">{needs}</span>}</button>)}</div>)}
       <button type="button" className="settings-moved" onClick={() => nav('/inventory?tab=stock')}><Icon name="pill" className="h-4 w-4 shrink-0" /><span>Medicines are in <b>Inventory › Stock</b></span></button>
@@ -76,7 +78,7 @@ export function Settings() {
     <div className={admin ? 'settings-shell' : ''}>
       {menu}
       <div className="min-w-0">
-        {admin && <label className="settings-pick"><span className="sr-only">Settings topic</span><select className="input" value={tab} onChange={(e) => setTab(e.target.value as Tab)}>{GROUPS.map(([g, ts]) => <optgroup key={g} label={g}>{ts.filter((t) => visible(t[0])).map(([k, l]) => <option key={k} value={k}>{l}</option>)}</optgroup>)}</select></label>}
+        {admin && <label className="settings-pick"><span className="sr-only">Settings topic</span><Select aria-label="Settings topic" className="input" value={tab} onChange={(e) => setTab(e.target.value as Tab)}>{GROUPS.map(([g, ts]) => <optgroup key={g} label={g}>{ts.filter((t) => visible(t[0])).map(([k, l]) => <option key={k} value={k}>{l}</option>)}</optgroup>)}</Select></label>}
         <PageHeader title={cur[1]} subtitle={cur[2]} />
         <div key={tab} id="settings-body" className={`settings-body anim-fade-up min-w-0 ${NARROW.has(tab) ? 'max-w-[860px]' : ''}`}>
           {tab === 'clinic' && <ClinicTab cfg={cfg} onSaved={refresh} />}
@@ -235,6 +237,7 @@ function DisplayLinkCard() {
   const q = useQuery({ queryKey: ['display-link'], queryFn: () => get('/admin/display') });
   const regen = useMutation({ mutationFn: () => get('/admin/display?regen=1'), onSuccess: () => { qc.invalidateQueries({ queryKey: ['display-link'] }); toast('New link made. The old screen stops showing.', 'info'); } });
   const url: string = q.data?.url ?? '';
+  if (q.isError && !q.data) return <LoadError what="the screen link" onRetry={() => q.refetch()} />;
   const copy = async () => { try { await navigator.clipboard.writeText(url); toast('Link copied'); } catch { toast('Copy the link from the box', 'info'); } };
   return (
     <div>
@@ -293,10 +296,21 @@ function ProceduresTab({ cfg, onSaved }: { cfg: any; onSaved: () => void }) {
   const add = () => setEdit({ name: '', active: true });
   const caps = [...new Set<string>(cfg.rooms.flatMap((r: any) => r.capabilities))];
   const [showOff, setShowOff] = useState(false); const off = useInactive(showOff); const rows = [...cfg.procedures, ...(showOff ? off.data?.procedures ?? [] : [])];
+  const columns: Col<any>[] = [
+    { key: 'name', label: 'Name', fixed: true, sort: (p) => p.name, cell: (p) => <span className={`font-medium ${p.active === false ? 'text-muted' : ''}`}>{p.name}{p.active === false && <> <Chip tone="rose">inactive</Chip></>}</span> },
+    { key: 'sessions', label: 'Sessions', cell: (p) => <><span className="font-medium">{sessionsOf(p).length}</span><span className="text-xs text-muted"> · {[...new Set(sessionsOf(p).map((x) => x.minutes))].join('/')} min{sessionsOf(p).length > 1 ? ` · every ${[...new Set(sessionsOf(p).slice(1).map((x) => x.gapDays))].join('/')} days` : ''}</span></> },
+    { key: 'room', label: 'Needs room with', cell: (p) => (p.requiredCapability ? <Chip>{p.requiredCapability}</Chip> : <span className="text-muted text-xs">Any</span>) },
+    { key: 'price', label: 'Price', align: 'right', cell: (p) => pricingText(p) },
+    { key: 'expiry', label: 'Expiry', cell: (p) => <span className="text-xs text-muted">{validText(p)}</span> },
+    { key: 'gst', label: 'GST', cell: (p) => <span className="text-xs text-muted">{p.taxRateBp ? `${p.taxRateBp / 100}%` : 'exempt'}</span> },
+    { key: 'rules', label: 'Rules', cell: (p) => p.requiresMainDoctor && <Chip tone="clay">doctor</Chip> },
+    { key: 'form', label: 'Form', cell: (p) => <button type="button" className="btn btn-sm" onClick={() => nav(`/settings/procedures/${p.id}/form`)}><Icon name="list" className="h-3.5 w-3.5" />Form</button> },
+    { key: 'act', label: '', fixed: true, align: 'right', cell: (p) => <button type="button" aria-label={`Edit ${p.name}`} className="btn btn-ghost btn-icon" onClick={() => setEdit(p)}><Icon name="edit" /></button> },
+  ];
   return (
     <Section title="Procedures" aside={<div className="flex items-center gap-3"><ShowInactive on={showOff} set={setShowOff} n={off.data?.procedures?.length} /><AddBtn label="Add procedure" onClick={add} /></div>}>
-      <table className="table"><thead><tr><th className="pl-4">Name</th><th>Sessions</th><th>Needs room with</th><th className="text-right">Price</th><th>Expiry</th><th>GST</th><th>Rules</th><th>Form</th><th /></tr></thead>
-        <tbody>{rows.map((p: any) => <tr key={p.id} className={p.active === false ? 'opacity-50' : ''}><td className="pl-4 font-medium">{p.name}{p.active === false && <> <Chip tone="rose">inactive</Chip></>}</td><td><span className="font-medium">{sessionsOf(p).length}</span><span className="text-xs text-muted"> · {[...new Set(sessionsOf(p).map((x) => x.minutes))].join('/')} min{sessionsOf(p).length > 1 ? ` · every ${[...new Set(sessionsOf(p).slice(1).map((x) => x.gapDays))].join('/')} days` : ''}</span></td><td>{p.requiredCapability ? <Chip>{p.requiredCapability}</Chip> : <span className="text-muted text-xs">Any</span>}</td><td className="text-right">{pricingText(p)}</td><td className="text-xs text-muted">{validText(p)}</td><td className="text-xs text-muted">{p.taxRateBp ? `${p.taxRateBp / 100}%` : 'exempt'}</td><td><div className="flex gap-1 flex-wrap">{p.requiresMainDoctor && <Chip tone="clay">doctor</Chip>}</div></td><td><button type="button" className="btn btn-sm" onClick={() => nav(`/settings/procedures/${p.id}/form`)}><Icon name="list" className="h-3.5 w-3.5" />Form</button></td><td className="text-right pr-3"><button aria-label="Edit" className="btn btn-ghost btn-icon" onClick={() => setEdit(p)}><Icon name="edit" /></button></td></tr>)}</tbody></table>
+      {showOff && off.isError && !off.data && <LoadError what="the inactive procedures" onRetry={() => off.refetch()} />}
+      <DataTable id="procedures" label="Procedures" rows={rows} rowKey={(p: any) => p.id} columns={columns} exportable={false} error={showOff && off.data ? off.error : null} onRetry={() => off.refetch()} empty={{ title: 'No procedures yet', hint: 'Add the first one with “Add procedure”.' }} />
       {edit && <ProcedureForm key={edit.id ?? 'new'} value={edit} cfg={cfg} onClose={() => setEdit(null)} onSaved={onSaved} />}
     </Section>
   );
@@ -311,6 +325,7 @@ function RoomsTab({ cfg, onSaved }: { cfg: any; onSaved: () => void }) {
   const [showOff, setShowOff] = useState(false); const off = useInactive(showOff); const rows = [...cfg.rooms, ...(showOff ? off.data?.rooms ?? [] : [])];
   return (
     <Section title={<>Rooms <span className="text-muted font-normal">· {cfg.rooms.length}</span></>} aside={<div className="flex items-center gap-3"><ShowInactive on={showOff} set={setShowOff} n={off.data?.rooms?.length} /><AddBtn label="Add room" onClick={add} /></div>}>
+      {showOff && off.isError && !off.data && <LoadError what="the inactive rooms" onRetry={() => off.refetch()} />}
       {rows.map((r: any) => <div key={r.id} className={`row ${r.active === false ? 'opacity-50' : ''}`}><div className="flex-1"><div className="text-sm font-medium">{r.name}{r.active === false && <> <Chip tone="rose">inactive</Chip></>}</div></div><div className="flex gap-1 flex-wrap">{r.capabilities.map((c: string) => <Chip key={c}>{c}</Chip>)}</div><button aria-label="Edit" className="btn btn-ghost btn-icon" onClick={() => setEdit({ ...r, newCap: '' })}><Icon name="edit" /></button></div>)}
       <div className="px-4 py-2 text-xs text-muted">Tick what each room has. A procedure is only booked into a room that has it.</div>
       {edit && (

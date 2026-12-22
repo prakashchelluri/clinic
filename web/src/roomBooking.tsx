@@ -46,12 +46,12 @@ export function RoomBooking({ cfg, at, booking, onClose }: { cfg: any; at: { roo
         </div>
         <div><label className="label" htmlFor="rb-note">Details (optional)</label><input id="rb-note" className="input" maxLength={200} placeholder="e.g. Pharma rep demo, AC service" value={note} onChange={(e) => setNote(e.target.value)} /></div>
         <div><label className="label" htmlFor="rb-pt">Patient (optional)</label>
-          {who ? <div className="flex items-center gap-2 rounded-[10px] border border-line px-3 py-2"><b className="flex-1 truncate text-[14px] font-semibold">{who.fullName}</b><button type="button" className="btn btn-sm" onClick={() => { setWho(null); setQ(''); }}>Change</button></div>
+          {who ? <div className="flex items-center gap-2 rounded-2xl border border-line px-3 py-2"><b className="flex-1 truncate text-base font-semibold">{who.fullName}</b><button type="button" className="btn btn-sm" onClick={() => { setWho(null); setQ(''); }}>Change</button></div>
             : <><input id="rb-pt" className="input" placeholder="Patient name, phone or P-number" value={q} onChange={(e) => setQ(e.target.value)} />
-              {found.isError && <div className="mt-1 text-[12.5px] text-rose" role="alert">{SEARCH_FAILED}</div>}
-              {(found.data ?? []).length > 0 && <div className="mt-1 overflow-hidden rounded-[10px] border border-line">{found.data.slice(0, 6).map((p: any) => (
+              {found.isError && <div className="mt-1 text-xs text-rose" role="alert">{SEARCH_FAILED}</div>}
+              {(found.data ?? []).length > 0 && <div className="mt-1 overflow-hidden rounded-2xl border border-line">{found.data.slice(0, 6).map((p: any) => (
                 <button key={p.id} type="button" className="flex w-full gap-2 border-t border-line px-3 py-2 text-left first:border-t-0 hover:bg-surface-2" onClick={() => setWho(p)}>
-                  <b className="font-semibold">{p.fullName}</b><span className="text-[12.5px] text-muted">{[p.patientNo, p.phone].filter(Boolean).join(' · ')}</span></button>))}</div>}</>}</div>
+                  <b className="font-semibold">{p.fullName}</b><span className="text-xs text-muted">{[p.patientNo, p.phone].filter(Boolean).join(' · ')}</span></button>))}</div>}</>}</div>
         <div className="flex items-center gap-2 border-t border-line pt-4">
           {booking && <button type="button" className="btn text-rose" onClick={cancel}>Cancel booking</button>}
           <span className="flex-1" />

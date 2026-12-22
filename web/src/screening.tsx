@@ -38,10 +38,10 @@ export function ScreenBlock({ lists, answers, onAnswers, history, onHistory, dis
         {lists.map((l) => (
           <div key={l.name}>
             {/* no "All the rest: No": a question nobody asked must reach the doctor as Not asked, never as a clinical No */}
-            <div className="mb-1.5 flex items-center gap-2 rounded-md bg-field px-2.5 py-1.5"><b className="text-[15px]">{l.name}</b><span className="ml-auto text-xs font-medium text-muted">{l.questions.filter((q) => answers[q.q]).length} of {l.questions.length}</span></div>
+            <div className="mb-1.5 flex items-center gap-2 rounded-md bg-field px-2.5 py-1.5"><b className="text-md">{l.name}</b><span className="ml-auto text-xs font-medium text-muted">{l.questions.filter((q) => answers[q.q]).length} of {l.questions.length}</span></div>
             <div className="grid gap-x-8 lg:grid-cols-2">
             {l.questions.map((q) => { const a = answers[q.q]; return (
-              <div key={q.q} className={`flex flex-wrap items-center gap-x-3 gap-y-1.5 border-t border-line/60 py-2 text-[14.5px] ${a?.a === 'yes' && q.detail ? 'lg:col-span-2' : ''}`}>
+              <div key={q.q} className={`flex flex-wrap items-center gap-x-3 gap-y-1.5 border-t border-line/60 py-2 text-base ${a?.a === 'yes' && q.detail ? 'lg:col-span-2' : ''}`}>
                 <span className="min-w-0 flex-1">{q.q}</span>
                 <YesNo label={q.q} value={a?.a} disabled={disabled} onChange={(v) => set(q.q, v ? { a: v, ...(v === 'yes' && a?.detail ? { detail: a.detail } : {}) } : undefined)} />
                 {a?.a === 'yes' && q.detail && <input aria-label={`${q.q} ${q.detail}`} className="input !py-1.5 text-sm basis-full" maxLength={120} placeholder={q.detail} value={a.detail ?? ''} disabled={disabled} onChange={(e) => set(q.q, { a: 'yes', detail: e.target.value })} />}
@@ -62,9 +62,9 @@ export function ScreeningCard({ complaintText, lists, answers, history, by }: { 
   if (!complaintText && !qs.length) return null;
   return (
     <div className="card-flat p-3.5" aria-label="Screening">
-      <div className="flex items-center"><span className="text-[11px] font-bold uppercase tracking-wider text-muted">Screening</span>{by && <span className="ml-auto text-xs text-muted">{by}</span>}</div>
-      {complaintText && <div className="mt-1 text-[15px] font-semibold leading-snug">{complaintText}</div>}
-      {yes.length > 0 && <ul className="mt-2 space-y-1 text-[14px]">{yes.map((q) => <li key={q.q}>• <b>{short(q.q)}</b>{answers[q.q].detail ? <span className="text-ink-2"> · {answers[q.q].detail}</span> : ''}</li>)}</ul>}
+      <div className="flex items-center"><span className="text-xs font-bold uppercase tracking-wider text-muted">Screening</span>{by && <span className="ml-auto text-xs text-muted">{by}</span>}</div>
+      {complaintText && <div className="mt-1 text-md font-semibold leading-snug">{complaintText}</div>}
+      {yes.length > 0 && <ul className="mt-2 space-y-1 text-base">{yes.map((q) => <li key={q.q}>• <b>{short(q.q)}</b>{answers[q.q].detail ? <span className="text-ink-2"> · {answers[q.q].detail}</span> : ''}</li>)}</ul>}
       {no.length > 0 && <div className="mt-2 text-xs text-muted">Answered No: {no.map((q) => short(q.q)).join(' · ')}</div>}
       {unasked.length > 0 && (yes.length > 0 || no.length > 0) && <div className="mt-1 text-xs text-amber">{unasked.length > 3 ? `${unasked.length} questions not asked` : `Not asked: ${unasked.map((q) => short(q.q)).join(' · ')}`}</div>}
     </div>

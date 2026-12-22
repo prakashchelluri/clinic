@@ -1,7 +1,7 @@
 import { useRef, useState } from 'react';
 import { useMutation, useQuery } from '@tanstack/react-query';
 import { get, patch, qc, errText } from './api';
-import { Floating, NumInput, fmtDate, toast } from './ui';
+import { Floating, LoadError, NumInput, fmtDate, toast } from './ui';
 
 /** The clinic's vitals, one list for check-in, the pad, past values and the printed prescription:
  *  the six every clinic knows, plus any the owner adds in Settings › Vitals. settings.vitals says which are taken. */
@@ -56,20 +56,20 @@ export function VitalsCard({ encounterId, patientId, details, heightCm, readOnly
         {VITALS.map((v) => { const cur = d[v.key]; const on = edit === v.key; const fl = on ? '' : vitalFlag(v.key, cur); return (
           <button key={v.key} type="button" disabled={readOnly} onClick={() => { if (!on) { setEdit(v.key); setVal(cur === undefined || cur === null ? '' : String(cur)); } }}
             title={fl ? `${v.label} ${fl}` : undefined} className={`flex min-w-[112px] items-baseline gap-1.5 rounded-lg border px-3 py-2 text-left ${fl ? 'border-rose/40 bg-rose-soft text-rose' : 'bg-surface'} ${on ? 'border-ink shadow-[0_0_0_3px_rgba(21,24,27,.08)]' : fl ? '' : 'border-line hover:border-muted'} ${readOnly ? 'cursor-default' : ''}`} aria-label={`${v.label}${cur !== undefined && cur !== null ? ` ${cur} ${v.unit}` : ', not recorded'}`}>
-            <span className={`text-[11px] font-semibold uppercase tracking-[.06em] ${fl ? 'text-rose' : 'text-muted'}`}>{v.label}{fl ? ` · ${fl}` : ''}</span>
-            {on ? (v.type === 'number' ? <NumInput autoFocus decimal={v.decimal} max={v.max} aria-label={v.label} className="w-14 bg-transparent text-[15px] font-semibold outline-none" value={val} onChange={(e) => setVal(e.target.value)} onBlur={() => commit(v.key)} onKeyDown={(e) => { if (e.key === 'Enter') commit(v.key); if (e.key === 'Escape') setEdit(null); }} />
-              : <input autoFocus aria-label={v.label} className="w-16 bg-transparent text-[15px] font-semibold outline-none" maxLength={v.key === 'bp' ? 9 : 20} placeholder={v.ph ?? ''} value={val} onChange={(e) => setVal(v.key === 'bp' ? e.target.value.replace(/[^\d/]/g, '') : e.target.value)} onBlur={() => commit(v.key)} onKeyDown={(e) => { if (e.key === 'Enter') commit(v.key); if (e.key === 'Escape') setEdit(null); }} />)
-              : <b className={`text-[15px] ${cur === undefined || cur === null || cur === '' ? 'font-normal text-muted' : ''}`}>{cur === undefined || cur === null || cur === '' ? '—' : cur}</b>}
+            <span className={`text-xs font-semibold uppercase tracking-[.06em] ${fl ? 'text-rose' : 'text-muted'}`}>{v.label}{fl ? ` · ${fl}` : ''}</span>
+            {on ? (v.type === 'number' ? <NumInput autoFocus decimal={v.decimal} max={v.max} aria-label={v.label} className="w-14 bg-transparent text-md font-semibold outline-none" value={val} onChange={(e) => setVal(e.target.value)} onBlur={() => commit(v.key)} onKeyDown={(e) => { if (e.key === 'Enter') commit(v.key); if (e.key === 'Escape') setEdit(null); }} />
+              : <input autoFocus aria-label={v.label} className="w-16 bg-transparent text-md font-semibold outline-none" maxLength={v.key === 'bp' ? 9 : 20} placeholder={v.ph ?? ''} value={val} onChange={(e) => setVal(v.key === 'bp' ? e.target.value.replace(/[^\d/]/g, '') : e.target.value)} onBlur={() => commit(v.key)} onKeyDown={(e) => { if (e.key === 'Enter') commit(v.key); if (e.key === 'Escape') setEdit(null); }} />)
+              : <b className={`text-md ${cur === undefined || cur === null || cur === '' ? 'font-normal text-muted' : ''}`}>{cur === undefined || cur === null || cur === '' ? '—' : cur}</b>}
             {cur !== undefined && cur !== null && cur !== '' && !on && v.unit && <span className="text-xs text-muted">{v.unit}</span>}
           </button>); })}
-        {bmi !== null && <div className={`flex min-w-[112px] items-baseline gap-1.5 rounded-lg border px-3 py-2 ${vitalFlag('bmi', bmi) ? 'border-rose/40 bg-rose-soft text-rose' : 'border-line bg-surface-2'}`}><span className={`text-[11px] font-semibold uppercase tracking-[.06em] ${vitalFlag('bmi', bmi) ? 'text-rose' : 'text-muted'}`}>BMI{vitalFlag('bmi', bmi) ? ` · ${vitalFlag('bmi', bmi)}` : ''}</span><b className="text-[15px]">{bmi}</b><span className={`chip ${bmi >= 25 || bmi < 18.5 ? 'chip-amber' : 'chip-sage'}`}>{bmiWord(bmi)}</span></div>}
+        {bmi !== null && <div className={`flex min-w-[112px] items-baseline gap-1.5 rounded-lg border px-3 py-2 ${vitalFlag('bmi', bmi) ? 'border-rose/40 bg-rose-soft text-rose' : 'border-line bg-surface-2'}`}><span className={`text-xs font-semibold uppercase tracking-[.06em] ${vitalFlag('bmi', bmi) ? 'text-rose' : 'text-muted'}`}>BMI{vitalFlag('bmi', bmi) ? ` · ${vitalFlag('bmi', bmi)}` : ''}</span><b className="text-md">{bmi}</b><span className={`chip ${bmi >= 25 || bmi < 18.5 ? 'chip-amber' : 'chip-sage'}`}>{bmiWord(bmi)}</span></div>}
         <button ref={anchor} type="button" className="btn btn-ghost btn-sm self-center" aria-expanded={past} onClick={() => setPast(!past)}>Past values</button>
       </div>
       <Floating anchor={anchor} open={past} onClose={() => setPast(false)} width={Math.min(140 + (VITALS.length + 1) * 92, 900)}>
         <div className="overflow-x-auto p-2">
-          <div className="mb-2 text-[13px] font-semibold">Past values <span className="font-normal text-muted">· newest first, in the order they are taken</span></div>
-          {hist.isLoading ? <div className="text-xs text-muted">Loading…</div> : rows.length === 0 ? <div className="text-xs text-muted">No earlier visits with vitals.</div> : (
-            <table className="w-full text-[12.5px]"><thead><tr><th className="py-1 text-left text-[11px] font-semibold uppercase tracking-[.06em] text-muted">Date</th>{[...VITALS.map((v) => v.label), 'BMI'].map((l) => <th key={l} className="px-2 py-1 text-left text-[11px] font-semibold uppercase tracking-[.06em] text-muted">{l}</th>)}</tr></thead>
+          <div className="mb-2 text-sm font-semibold">Past values <span className="font-normal text-muted">· newest first, in the order they are taken</span></div>
+          {hist.isError && !hist.data ? <LoadError what="the past values" onRetry={() => hist.refetch()} className="!py-2" /> : hist.isLoading ? <div className="text-xs text-muted">Loading…</div> : rows.length === 0 ? <div className="text-xs text-muted">No earlier visits with vitals.</div> : (
+            <table className="w-full text-xs"><thead><tr><th className="py-1 text-left text-xs font-semibold uppercase tracking-[.06em] text-muted">Date</th>{[...VITALS.map((v) => v.label), 'BMI'].map((l) => <th key={l} className="px-2 py-1 text-left text-xs font-semibold uppercase tracking-[.06em] text-muted">{l}</th>)}</tr></thead>
               <tbody>{rows.slice(0, 6).map((r: any) => { const b = bmiOf(r.weight_kg, r.height_cm); return (
                 <tr key={r.day} className="border-t border-line"><td className="whitespace-nowrap py-1.5 text-muted">{fmtDate(r.day)}</td>
                   {VITALS.map((v) => <td key={v.key} className="whitespace-nowrap px-2 py-1.5 tabular-nums">{r[v.key] == null || r[v.key] === '' ? <span className="text-muted">—</span> : <><b>{r[v.key]}</b>{v.unit && <span className="text-xs text-muted"> {v.unit}</span>}</>}</td>)}

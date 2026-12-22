@@ -8,10 +8,10 @@ import { pollEvery } from './live';
 import { blockedTests, whyNot, type LabTest, type TestState } from './testPricing';
 
 /** The clinic's tests. Read again every half minute, so a price set on another computer reaches the desk by itself. */
-const useLabQuery = (enabled: boolean) => useQuery<{ tests: LabTest[] }>({ queryKey: ['lab-tests'], queryFn: () => get('/lab-tests'), refetchInterval: pollEvery(30_000), staleTime: 0, enabled });
-export const useLabTests = (enabled = true) => useLabQuery(enabled).data?.tests;
+export const useLabTestsQuery = (enabled = true) => useQuery<{ tests: LabTest[] }>({ queryKey: ['lab-tests'], queryFn: () => get('/lab-tests'), refetchInterval: pollEvery(30_000), staleTime: 0, enabled });
+export const useLabTests = (enabled = true) => useLabTestsQuery(enabled).data?.tests;
 /** The retry to offer when the list never loaded: without it a test that can be billed would look like one that cannot. */
-export function useLabTestsError() { const q = useLabQuery(true); return q.isError && !q.data ? () => void q.refetch() : undefined; }
+export function useLabTestsError() { const q = useLabTestsQuery(); return q.isError && !q.data ? () => void q.refetch() : undefined; }
 
 export function BlockedTests({ states, patientName }: { states: TestState[]; patientName: string }) {
   const nav = useNavigate();
@@ -22,7 +22,7 @@ export function BlockedTests({ states, patientName }: { states: TestState[]; pat
   const blocked = blockedTests(states);
   if (!blocked) return null;
   return (
-    <div className="w-full rounded-xl bg-amber-soft p-3 text-[13px]" role="status">
+    <div className="w-full rounded-xl bg-amber-soft p-3 text-sm" role="status">
       <div><b className="text-amber">{blocked.none ? 'Test payment blocked' : 'Action required'}</b> · {blocked.text}</div>
       {!blocked.none && <div className="text-xs text-muted">The other tests can be paid now.</div>}
       <ul className="mt-1.5 space-y-1">{blocked.bad.map((s) => <li key={s.name} className="flex flex-wrap items-center gap-2">

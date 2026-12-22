@@ -4,7 +4,8 @@ import { useMutation, useQuery } from '@tanstack/react-query';
 import { useOutletContext } from 'react-router';
 import { get, post, qc, errText, NO_WHATSAPP } from './api';
 import { can } from './App';
-import { fmtTime, Drawer, Chip, Icon, MoneyInput, Section, money, toPaise, toast, fmtDate } from './ui';
+import { fmtTime, Drawer, Chip, Icon, MoneyInput, Section, money, toPaise, toast, fmtDate, LoadError } from './ui';
+import { Stale } from './table';
 import { TakePayment, CollectButton, treatmentOf } from './takePayment';
 import { InvoiceView, printInvoice } from './billing';
 import { openPrint } from './printPreview';
@@ -39,24 +40,24 @@ function Standing({ canWrite, c, courses, patientId, patientName, onView, onBook
         {c.removedPaise > 0 && <Line k="Sessions removed" v={`−${money(c.removedPaise)}`} />}
         {c.paidPaise > 0 && <Line k="Paid" v={money(c.paidPaise)} strong={!owing} />}
         {owing > 0 && <Line k="Due" v={money(owing)} strong cls="text-amber" />}
-        {c.expired && <div className="pt-1 text-[13px] text-rose">Expired on {day(c.validUntil)}: sessions not done can only be refunded</div>}
-        {c.waitingOffPaise > 0 && <div className="pt-1 text-[12.5px] text-muted">{money(c.waitingOffPaise)} of it is a discount awaiting approval</div>}
-        {whole.group.length > 1 && whole.collectPaise > 0 && <div className="pt-1 text-[12.5px] text-muted">The {c.packageName} package is billed whole: {whole.group.length} procedures together</div>}
+        {c.expired && <div className="pt-1 text-sm text-rose">Expired on {day(c.validUntil)}: sessions not done can only be refunded</div>}
+        {c.waitingOffPaise > 0 && <div className="pt-1 text-xs text-muted">{money(c.waitingOffPaise)} of it is a discount awaiting approval</div>}
+        {whole.group.length > 1 && whole.collectPaise > 0 && <div className="pt-1 text-xs text-muted">The {c.packageName} package is billed whole: {whole.group.length} procedures together</div>}
         <CollectButton patientId={patientId} patientName={patientName} recommendationId={c.recommendationId} amountPaise={whole.collectPaise} className="btn btn-primary mt-2 w-full justify-center" />
         {(c.invoices ?? []).map((b: any) => <div key={b.id} className="mt-3 flex items-center gap-3 border-t border-line pt-3">
-          <div className="min-w-0 flex-1"><button type="button" className="font-semibold text-clay hover:underline" onClick={() => onView(b.id)}>{b.invoiceNo}</button><div className="text-[12.5px] text-muted">{[day(b.at), b.methods.map((m: string) => MODE[m] ?? m).join(' + ')].filter(Boolean).join(' · ')}</div></div>
+          <div className="min-w-0 flex-1"><button type="button" className="font-semibold text-clay hover:underline" onClick={() => onView(b.id)}>{b.invoiceNo}</button><div className="text-xs text-muted">{[day(b.at), b.methods.map((m: string) => MODE[m] ?? m).join(' + ')].filter(Boolean).join(' · ')}</div></div>
           <button type="button" className="btn btn-sm" onClick={() => printInvoice(b.id)}><Icon name="print" className="h-4 w-4" />Print invoice</button></div>)}
       </section>
       <section className="rounded-xl border border-line px-4 py-3 text-sm" aria-label="Sessions">
-        <div className="mb-1 flex items-center justify-between"><b>Sessions</b><span className="text-[12.5px] text-muted">{c.doneSittings} of {c.sittings} done</span></div>
+        <div className="mb-1 flex items-center justify-between"><b>Sessions</b><span className="text-xs text-muted">{c.doneSittings} of {c.sittings} done</span></div>
         {rows.map(({ n, s }) => <div key={n} className="flex items-center gap-3 border-t border-line py-2.5">
           <span className="grid h-6 w-6 shrink-0 place-items-center rounded-full bg-paper-2 text-xs font-semibold">{n}</span>
-          <div className="min-w-0 flex-1"><div className="font-medium">{s ? `${day(s.day)} · ${fmtTime(s.startTime)}` : 'Not booked yet'}</div>{s && <div className="text-[12.5px] text-muted">{SESSION[s.state] ?? s.state}</div>}</div>
+          <div className="min-w-0 flex-1"><div className="font-medium">{s ? `${day(s.day)} · ${fmtTime(s.startTime)}` : 'Not booked yet'}</div>{s && <div className="text-xs text-muted">{SESSION[s.state] ?? s.state}</div>}</div>
           {canWrite && s?.state === 'confirmed' && <button type="button" className="btn btn-sm" onClick={() => onMove(s)}>Reschedule</button>}
           {canWrite && n === nextEmpty && !c.expired && <button type="button" className="btn btn-sm" onClick={onBook}>Book session {n}</button>}
         </div>)}
       </section>
-      <div className="text-[12.5px] text-muted">{c.priceSource === 'doctor' ? `Price set by ${c.priceBy ?? 'the doctor'}` : c.priceSource === 'estimate' ? 'Price from the accepted estimate' : c.priceSource === 'package' ? `Share of the ${c.packageName ?? 'clinic'} package price` : 'Standard price'}. Agreed by the patient on {day(c.createdAt)}{c.agreedBy ? `, recorded by ${c.agreedBy}` : ''}.{c.validUntil && !c.expired ? ` Valid till ${day(c.validUntil)}.` : ''}</div>
+      <div className="text-xs text-muted">{c.priceSource === 'doctor' ? `Price set by ${c.priceBy ?? 'the doctor'}` : c.priceSource === 'estimate' ? 'Price from the accepted estimate' : c.priceSource === 'package' ? `Share of the ${c.packageName ?? 'clinic'} package price` : 'Standard price'}. Agreed by the patient on {day(c.createdAt)}{c.agreedBy ? `, recorded by ${c.agreedBy}` : ''}.{c.validUntil && !c.expired ? ` Valid till ${day(c.validUntil)}.` : ''}</div>
     </>
   );
 }
@@ -122,7 +123,8 @@ export function CourseDialog({ rec, patientId, patientName, onClose, payNow }: {
   if (paying) return <TakePayment patientId={patientId} patientName={patientName} ahead={{ recommendationId: rec.id }} onClose={() => { setPaying(false); refresh(); if (payNow) onClose(); }} />;
   return (
     <Drawer title={rec.procedure ?? 'Procedure'} subtitle={`${patientName} · ${c?.sittings ?? sittings} sessions planned`} onClose={onClose} width="max-w-lg">
-      {!cs.data ? <div className="text-sm text-muted">Loading…</div> : !c && !canWrite ? <div className="text-sm text-muted">The price is not agreed with the patient yet. Reception records it.</div> : !c ? (
+      {cs.isError && cs.data && <Stale className="mb-3" onRetry={() => cs.refetch()} />}
+      {!cs.data ? (cs.isError ? <LoadError what="this procedure" onRetry={() => cs.refetch()} /> : <div className="text-sm text-muted">Loading…</div>) : !c && !canWrite ? <div className="text-sm text-muted">The price is not agreed with the patient yet. Reception records it.</div> : !c ? (
         <div className="space-y-4">
           {noPrice ? <div className="rounded-xl border border-line p-3 space-y-2">
             <div className="text-sm"><b>No price yet.</b> The doctor did not set one and the price list has none. Enter the price for all {sittings} sessions.</div>
@@ -131,8 +133,9 @@ export function CourseDialog({ rec, patientId, patientName, onClose, payNow }: {
           </div> : <>
           <div className="text-sm">Price: <b>{money(list)}</b> for {sittings} sessions{pk ? <>, its share of the <b>{pk.name}</b> package ({money(pk.pricePaise)} for all its procedures, full price {money(pk.listPaise)}). Agreeing records the whole package.</> : custom ? <>, <b>set by the doctor</b>.</> : ` (${money(proc?.pricePaise ?? 0)} each), the standard price.`}</div>
           <div className="rounded-xl border border-line p-3 space-y-2">
-            <div className="flex flex-wrap items-center gap-2 text-sm"><b>Estimate</b>{quotes[0] ? <Chip tone={quotes[0].state === 'open' ? 'sky' : quotes[0].state === 'expired' ? 'rose' : ''}>{quotes[0].number} · {money(quotes[0].totalPaise)} · {({ open: 'Shared', agreed: 'Accepted', declined: 'Declined', expired: 'Expired', replaced: 'Replaced' } as Record<string, string>)[quotes[0].state] ?? quotes[0].state}{quotes[0].state === 'open' ? ` · valid to ${fmtDate(quotes[0].validUntil)}` : ''}</Chip> : <span className="text-muted">None made yet</span>}
+            <div className="flex flex-wrap items-center gap-2 text-sm"><b>Estimate</b>{quotes[0] ? <Chip tone={quotes[0].state === 'open' ? 'sky' : quotes[0].state === 'expired' ? 'rose' : ''}>{quotes[0].number} · {money(quotes[0].totalPaise)} · {({ open: 'Shared', agreed: 'Accepted', declined: 'Declined', expired: 'Expired', replaced: 'Replaced' } as Record<string, string>)[quotes[0].state] ?? quotes[0].state}{quotes[0].state === 'open' ? ` · valid to ${fmtDate(quotes[0].validUntil)}` : ''}</Chip> : <span className="text-muted">{qs.isError ? '—' : 'None made yet'}</span>}
               {quotes[0] && <button type="button" className="btn btn-ghost btn-sm" onClick={() => printQuote(quotes[0].id)}><Icon name="print" className="h-3.5 w-3.5" />Print</button>}</div>
+            {qs.isError && <LoadError what="the estimates made so far" onRetry={() => qs.refetch()} className="!py-2" />}
             {quotes[0]?.state === 'expired' && <div className="text-xs text-rose">This estimate has run out. Call the patient or make a new one.</div>}
             {mayDiscount && !pk && <div><span className="label">Discount</span><div className="flex items-center gap-1.5"><input aria-label="Discount" className="input !w-28" inputMode="decimal" placeholder="0" value={off} onChange={(e) => setOff(e.target.value.replace(/[^\d.]/g, '').replace(/(\..*)\./g, '$1'))} />{([['pct', '%'], ['rs', '₹']] as const).map(([v, l]) => <button key={v} type="button" aria-pressed={offUnit === v} className={`toggle-opt !py-1 ${offUnit === v ? 'on' : ''}`} onClick={() => setOffUnit(v)}>{l}</button>)}<span className="text-sm">{offPaise ? <>Final <b>{money(Math.max(0, list - offPaise))}</b></> : null}</span></div>{offBad && offPaise > 0 && <div className="mt-1 text-xs text-rose">{offBad}</div>}</div>}
             <div className="flex flex-wrap items-center gap-1.5 text-sm"><span className="text-muted">Valid for</span>{[7, 15, 30].map((n) => <button key={n} type="button" className={`toggle-opt !py-1 ${days === n ? 'on' : ''}`} onClick={() => setDays(n)}>{n} days</button>)}</div>
@@ -161,9 +164,11 @@ export function CourseDialog({ rec, patientId, patientName, onClose, payNow }: {
 export function CoursesCard({ patientId, patientName }: { patientId: string; patientName: string }) {
   const { cfg } = useOutletContext<any>(); const cs = useCourses(patientId); const [open, setOpen] = useState<any>(null);
   const courses: any[] = cs.data ?? [];
+  if (cs.isError && !cs.data) return <Section title="Courses" delay={150}><LoadError what="the courses" onRetry={() => cs.refetch()} /></Section>;
   if (!courses.length) return null;
   return (
     <Section title="Courses" delay={150}>
+      {cs.isError && <Stale onRetry={() => cs.refetch()} />}
       {courses.map((c) => { const name = cfg?.procedures?.find((p: any) => p.id === c.procedureId)?.name;
         return <div key={c.id} className="row"><div className="min-w-0 flex-1"><div className="text-sm font-medium">{name ?? 'Procedure'}{c.packageName && <span className="ml-1.5 text-xs font-normal text-clay-ink">{c.packageName} package</span>}{c.expired && <span className="ml-1.5 text-xs font-normal text-rose">Expired</span>}</div><div className="text-xs text-muted">{c.doneSittings} of {c.sittings} done · {c.invoiced ? `${money(c.stillToPayPaise)} still to pay` : 'not invoiced yet'}</div></div>
           <button className="btn btn-sm" onClick={() => setOpen({ id: c.recommendationId, procedureId: c.procedureId, procedure: name, sittings: c.sittings })}>Open</button></div>; })}

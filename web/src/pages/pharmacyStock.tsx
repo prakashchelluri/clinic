@@ -30,7 +30,7 @@ const withGst = (a: number, bp: number) => a + Math.round((a * bp) / 10000);
 export function Failed({ q, what }: { q: { isError: boolean; data: unknown; refetch: () => unknown }; what: string }) {
   if (!q.isError) return null;
   if (q.data === undefined) return <LoadError what={what} onRetry={() => q.refetch()} />;
-  return <div role="alert" className="flex flex-wrap items-center gap-2 rounded-[8px] bg-amber-soft px-3 py-2 text-[12.5px] font-semibold text-amber">Couldn't refresh {what}. What you see may be out of date.<button type="button" className="underline" onClick={() => q.refetch()}>Retry</button></div>;
+  return <div role="alert" className="flex flex-wrap items-center gap-2 rounded-xl bg-amber-soft px-3 py-2 text-xs font-semibold text-amber">Couldn't refresh {what}. What you see may be out of date.<button type="button" className="underline" onClick={() => q.refetch()}>Retry</button></div>;
 }
 /** A server-paged list's own download: every row the filters leave, not only the page on screen. Audited like any export. */
 function ExportAll({ url, name, columns }: { url: string; name: string; columns: Col<any>[] }) {
@@ -95,8 +95,8 @@ function StockTab({ sp, go }: { sp: URLSearchParams; go: Go }) {
   const reviews: any[] = figures.data?.reviews ?? []; const t = figures.data?.tiles;
   const columns: Col<any>[] = [
     { key: 'name', label: 'Medicine', fixed: true, sort: (i) => i.name.toLowerCase(), csv: (i) => i.name, cell: (i) => <div className="flex min-w-[220px] items-center gap-3"><span className={`grid h-8 w-8 shrink-0 place-items-center rounded-full ${i.onHand <= 0 ? 'bg-rose-soft text-rose' : 'bg-clay-soft text-clay-ink'}`}><Icon name="pill" className="h-3.5 w-3.5" /></span>
-      <span><b className="block">{i.name}{i.notChecked && <span title="No generic name or drug group, so the allergy check cannot match it"><Chip className="ml-2">Not checked</Chip></span>}</b><span className="text-[12px] text-muted">{['tab', 'cap'].includes(i.form) ? `strip of ${i.packSize}` : i.form ?? ''} · MRP {money(i.mrpPaise)}{i.free90 ? ` · ${i.free90} free in 90 days` : ''}</span></span></div> },
-    { key: 'onhand', label: 'On hand', align: 'right', sort: (i) => i.onHand, csv: (i) => i.onHand, cell: (i) => <div className="font-semibold"><span className="inline-flex items-center gap-3"><span className="h-1.5 w-24 overflow-hidden rounded-full bg-paper-2" aria-hidden><span className={`bar-grow block h-full rounded-full ${i.onHand <= 0 ? 'bg-rose' : i.onHand <= i.reorderLevel ? 'bg-[#E39A1D]' : 'bg-clay'}`} style={{ width: `${Math.max(i.onHand > 0 ? 4 : 0, Math.min(100, (i.onHand / Math.max(1, i.reorderLevel * 3)) * 100))}%` }} /></span><span className={`w-10 ${i.onHand <= 0 ? 'text-rose' : i.onHand <= i.reorderLevel ? 'text-amber' : ''}`}>{i.onHand}</span></span>{i.expired > 0 && <div className="text-[12px] font-normal text-rose">+{i.expired} expired</div>}</div> },
+      <span><b className="block">{i.name}{i.notChecked && <span title="No generic name or drug group, so the allergy check cannot match it"><Chip className="ml-2">Not checked</Chip></span>}</b><span className="text-xs text-muted">{['tab', 'cap'].includes(i.form) ? `strip of ${i.packSize}` : i.form ?? ''} · MRP {money(i.mrpPaise)}{i.free90 ? ` · ${i.free90} free in 90 days` : ''}</span></span></div> },
+    { key: 'onhand', label: 'On hand', align: 'right', sort: (i) => i.onHand, csv: (i) => i.onHand, cell: (i) => <div className="font-semibold"><span className="inline-flex items-center gap-3"><span className="h-1.5 w-24 overflow-hidden rounded-full bg-paper-2" aria-hidden><span className={`bar-grow block h-full rounded-full ${i.onHand <= 0 ? 'bg-rose' : i.onHand <= i.reorderLevel ? 'bg-[#E39A1D]' : 'bg-clay'}`} style={{ width: `${Math.max(i.onHand > 0 ? 4 : 0, Math.min(100, (i.onHand / Math.max(1, i.reorderLevel * 3)) * 100))}%` }} /></span><span className={`w-10 ${i.onHand <= 0 ? 'text-rose' : i.onHand <= i.reorderLevel ? 'text-amber' : ''}`}>{i.onHand}</span></span>{i.expired > 0 && <div className="text-xs font-normal text-rose">+{i.expired} expired</div>}</div> },
     { key: 'reorder', label: 'Reorder at', align: 'right', sort: (i) => i.reorderLevel, csv: (i) => i.reorderLevel, cell: (i) => i.reorderLevel },
     { key: 'batches', label: 'Batches', align: 'right', hideOnPhone: true, sort: (i) => i.batches, csv: (i) => i.batches, cell: (i) => i.batches },
     { key: 'next', label: 'Expires first', sort: (i) => i.nearestExpiry ?? '9999', csv: (i) => i.nearestExpiry, cell: (i) => i.nearestExpiry ? (i.status === 'expiring' ? <Chip tone="rose">exp {exp(i.nearestExpiry)}</Chip> : <span className="text-muted">exp {exp(i.nearestExpiry)}</span>) : '—' },
@@ -120,7 +120,7 @@ function StockTab({ sp, go }: { sp: URLSearchParams; go: Go }) {
         server={{ total: list.data?.total ?? 0 }} exportable={false} loading={list.isLoading} error={list.error} onRetry={() => list.refetch()}
         onRow={(i: any) => go({ tab: 'stock', item: i.id })} filters={[SHOW]} search={{ placeholder: 'Find a medicine by name or barcode' }}
         empty={sp.get('q') || filterValue(sp, SHOW) !== 'all' ? { title: 'No medicine matches' } : { title: 'No medicines yet', hint: 'Add a medicine, then receive a delivery to put it on the shelf.' }}
-        toolbar={<><ExportAll url={url} name={`stock-${today()}`} columns={columns} />{keeps && <button type="button" className="btn btn-primary btn-sm" onClick={() => setAdding(true)}><Icon name="plus" className="h-3.5 w-3.5" />Add medicine</button>}{t?.count && <button type="button" className="text-[12.5px] text-muted hover:text-ink" onClick={() => go({ tab: 'stock', count: t.count.id })}>Last count {t.count.docNo} · {t.count.status === 'closed' ? 'done' : t.count.status === 'open' ? 'open' : `${t.count.gapLines} gap${t.count.gapLines === 1 ? '' : 's'}`} · {fmtDate(t.count.at)}</button>}</>} />
+        toolbar={<><ExportAll url={url} name={`stock-${today()}`} columns={columns} />{keeps && <button type="button" className="btn btn-primary btn-sm" onClick={() => setAdding(true)}><Icon name="plus" className="h-3.5 w-3.5" />Add medicine</button>}{t?.count && <button type="button" className="text-xs text-muted hover:text-ink" onClick={() => go({ tab: 'stock', count: t.count.id })}>Last count {t.count.docNo} · {t.count.status === 'closed' ? 'done' : t.count.status === 'open' ? 'open' : `${t.count.gapLines} gap${t.count.gapLines === 1 ? '' : 's'}`} · {fmtDate(t.count.at)}</button>}</>} />
       {review && <DecisionDialog id={review} onClose={() => setReview(null)} />}
       {adding && <MedicineDrawer value={blankMedicine()} onClose={() => setAdding(false)} onSaved={(m) => m?.id && go({ tab: 'stock', item: m.id })} />}
     </div>
@@ -142,7 +142,7 @@ function BatchesTab({ sp, go }: { sp: URLSearchParams; go: Go }) {
   const columns: Col<any>[] = [
     { key: 'name', label: 'Medicine', fixed: true, sort: (b) => b.name, csv: (b) => b.name, cell: (b) => <b>{b.name}</b> },
     { key: 'batch', label: 'Batch', sort: (b) => b.batchNo, csv: (b) => b.batchNo, cell: (b) => b.batchNo },
-    { key: 'expiry', label: 'Expiry', sort: (b) => b.expiry, csv: (b) => b.expiry, cell: (b) => { const left = daysBetween(today(), b.expiry); return <span className="whitespace-nowrap">{fmtDate(b.expiry)}<small className="block text-[12px] text-muted">{left < 0 ? `${-left} days ago` : `${left} days left`}</small></span>; } },
+    { key: 'expiry', label: 'Expiry', sort: (b) => b.expiry, csv: (b) => b.expiry, cell: (b) => { const left = daysBetween(today(), b.expiry); return <span className="whitespace-nowrap">{fmtDate(b.expiry)}<small className="block text-xs text-muted">{left < 0 ? `${-left} days ago` : `${left} days left`}</small></span>; } },
     // the bar runs from delivery to expiry; the filled part is the time already gone
     { key: 'life', label: 'Shelf life used', hideOnPhone: true, cell: (b) => { const all = Math.max(1, daysBetween(b.at.slice(0, 10), b.expiry)); const used = Math.max(3, Math.min(100, (daysBetween(b.at.slice(0, 10), today()) / all) * 100)); return <span className="block h-1.5 w-28 overflow-hidden rounded-full bg-paper-2" aria-hidden><span className={`bar-grow block h-full rounded-full ${b.state === 'expired' ? 'bg-rose' : b.state === 'soon' ? 'bg-[#E39A1D]' : 'bg-clay'}`} style={{ width: `${used}%` }} /></span>; } },
     { key: 'order', label: 'Leaves shelf', align: 'right', csv: (b) => b.order, cell: (b) => (b.order === 1 ? 'First' : b.order ?? '—') },
@@ -160,12 +160,12 @@ function BatchesTab({ sp, go }: { sp: URLSearchParams; go: Go }) {
           toolbar={<ExportAll url={url} name={`batches-${today()}`} columns={columns} />} />
       </div>
       <section className="card anim-fade-up" style={{ animationDelay: '80ms' }}>
-        <div className="card-title">Expired on the shelf</div><div className="text-[12.5px] text-muted">The counter will not sell these. Take them off, or return them to the vendor from the medicine.</div>
+        <div className="card-title">Expired on the shelf</div><div className="text-xs text-muted">The counter will not sell these. Take them off, or return them to the vendor from the medicine.</div>
         <Failed q={off} what="expired stock" />
-        {off.isLoading ? <Skeleton rows={3} /> : !off.data ? null : expired.length === 0 ? <div className="mt-4 rounded-[16px] bg-surface-2 p-4 text-center text-[13px] text-muted">Nothing expired on the shelf.</div>
-          : <div className="mt-3 space-y-2">{expired.map((b) => <div key={b.id} className="flex items-center gap-3 rounded-[16px] bg-surface-2 p-3 shadow-[var(--ring)]">
-            <span className="grid h-10 w-10 shrink-0 place-items-center rounded-[12px] bg-rose-soft text-center text-[10.5px] font-bold leading-tight text-rose">{b.qty}<br />Out</span>
-            <button type="button" className="min-w-0 flex-1 text-left" onClick={() => go({ tab: 'stock', item: b.medicineId })}><b className="block truncate text-[13px] hover:underline">{b.name}</b><small className="block truncate text-[11.5px] text-muted">{b.batchNo} · expired {fmtDate(b.expiry)} · {money(b.qty * b.costPaise)} at cost</small></button>
+        {off.isLoading ? <Skeleton rows={3} /> : !off.data ? null : expired.length === 0 ? <div className="mt-4 rounded-3xl bg-surface-2 p-4 text-center text-sm text-muted">Nothing expired on the shelf.</div>
+          : <div className="mt-3 space-y-2">{expired.map((b) => <div key={b.id} className="flex items-center gap-3 rounded-3xl bg-surface-2 p-3 shadow-[var(--ring)]">
+            <span className="grid h-10 w-10 shrink-0 place-items-center rounded-3xl bg-rose-soft text-center text-xs font-bold leading-tight text-rose">{b.qty}<br />Out</span>
+            <button type="button" className="min-w-0 flex-1 text-left" onClick={() => go({ tab: 'stock', item: b.medicineId })}><b className="block truncate text-sm hover:underline">{b.name}</b><small className="block truncate text-xs text-muted">{b.batchNo} · expired {fmtDate(b.expiry)} · {money(b.qty * b.costPaise)} at cost</small></button>
             {can(perms, 'stock.approve') && <button type="button" className="btn btn-sm" disabled={adjust.isPending} onClick={async () => { if (await ask({ title: `Take ${b.qty} of ${b.name} off the shelf?`, body: `Batch ${b.batchNo}, expired ${fmtDate(b.expiry)}. Stock goes down by ${b.qty} with the reason "Expired".`, confirmLabel: 'Take off the shelf' })) adjust.mutate(b); }}>Take off</button>}
             {can(perms, 'stock.write') && <button type="button" className="btn btn-sm btn-primary" title="Send it back to the vendor for credit" onClick={() => setReturning(b)}>Return</button>}
           </div>)}</div>}
@@ -198,7 +198,7 @@ export function DecisionDialog({ id, onClose }: { id: string; onClose: () => voi
           {([['owe', 'Pay the bill, vendor owes the free units', `${short} unit${short === 1 ? '' : 's'} go on this vendor's owed list and are checked on the next delivery.`],
             ['debit', `Pay agreed rate; ask vendor to return ${money(extra)}`, 'The free units go on the owed list.'],
             ['accept', 'Accept everything as billed', 'No owed list, no debit note. Needs a reason.']] as const).map(([k, l, h]) => (
-            <label key={k} className={`flex cursor-pointer gap-3 rounded-[10px] border px-4 py-3 ${choice === k ? 'border-ink-2 bg-[#E9EBEF]' : 'border-line bg-surface'}`}><input type="radio" name="decision" className="mt-1 accent-clay" checked={choice === k} onChange={() => setChoice(k)} /><span><b>{l}</b><div className={`text-xs text-muted`}>{h}</div></span></label>))}
+            <label key={k} className={`flex cursor-pointer gap-3 rounded-2xl border px-4 py-3 ${choice === k ? 'border-ink-2 bg-[#E9EBEF]' : 'border-line bg-surface'}`}><input type="radio" name="decision" className="mt-1 accent-clay" checked={choice === k} onChange={() => setChoice(k)} /><span><b>{l}</b><div className={`text-xs text-muted`}>{h}</div></span></label>))}
           <label className="block"><span className="label">Reason {choice === 'accept' ? '' : '(optional)'}</span><input className="input" value={reason} maxLength={200} onChange={(e) => setReason(e.target.value)} /></label>
         </div> : <div className="text-sm text-muted">Waiting for the owner to decide.</div>)
           : d.decision && <div className="text-sm">Decided by {d.decision.by}: <b>{d.decision.choice === 'owe' ? 'vendor owes the free units' : d.decision.choice === 'debit' ? `ask vendor to return ${money(d.decision.debitPaise ?? 0)}` : 'accepted as billed'}</b>{d.decision.reason ? ` · ${d.decision.reason}` : ''}</div>}
@@ -230,7 +230,7 @@ function ItemView({ id, go }: { id: string; go: Go }) {
   return (
     <div className="space-y-4">
       <div className="flex flex-wrap items-end gap-3">
-        <div className="mr-auto"><button className="text-sm text-muted hover:text-ink" onClick={() => go({ tab: 'stock' })}>← Stock</button><h2 className="text-[18px] font-semibold">{m.name}</h2>
+        <div className="mr-auto"><button className="text-sm text-muted hover:text-ink" onClick={() => go({ tab: 'stock' })}>← Stock</button><h2 className="text-2xl font-semibold">{m.name}</h2>
           <div className="text-sm text-muted">{[['tab', 'cap'].includes(m.form) ? `strip of ${m.packSize}` : m.form, m.scheduleClass && m.scheduleClass !== 'OTC' ? `Schedule ${m.scheduleClass}` : 'OTC', m.hsn ? `HSN ${m.hsn}` : null, `GST ${m.gstBp / 100}%`, `MRP ${money(m.mrpPaise)}`].filter(Boolean).join(' · ')}</div></div>
         {(can(perms, 'stock.write') || can(perms, 'config.write')) && <button className="btn" onClick={() => setEditing(true)}><Icon name="edit" className="h-3.5 w-3.5" />Edit details</button>}
         {can(perms, 'stock.write') && <><button className="btn" onClick={() => setReturning(true)}>Return to vendor</button><button className="btn btn-primary" onClick={() => go({ tab: 'orders', order: 'new' })}>Order more</button></>}
@@ -309,7 +309,7 @@ function CountView({ id, go }: { id: string; go: Go }) {
   return (
     <div className="space-y-4">
       <div className="flex flex-wrap items-end gap-3">
-        <div className="mr-auto"><button className="text-sm text-muted hover:text-ink" onClick={() => go({ tab: 'stock' })}>← Stock</button><h2 className="text-[18px] font-semibold">Stock count {d.docNo} · {fmtDate(d.createdAt)}</h2>
+        <div className="mr-auto"><button className="text-sm text-muted hover:text-ink" onClick={() => go({ tab: 'stock' })}>← Stock</button><h2 className="text-2xl font-semibold">Stock count {d.docNo} · {fmtDate(d.createdAt)}</h2>
           <div className="text-sm text-muted">Started by {d.createdByName} · {d.lines.length} batches · {d.lines.filter((l: any) => l.state === 'match').length} matched{gaps.length ? ` · ${gaps.length} with a gap` : ''}</div></div>
         <Chip tone={d.status === 'closed' ? 'sage' : d.status === 'review' ? 'amber' : 'sky'}>{d.status === 'open' ? 'counting' : d.status === 'review' ? 'waiting for owner' : 'closed'}</Chip>
       </div>
@@ -382,17 +382,17 @@ function OrdersTab({ sp, go }: { sp: URLSearchParams; go: Go }) {
       {kind === 'order' && rows.length > 0 && <Failed q={docs} what="the orders" />}
       {kind === 'order' && rows.length > 0 ? <div className="grid gap-4 md:grid-cols-2 2xl:grid-cols-3">{rows.map((r, ri) => { const n = at(r.status); const off = r.status === 'cancelled'; const total = r.lines.reduce((a: number, l: any) => a + (l.amountPaise ?? 0), 0);
         return <div key={r.id} className={`card card-hover flex cursor-pointer flex-col anim-fade-up ${off ? 'opacity-60' : ''}`} style={{ animationDelay: `${Math.min(ri, 9) * 50}ms` }} onClick={() => setOpen(r.id)}>
-          <div className="flex items-start gap-3"><span className={`grid h-10 w-10 shrink-0 place-items-center rounded-[12px] ${n === 2 ? 'bg-clay-soft text-clay-ink' : 'bg-surface-2 text-ink-2 shadow-[var(--ring)]'}`}><Icon name={n === 2 ? 'check' : 'inbox'} className="h-4 w-4" /></span>
-            <span className="min-w-0 flex-1"><b className="block truncate text-[14px]">{r.docNo} · {r.vendor}</b><small className="text-[12px] text-muted">{fmtDate(r.createdAt)} · {r.lines.length} line{r.lines.length === 1 ? '' : 's'} · {money(total)}</small></span>
+          <div className="flex items-start gap-3"><span className={`grid h-10 w-10 shrink-0 place-items-center rounded-3xl ${n === 2 ? 'bg-clay-soft text-clay-ink' : 'bg-surface-2 text-ink-2 shadow-[var(--ring)]'}`}><Icon name={n === 2 ? 'check' : 'inbox'} className="h-4 w-4" /></span>
+            <span className="min-w-0 flex-1"><b className="block truncate text-base">{r.docNo} · {r.vendor}</b><small className="text-xs text-muted">{fmtDate(r.createdAt)} · {r.lines.length} line{r.lines.length === 1 ? '' : 's'} · {money(total)}</small></span>
             <Chip tone={tone(r.status)}>{label[r.status] ?? r.status}</Chip></div>
           {!off && <div className="mt-4 grid grid-cols-3">{steps.map((st, k) => <div key={st} className="relative flex flex-col items-center gap-1.5">
             {k > 0 && <span className="absolute right-1/2 top-[9px] h-[3px] w-full -translate-y-1/2 bg-line">{k <= n && <span className="bar-grow block h-full w-full bg-clay" style={{ animationDelay: `${200 + k * 120}ms` }} />}</span>}
             <span className={`relative z-[1] grid h-[18px] w-[18px] place-items-center rounded-full border-2 ${k <= n ? 'border-clay bg-clay text-white' : 'border-line-2 bg-surface'}`}>{k <= n && <Icon name="check" className="h-2.5 w-2.5" />}</span>
-            <small className={`text-[11.5px] ${k <= n ? 'font-semibold text-ink' : 'text-muted'}`}>{st}</small></div>)}</div>}
-          <div className="mt-4 flex-1 divide-y divide-line/60 text-[13px]">{r.lines.slice(0, 4).map((l: any, k: number) => <div key={k} className="flex justify-between gap-3 py-1.5"><span className="min-w-0"><span className="block truncate font-medium">{l.name}</span><small className="text-muted">{l.qty}{l.freeQty ? ` + ${l.freeQty} free` : ''} × {rupees2(l.ratePaise)}</small></span><b className="shrink-0">{money(l.amountPaise ?? 0)}</b></div>)}
-            {r.lines.length > 4 && <div className="py-1.5 text-[12px] text-muted">+{r.lines.length - 4} more</div>}</div>
+            <small className={`text-xs ${k <= n ? 'font-semibold text-ink' : 'text-muted'}`}>{st}</small></div>)}</div>}
+          <div className="mt-4 flex-1 divide-y divide-line/60 text-sm">{r.lines.slice(0, 4).map((l: any, k: number) => <div key={k} className="flex justify-between gap-3 py-1.5"><span className="min-w-0"><span className="block truncate font-medium">{l.name}</span><small className="text-muted">{l.qty}{l.freeQty ? ` + ${l.freeQty} free` : ''} × {rupees2(l.ratePaise)}</small></span><b className="shrink-0">{money(l.amountPaise ?? 0)}</b></div>)}
+            {r.lines.length > 4 && <div className="py-1.5 text-xs text-muted">+{r.lines.length - 4} more</div>}</div>
           <div className="mt-3 flex items-center gap-2 border-t border-line/60 pt-3" onClick={(e) => e.stopPropagation()}>
-            <small className="mr-auto text-[12px] text-muted">{r.dueDate ? `Deliver by ${fmtDate(r.dueDate)}` : `By ${r.createdByName ?? 'staff'}`}</small>
+            <small className="mr-auto text-xs text-muted">{r.dueDate ? `Deliver by ${fmtDate(r.dueDate)}` : `By ${r.createdByName ?? 'staff'}`}</small>
             {['open', 'part'].includes(r.status) && can(perms, 'stock.write') && <>
               {r.status === 'open' && <button className="btn btn-sm btn-ghost" onClick={async () => { if (await ask({ title: `Cancel ${r.docNo}?`, confirmLabel: 'Cancel order', tone: 'danger' })) cancel.mutate(r.id); }}>Cancel</button>}
               <button className="btn btn-sm btn-primary" onClick={() => go({ tab: 'orders', receive: r.id })}><Icon name="inbox" className="h-3.5 w-3.5" />Receive</button></>}
@@ -406,7 +406,7 @@ function OrdersTab({ sp, go }: { sp: URLSearchParams; go: Go }) {
           { key: 'date', label: 'Date', sort: (r: any) => r.createdAt, csv: (r: any) => r.createdAt?.slice(0, 10), cell: (r: any) => <span className="whitespace-nowrap">{fmtDate(r.createdAt)}</span> },
           { key: 'vendor', label: 'Vendor', sort: (r: any) => r.vendor ?? '', csv: (r: any) => r.vendor ?? 'Opening stock', cell: (r: any) => r.vendor ?? 'Opening stock' },
           { key: 'ref', label: kind === 'receipt' ? 'Bill' : kind === 'order' ? 'Deliver by' : 'Reason', csv: (r: any) => kind === 'receipt' ? r.billNo : kind === 'order' ? r.dueDate : r.note, cell: (r: any) => kind === 'receipt' ? r.billNo ?? '—' : kind === 'order' ? (r.dueDate ? fmtDate(r.dueDate) : '—') : r.note },
-          { key: 'items', label: 'Items', hideOnPhone: true, csv: (r: any) => r.lines.map((l: any) => l.name).join('; '), cell: (r: any) => <span className="text-[13px]">{r.lines.map((l: any) => l.name).slice(0, 2).join(', ')}{r.lines.length > 2 ? ` +${r.lines.length - 2}` : ''}</span> },
+          { key: 'items', label: 'Items', hideOnPhone: true, csv: (r: any) => r.lines.map((l: any) => l.name).join('; '), cell: (r: any) => <span className="text-sm">{r.lines.map((l: any) => l.name).slice(0, 2).join(', ')}{r.lines.length > 2 ? ` +${r.lines.length - 2}` : ''}</span> },
           { key: 'amount', label: kind === 'return' ? 'Credit' : 'Amount', align: 'right', sort: (r: any) => r.lines.reduce((n: number, l: any) => n + (l.amountPaise ?? l.creditPaise ?? 0), 0), csv: (r: any) => (r.lines.reduce((n: number, l: any) => n + (l.amountPaise ?? l.creditPaise ?? 0), 0) / 100).toFixed(2), cell: (r: any) => <span className="font-semibold">{money(r.lines.reduce((n: number, l: any) => n + (l.amountPaise ?? l.creditPaise ?? 0), 0))}</span> },
           { key: 'status', label: 'Status', align: 'center', sort: (r: any) => r.status, csv: (r: any) => label[r.status] ?? r.status, cell: (r: any) => <Chip tone={tone(r.status)}>{label[r.status] ?? r.status}</Chip> },
         ]} />}
@@ -448,7 +448,7 @@ function OrderEditor({ go, vendorId: initial, med }: { go: Go; vendorId: string;
   const addable = (draft.data?.all ?? []).filter((x: any) => !lines.some((l) => l.medicineId === x.medicineId));
   return (
     <div className="space-y-4">
-      <div className="flex flex-wrap items-end gap-3"><div className="mr-auto"><button className="text-sm text-muted hover:text-ink" onClick={() => go({ tab: 'orders' })}>← Orders</button><h2 className="text-[18px] font-semibold">New purchase order</h2></div>
+      <div className="flex flex-wrap items-end gap-3"><div className="mr-auto"><button className="text-sm text-muted hover:text-ink" onClick={() => go({ tab: 'orders' })}>← Orders</button><h2 className="text-2xl font-semibold">New purchase order</h2></div>
         <button className="btn" disabled={save.isPending} onClick={() => { setTried(true); if (!problem) save.mutate(false); }}>Save without sending</button>
         <button className="btn btn-primary" disabled={save.isPending} onClick={() => { setTried(true); if (!problem) save.mutate(true); }}><Icon name="message" />Save and send on WhatsApp</button></div>
       <Failed q={vendors} what="the vendors" /><Failed q={draft} what="this vendor's medicines" />
@@ -487,7 +487,7 @@ function OrderEditor({ go, vendorId: initial, med }: { go: Go; vendorId: string;
             <div className="flex justify-between border-t border-ink/10 pt-2 text-base"><span>Payable</span><b>{rupees2(tot.pay)}</b></div>
             <div className="flex justify-between pt-2"><span>Free units promised</span><b>{tot.free}</b></div><div className="text-xs text-muted">Worth {rupees2(tot.freeVal)} at rate. The delivery is checked against this.</div></div>
           {lines.length > 0 && <div className="card text-sm"><div className="label">What the vendor receives</div>
-            <div className="mt-2 rounded-[10px] bg-sage-soft/70 p-3 whitespace-pre-line text-[13px] leading-relaxed">{[`New order${due ? ` · deliver by ${fmtDate(due)}` : ''}`, ...lines.map((l, i) => `${l.name} · ${calc[i].qty}${calc[i].free ? ` + ${calc[i].free} free` : ''} · ${rupees2(calc[i].rate)}${calc[i].disc ? ` less ${calc[i].disc / 100}%` : ''}`), 'Please reply OK to confirm.'].join('\n')}</div>
+            <div className="mt-2 rounded-2xl bg-sage-soft/70 p-3 whitespace-pre-line text-sm leading-relaxed">{[`New order${due ? ` · deliver by ${fmtDate(due)}` : ''}`, ...lines.map((l, i) => `${l.name} · ${calc[i].qty}${calc[i].free ? ` + ${calc[i].free} free` : ''} · ${rupees2(calc[i].rate)}${calc[i].disc ? ` less ${calc[i].disc / 100}%` : ''}`), 'Please reply OK to confirm.'].join('\n')}</div>
             <div className="mt-2 text-xs text-muted">{v?.phone ? `Sent to ${v.phone} on WhatsApp. ` : 'This vendor has no phone number, so nothing is sent. '}The order number is added when it is saved.</div></div>}
         </div>
       </div>
@@ -537,7 +537,7 @@ function ReceiveView({ go, orderId }: { go: Go; orderId: string | null }) {
   return (
     <div className="space-y-4">
       <div className="flex flex-wrap items-end gap-3"><div className="mr-auto"><button className="text-sm text-muted hover:text-ink" onClick={() => go({ tab: 'orders' })}>← Orders</button>
-        <h2 className="text-[18px] font-semibold">Receive stock{order.data ? ` · ${order.data.vendor?.name}` : ''}</h2>{order.data && <div className="text-sm text-muted">Against {order.data.docNo} · ordered {fmtDate(order.data.createdAt)}</div>}</div></div>
+        <h2 className="text-2xl font-semibold">Receive stock{order.data ? ` · ${order.data.vendor?.name}` : ''}</h2>{order.data && <div className="text-sm text-muted">Against {order.data.docNo} · ordered {fmtDate(order.data.createdAt)}</div>}</div></div>
       <Failed q={vendors} what="the vendors" /><Failed q={meds} what="the medicine list" />{orderId && <Failed q={prior} what="earlier deliveries" />}
       <div className="grid gap-4 xl:grid-cols-[minmax(0,1fr)_340px] xl:items-start">
         <div className="card">
@@ -562,8 +562,8 @@ function ReceiveView({ go, orderId }: { go: Go; orderId: string | null }) {
                   <td className="text-right"><MoneyInput label={`Rate on bill ${l.name}`} className="!w-28" value={l.rate} onChange={(x) => set(i, { rate: x })} /></td>
                   <td className="text-right"><NumInput aria-label={`Discount ${l.name}`} decimal className="input !w-16 !px-2 text-right" max={99} value={l.disc} onChange={(e) => set(i, { disc: e.target.value })} /></td>
                   <td><input aria-label={`Batch ${l.name}`} className={`input !w-28 !px-2 uppercase ${tried && !l.batch.trim() ? '!border-rose' : ''}`} maxLength={30} value={l.batch} onChange={(e) => set(i, { batch: e.target.value.toUpperCase() })} /></td>
-                  <td><DateInput mode="month" aria-label={`Expiry ${l.name}`} className={`input !w-36 !px-2 ${tried && (!l.expiry || l.expiry < thisMonth) ? '!border-rose' : soon ? '!border-amber' : ''}`} min={thisMonth} value={l.expiry} onChange={(e) => set(i, { expiry: e.target.value })} />{soon && l.expiry >= thisMonth && <div className="text-[11px] text-[#7a5410]">under 6 months</div>}</td>
-                  <td className="text-right"><MoneyInput label={`MRP on the box ${l.name}`} className={`!w-24 ${tried && !l.mrp ? '!border-rose' : l.mrp && l.oldMrp && toPaise(l.mrp) !== l.oldMrp ? '!border-amber' : ''}`} placeholder="on the box" value={l.mrp} onChange={(x) => set(i, { mrp: x })} />{l.oldMrp ? <div className="text-[11px] text-muted">was {money(l.oldMrp)}</div> : null}</td>
+                  <td><DateInput mode="month" aria-label={`Expiry ${l.name}`} className={`input !w-36 !px-2 ${tried && (!l.expiry || l.expiry < thisMonth) ? '!border-rose' : soon ? '!border-amber' : ''}`} min={thisMonth} value={l.expiry} onChange={(e) => set(i, { expiry: e.target.value })} />{soon && l.expiry >= thisMonth && <div className="text-xs text-[#7a5410]">under 6 months</div>}</td>
+                  <td className="text-right"><MoneyInput label={`MRP on the box ${l.name}`} className={`!w-24 ${tried && !l.mrp ? '!border-rose' : l.mrp && l.oldMrp && toPaise(l.mrp) !== l.oldMrp ? '!border-amber' : ''}`} placeholder="on the box" value={l.mrp} onChange={(x) => set(i, { mrp: x })} />{l.oldMrp ? <div className="text-xs text-muted">was {money(l.oldMrp)}</div> : null}</td>
                   <td className="whitespace-nowrap">{!p ? <span className="text-xs text-muted">No order</span> : !c.extra && !c.short ? <Chip tone="sage">matches</Chip> : <span className="space-x-1">{c.extra > 0 && <Chip tone="rose">+{money(c.extra)}</Chip>}{c.short > 0 && <Chip tone="amber">{c.short} free short</Chip>}</span>}</td>
                   <td><button className="btn btn-ghost btn-icon" aria-label={`Remove ${l.name}`} onClick={() => setLines((ls) => ls.filter((_, k) => k !== i))}><Icon name="x" /></button></td></tr>); })}</tbody></table>
           </div>
@@ -586,7 +586,7 @@ function ReceiveView({ go, orderId }: { go: Go; orderId: string | null }) {
             {(totalExtra > 0 || totalShort > 0) && <div className="pt-1 text-xs text-muted">Stock goes on the shelf when you save. The owner decides on the money and the free units.</div>}
           </div>
           {vendor && lines.length > 0 && <div className="card text-sm"><div className="label">Sent to the vendor when saved</div>
-            <div className="mt-2 rounded-[10px] bg-sage-soft/70 p-3 whitespace-pre-line text-[13px] leading-relaxed">{[`Received against ${order.data?.docNo ?? 'no order'} (bill ${billNo || '…'}):`, ...lines.map((l, i) => `${l.name} · ${calc[i].qty}${calc[i].free ? ` + ${calc[i].free} free` : ''} · ${rupees2(calc[i].rate)}`), 'Reply if this does not match what you sent.'].join('\n')}</div>
+            <div className="mt-2 rounded-2xl bg-sage-soft/70 p-3 whitespace-pre-line text-sm leading-relaxed">{[`Received against ${order.data?.docNo ?? 'no order'} (bill ${billNo || '…'}):`, ...lines.map((l, i) => `${l.name} · ${calc[i].qty}${calc[i].free ? ` + ${calc[i].free} free` : ''} · ${rupees2(calc[i].rate)}`), 'Reply if this does not match what you sent.'].join('\n')}</div>
             <div className="mt-2 text-xs text-muted">If the vendor actually sent more free units, they will reply. That catches free units kept back at the counter.</div></div>}
         </div>
       </div>
@@ -653,7 +653,7 @@ function VendorAccount({ id, go, onEdit }: { id: string; go: Go; onEdit: (v: any
   const tone = (s: string) => (s === 'review' ? 'amber' : 'sage') as any;
   return (
     <div className="space-y-4">
-      <div className="flex flex-wrap items-center gap-3"><div className="mr-auto"><h2 className="text-[18px] font-semibold">{v.name}</h2><div className="text-sm text-muted">{[v.gstin ? `GSTIN ${v.gstin}` : null, v.phone, v.address, v.note].filter(Boolean).join(' · ') || 'No details yet'}</div></div>
+      <div className="flex flex-wrap items-center gap-3"><div className="mr-auto"><h2 className="text-2xl font-semibold">{v.name}</h2><div className="text-sm text-muted">{[v.gstin ? `GSTIN ${v.gstin}` : null, v.phone, v.address, v.note].filter(Boolean).join(' · ') || 'No details yet'}</div></div>
         {can(perms, 'stock.write') && <><button className="btn btn-sm" onClick={() => onEdit(v)}><Icon name="edit" />Edit</button><button className="btn" onClick={() => setReturning(true)}>Return stock</button><button className="btn btn-primary" onClick={() => go({ tab: 'orders', order: 'new', vendor: v.id })}>New order</button></>}</div>
       <Failed q={q} what="this vendor" />
       <Stats>

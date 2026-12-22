@@ -27,7 +27,7 @@ export function DayRequests() {
     <div className="mb-3 space-y-2 no-print" role="region" aria-label="Doctor day changes">
       {q.isError && <Stale className="" onRetry={() => q.refetch()} />}
       {list.map((r) => (
-        <div key={r.id} className="flex flex-wrap items-center gap-3 rounded-[10px] bg-amber-soft px-4 py-2.5 text-[13.5px]" role="alert">
+        <div key={r.id} className="flex flex-wrap items-center gap-3 rounded-2xl bg-amber-soft px-4 py-2.5 text-sm" role="alert">
           <Icon name="clock" className="h-4 w-4 text-amber" />
           <div className="min-w-0 flex-1"><b className="font-semibold">{r.doctor}</b> {what(r)}{r.day !== new Date().toISOString().slice(0, 10) ? ` on ${dayLabel(r.day)}` : ''}{r.reason ? ` · ${r.reason}` : ''}
             <span className="text-muted"> · {r.patients.length} patient{r.patients.length === 1 ? '' : 's'} to handle{r.patients.some((p: any) => p.checkedIn) ? `, ${r.patients.filter((p: any) => p.checkedIn).length} already here` : ''}</span></div>
@@ -57,18 +57,18 @@ function Handle({ r, onClose }: { r: any; onClose: () => void }) {
   return (
     <Drawer title={`${r.doctor} ${what(r)}`} subtitle={`${dayLabel(r.day)}${r.reason ? ` · ${r.reason}` : ''} · ${say(r.patients.length)} to handle`} onClose={onClose} width="max-w-xl">
       <div className="space-y-3">
-        <div className="text-[13px] text-muted">Decide for each patient. Nothing is moved and no one is messaged until you press Confirm.</div>
+        <div className="text-sm text-muted">Decide for each patient. Nothing is moved and no one is messaged until you press Confirm.</div>
         {r.patients.map((p: any) => {
           const k = picks[p.id] ?? {};
           const opts: [string, string][] = p.checkedIn
             ? [['keep', `Keep waiting for ${r.doctor}`], ['doctor', 'Send to another doctor'], ...(r.kind === 'late' ? [['tell', 'Tell them about the delay'] as [string, string]] : [])]
             : [['move', 'Move to another doctor or time'], ['ask', 'Ask them to pick a time (WhatsApp)'], ['call', 'I will call them'], ...(r.kind === 'late' ? [['tell', 'Tell them about the delay'] as [string, string], ['keep', 'Keep as is'] as [string, string]] : [])];
           return (
-            <div key={p.id} className="rounded-[10px] border border-line p-3">
+            <div key={p.id} className="rounded-2xl border border-line p-3">
               <div className="flex flex-wrap items-center gap-2">
                 <b className="font-medium">{p.name}</b>
-                {p.checkedIn ? <Chip tone="sage">Checked in, waiting</Chip> : <span className="text-[12.5px] text-muted">Booked {fmtTime(p.time)}</span>}
-                {p.phone && <span className="ml-auto text-[12.5px] text-muted">{p.phone}</span>}
+                {p.checkedIn ? <Chip tone="sage">Checked in, waiting</Chip> : <span className="text-xs text-muted">Booked {fmtTime(p.time)}</span>}
+                {p.phone && <span className="ml-auto text-xs text-muted">{p.phone}</span>}
               </div>
               <Select aria-label={`What to do for ${p.name}`} className="input mt-2" value={k.action ?? ''} onChange={(e) => set(p.id, { action: e.target.value || undefined, sessionId: undefined, practitionerId: undefined })}>
                 <option value="">Choose…</option>{opts.map(([v, l]) => <option key={v} value={v}>{l}</option>)}

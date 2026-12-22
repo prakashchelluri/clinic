@@ -4,7 +4,7 @@ import { useQuery, useMutation } from '@tanstack/react-query';
 import { useNavigate, useParams, useOutletContext, useSearchParams } from 'react-router';
 import { get, post, patch, api, qc, ApiError, errText } from '../api';
 import { can } from '../App';
-import { BackButton, Drawer, Avatar, Chip, Empty, Icon, Modal, MoreMenu, PageHeader, Section, Skeleton, Tabs, fmtDate, money, toast, NumInput, usePageSearch, useAddFromNew } from '../ui';
+import { BackButton, Drawer, Avatar, Chip, Empty, Icon, Modal, MoreMenu, PageHeader, Section, Skeleton, Tabs, fmtDate, money, toast, NumInput, usePageSearch, useAddFromNew, LoadError, SearchInput } from '../ui';
 import { BroadcastDialog, SentMessages, PatientMessages } from './Broadcast';
 import { EncounterDetail, UploadButton, VisitSwitch, joinList, useVisitView } from '../encounterDetail';
 import { PrintRx } from './PrintRx';
@@ -16,7 +16,7 @@ import { TakePayment } from '../takePayment';
 import { BillingHistory } from '../billing';
 import { CourseDialog, useCourses } from '../courses';
 import { FlagChips, FlagEditor, FlagPick, NO_FLAGS, flagBody, flagDraftBad } from '../flags';
-import { DataTable, filterValue, pageOf, type FilterDef } from '../table';
+import { DataTable, Stale, filterValue, pageOf, type FilterDef } from '../table';
 import { ProcedurePlans } from '../procPlans';
 import { ExtraDetails, NO_EXTRAS, extrasBody, extrasOf, type Extras } from '../components/PatientExtras';
 import { BasicDetails, Checks, Tags, Label, NO_BASICS, basicsBody, basicsOf, cleanPhone, phoneProblem, type Basics } from '../components/PatientBasics';
@@ -46,17 +46,17 @@ export function Patients() {
       {id ? <Timeline key={id} id={id} /> : canMsg && view === 'sent' ? <SentMessages /> : <div className="space-y-3">
         {list.data && <div className="text-sm font-semibold text-ink-2" role="status">{list.data.total.toLocaleString('en-IN')} {list.data.total === 1 ? 'patient' : 'patients'}</div>}
         <DataTable
-          id="patients" exportName={`patients-${new Date().toISOString().slice(0, 10)}`} rows={list.data?.rows ?? []} rowKey={(p: any) => p.id}
+          id="patients" label="Patients" exportName={`patients-${new Date().toISOString().slice(0, 10)}`} rows={list.data?.rows ?? []} rowKey={(p: any) => p.id}
           server={{ total: list.data?.total ?? 0 }} loading={list.isLoading} error={list.error} onRetry={() => list.refetch()} onRow={(p: any) => nav(`/patients/${p.id}`, { viewTransition: true })}
           search={{ placeholder: 'Search by name, phone or patient ID' }} sort={{ key: 'registered', dir: -1 }} filters={[SEEN, FLAG]}
           empty={{ title: 'No patients found', hint: q ? 'Try part of the name, the phone number or the patient number.' : undefined }}
           columns={[
             { key: 'name', label: 'Patient', fixed: true, sort: (p: any) => p.fullName, csv: (p: any) => p.fullName, cell: (p: any) => (
-              <div className="flex min-w-[200px] items-center gap-2.5"><Avatar name={p.fullName} size="h-[30px] w-[30px] text-[11px]" />
-                <div className="min-w-0"><div className="flex flex-wrap items-center gap-1.5 font-bold">{p.fullName}<FlagChips flags={p.flags} /></div><div className="text-[12px] text-muted">{[p.patientNo, [p.ageYears, p.sex].filter(Boolean).join(' ')].filter(Boolean).join(' · ')}</div></div></div>) },
+              <div className="flex min-w-[200px] items-center gap-2.5"><Avatar name={p.fullName} size="h-[30px] w-[30px] text-xs" />
+                <div className="min-w-0"><div className="flex flex-wrap items-center gap-1.5 font-bold">{p.fullName}<FlagChips flags={p.flags} /></div><div className="text-xs text-muted">{[p.patientNo, [p.ageYears, p.sex].filter(Boolean).join(' ')].filter(Boolean).join(' · ')}</div></div></div>) },
             { key: 'phone', label: 'Phone', csv: (p: any) => p.phone, cell: (p: any) => p.phone ? <span className="whitespace-nowrap font-semibold tabular-nums text-ink-2">{p.phone}</span> : <span className="text-muted">—</span> },
             { key: 'locality', label: 'Area', hideOnPhone: true, csv: (p: any) => p.locality, cell: (p: any) => p.locality ?? <span className="text-muted">—</span> },
-            { key: 'last', label: 'Last visit', csv: (p: any) => p.lastVisitAt?.slice(0, 10), cell: (p: any) => p.lastVisitAt ? <div className="whitespace-nowrap"><div className="font-semibold">{fmtDate(p.lastVisitAt)}</div>{p.mainProblem && <div className="max-w-[260px] truncate text-[12px] text-muted" title={p.mainProblem}>{p.mainProblem}</div>}</div> : <span className="text-muted">No visits yet</span> },
+            { key: 'last', label: 'Last visit', csv: (p: any) => p.lastVisitAt?.slice(0, 10), cell: (p: any) => p.lastVisitAt ? <div className="whitespace-nowrap"><div className="font-semibold">{fmtDate(p.lastVisitAt)}</div>{p.mainProblem && <div className="max-w-[260px] truncate text-xs text-muted" title={p.mainProblem}>{p.mainProblem}</div>}</div> : <span className="text-muted">No visits yet</span> },
             { key: 'registered', label: 'Registered', sort: (p: any) => p.createdAt, csv: (p: any) => p.createdAt?.slice(0, 10), cell: (p: any) => <span className="whitespace-nowrap text-muted">{fmtDate(p.createdAt)}</span> },
           ]}
         />
@@ -89,7 +89,7 @@ function Timeline({ id }: { id: string }) {
   const isOwner = (me?.roles ?? []).includes('owner'); const [merging, setMerging] = useState(false);
   const save = useMutation({ mutationFn: (b: any) => patch(`/patients/${id}`, b), onSuccess: () => { setEdit(null); qc.invalidateQueries({ queryKey: ['timeline', id] }); qc.invalidateQueries({ queryKey: ['patients'] }); toast('Saved'); }, onError: (e: any) => toast(errText(e), 'err') });
   const del = useMutation({ mutationFn: (docId: string) => api('DELETE', `/documents/${docId}`), onSuccess: () => { qc.invalidateQueries({ queryKey: ['documents', id] }); toast('Removed', 'info'); } });
-  if (!t.data) return <div className="card"><Skeleton rows={4} /></div>;
+  if (!t.data) return <div className="card">{t.isError ? <><BackButton to="/patients" /><LoadError what="this patient's record" onRetry={() => t.refetch()} /></> : <Skeleton rows={4} />}</div>;
   const { patient: p, encounters, recommendations, charges, outstandingPaise, waitingPaise = 0, visits, sharingPhone } = t.data;
   const openPlans = recommendations.filter((r: any) => !['done', 'cancelled'].includes(r.status));
   const reports = (docs.data ?? []).filter((d: any) => d.kind !== 'photo' && d.kind !== 'canvas' && !isCertificate(d));
@@ -122,9 +122,10 @@ function Timeline({ id }: { id: string }) {
   const opts = (k: string) => (cfg?.historyCategories ?? []).find((c: any) => c.key === k)?.options ?? [];
   // the same details, labels and order as check-in; the profile adds only what check-in does not ask
   const startEdit = () => setEdit({ fullName: p.fullName, phone: p.phone ?? '', basics: basicsOf(p), conditions: histNames('conditions'), allergies: [...histNames('drugAllergies'), ...legacyAllergies], extras: extrasOf(p) });
-  const Line = ({ label, children }: { label: string; children: React.ReactNode }) => <div><div className="text-[11px] font-bold uppercase tracking-wider text-muted">{label}</div><div className="text-[14px] font-semibold">{children}</div></div>;
+  const Line = ({ label, children }: { label: string; children: React.ReactNode }) => <div><div className="text-xs font-bold uppercase tracking-wider text-muted">{label}</div><div className="text-base font-semibold">{children}</div></div>;
   return (
     <div className="space-y-3">
+      {t.isError && <Stale onRetry={() => t.refetch()} />}
       {/* one compact card: back, who, how to reach them and the few actions; the record's tabs in their own row below */}
       {/* the record's header: on a record the app's top bar steps aside, so this bar sticks to the top in its place */}
       <div className="rec-head z-20 md:sticky md:top-0">
@@ -132,12 +133,12 @@ function Timeline({ id }: { id: string }) {
           <BackButton to="/patients" />
           <div className="min-w-[240px] flex-1">
             <div className="flex flex-wrap items-center gap-x-2 gap-y-1">
-              <h2 className="text-[19px] font-extrabold leading-tight [overflow-wrap:anywhere]">{p.fullName}</h2>
-              <span className="text-[14px] font-medium text-muted">{[p.ageYears ? `${p.ageYears}` : '', p.sex ?? ''].filter(Boolean).join(' ')}</span>
+              <h2 className="text-xl font-extrabold leading-tight [overflow-wrap:anywhere]">{p.fullName}</h2>
+              <span className="text-base font-medium text-muted">{[p.ageYears ? `${p.ageYears}` : '', p.sex ?? ''].filter(Boolean).join(' ')}</span>
               <FlagChips flags={{ ...p.flags, careful: undefined }} />{p.referralCard && <Chip tone="sky">Special card{p.referredBy ? ` · Referred by ${p.referredBy}` : ''}</Chip>}
-              {p.flags?.careful && <span role="note" className="rounded-md bg-amber-soft px-2 py-0.5 text-[12.5px] text-amber" title={`Set by ${p.flags.careful.by}, ${fmtDate(p.flags.careful.at)}`}><b>Needs extra care:</b> {p.flags.careful.note}</span>}
+              {p.flags?.careful && <span role="note" className="rounded-md bg-amber-soft px-2 py-0.5 text-xs text-amber" title={`Set by ${p.flags.careful.by}, ${fmtDate(p.flags.careful.at)}`}><b>Needs extra care:</b> {p.flags.careful.note}</span>}
             </div>
-            <div className="mt-0.5 text-[13px] text-muted">{[p.phone ?? 'no phone', p.patientNo, p.dob ? `born ${fmtDate(p.dob)}` : null, p.locality, visits.length ? `${visits.length} visit${visits.length === 1 ? '' : 's'}` : 'no visits yet'].filter(Boolean).join(' · ')}{sharingPhone > 0 ? ` · phone shared with ${sharingPhone} other${sharingPhone === 1 ? '' : 's'}` : ''}{p.notes ? <span className="text-ink-2"> · {p.notes}</span> : null}</div>
+            <div className="mt-0.5 text-sm text-muted">{[p.phone ?? 'no phone', p.patientNo, p.dob ? `born ${fmtDate(p.dob)}` : null, p.locality, visits.length ? `${visits.length} visit${visits.length === 1 ? '' : 's'}` : 'no visits yet'].filter(Boolean).join(' · ')}{sharingPhone > 0 ? ` · phone shared with ${sharingPhone} other${sharingPhone === 1 ? '' : 's'}` : ''}{p.notes ? <span className="text-ink-2"> · {p.notes}</span> : null}</div>
           </div>
           {outstandingPaise > 0 && <button type="button" className={`text-sm font-bold hover:underline ${outstandingPaise > waitingPaise ? 'text-rose' : 'text-amber'}`} onClick={() => setSec('bills')}>{outstandingPaise > waitingPaise ? `Due ${money(outstandingPaise)}` : `${money(outstandingPaise)} discount awaiting approval`}</button>}
           {/* this patient's own next step: book a visit (check-in happens from Bookings) */}
@@ -164,7 +165,7 @@ function Timeline({ id }: { id: string }) {
           </div>}
           {edit && (
             <div className="card grid grid-cols-3 gap-3 anim-fade-up">
-              <div className="col-span-3 text-[15px] font-bold">Edit profile</div>
+              <div className="col-span-3 text-md font-bold">Edit profile</div>
               <div className="col-span-3 grid gap-3 sm:grid-cols-2">
                 <div><Label htmlFor="ep-phone" required>Mobile number</Label><input id="ep-phone" className="input" inputMode="numeric" placeholder="10 digits" aria-invalid={!!phoneProblem(edit.phone)} value={edit.phone} onChange={(ev) => setEdit({ ...edit, phone: cleanPhone(ev.target.value) })} />{phoneProblem(edit.phone) && <div className="mt-1 text-xs text-rose">{phoneProblem(edit.phone)}</div>}</div>
                 <div><Label htmlFor="ep-name" required>Full name</Label><input id="ep-name" className="input" maxLength={100} value={edit.fullName} onChange={(ev) => setEdit({ ...edit, fullName: ev.target.value })} /></div>
@@ -186,14 +187,14 @@ function Timeline({ id }: { id: string }) {
           {sec === 'visits' && <div className="grid grid-cols-1 gap-4 xl:grid-cols-[minmax(0,400px)_minmax(0,1fr)] xl:items-start">
             <div className="flex min-w-0 flex-col gap-4">
               <section className="card-flat overflow-hidden anim-fade-up">
-                <div className="flex items-center gap-2 border-b border-line/70 px-5 py-3"><b className="flex-1 text-[15px]">Vitals</b>{vCols.length > 0 && <span className="text-xs text-muted">last {vCols.length} visit{vCols.length === 1 ? '' : 's'}</span>}</div>
+                <div className="flex items-center gap-2 border-b border-line/70 px-5 py-3"><b className="flex-1 text-md">Vitals</b>{vCols.length > 0 && <span className="text-xs text-muted">last {vCols.length} visit{vCols.length === 1 ? '' : 's'}</span>}</div>
                 {vCols.length === 0 ? <div className="px-5 py-4 text-sm text-muted">No vitals taken yet.</div> : <div className="overflow-x-auto"><table className="table">
                   <thead><tr><th>Name</th>{vCols.map((v: any) => <th key={v.id}>{fmtDate(v.arrivedAt)}</th>)}</tr></thead>
                   <tbody>{vf.map((f) => <tr key={f.key}><td className="text-ink-2">{f.label}{f.unit ? ` (${f.unit})` : ''}</td>{vCols.map((v: any, k: number) => <td key={v.id} className={k === 0 ? 'font-bold' : ''}>{v.details?.[f.key] ?? '—'}</td>)}</tr>)}</tbody>
                 </table></div>}
               </section>
               <section className="card-flat overflow-hidden anim-fade-up">
-                <div className="border-b border-line/70 px-5 py-3"><b className="text-[15px]">Medical history</b></div>
+                <div className="border-b border-line/70 px-5 py-3"><b className="text-md">Medical history</b></div>
                 <div className="flex flex-col gap-3 px-5 py-4">
                   {(cfg?.historyCategories ?? []).map((c: any) => { const xs: any[] = hist[c.key] ?? []; const legacy = c.key === 'drugAllergies' && !xs.length && p.allergies; if (!xs.length && !legacy) return null;
                     return <Line key={c.key} label={c.label}><span className={c.key === 'drugAllergies' ? 'text-rose' : ''}>{legacy ? p.allergies : xs.map((x) => x.note ? `${x.name} (${x.note})` : x.name).join(', ')}</span></Line>; })}
@@ -201,31 +202,31 @@ function Timeline({ id }: { id: string }) {
                 </div>
               </section>
               <section className="card-flat overflow-hidden anim-fade-up">
-                <div className="border-b border-line/70 px-5 py-3"><b className="text-[15px]">Current medicines</b></div>
-                <div className="flex flex-col gap-1 px-5 py-4 text-[14px] font-semibold">{onNow.size ? [...onNow].map(([name, till]) => <div key={name}>{name} <span className="text-[13px] font-medium text-muted">· till {fmtDate(till.toISOString())}</span></div>) : <span className="text-sm font-medium text-muted">None running</span>}</div>
+                <div className="border-b border-line/70 px-5 py-3"><b className="text-md">Current medicines</b></div>
+                <div className="flex flex-col gap-1 px-5 py-4 text-base font-semibold">{onNow.size ? [...onNow].map(([name, till]) => <div key={name}>{name} <span className="text-sm font-medium text-muted">· till {fmtDate(till.toISOString())}</span></div>) : <span className="text-sm font-medium text-muted">None running</span>}</div>
               </section>
               <section className="card-flat overflow-hidden anim-fade-up">
-                <div className="border-b border-line/70 px-5 py-3"><b className="text-[15px]">Pending</b></div>
-                <div className="flex flex-col gap-1 px-5 py-4 text-[14px] font-semibold">{pendingNow.length ? pendingNow.map((r: any) => <div key={r.id}>{planText(r)}{r.dueOn && <span className="text-[13px] font-medium text-muted"> · due {fmtDate(r.dueOn)}</span>}</div>) : <span className="text-sm font-medium text-muted">Nothing pending</span>}</div>
+                <div className="border-b border-line/70 px-5 py-3"><b className="text-md">Pending</b></div>
+                <div className="flex flex-col gap-1 px-5 py-4 text-base font-semibold">{pendingNow.length ? pendingNow.map((r: any) => <div key={r.id}>{planText(r)}{r.dueOn && <span className="text-sm font-medium text-muted"> · due {fmtDate(r.dueOn)}</span>}</div>) : <span className="text-sm font-medium text-muted">Nothing pending</span>}</div>
               </section>
             </div>
             <section className="card-flat min-w-0 overflow-hidden anim-fade-up">
               {!e ? <div className="p-5 text-sm text-muted">No consultations yet.</div> : <>
                 <div className="flex flex-wrap items-center gap-2 border-b border-line/70 px-5 py-3">
-                  <div className="min-w-0 flex-1"><b className="text-[15px]">{joinList(e.data?.assessment?.diagnosis) || joinList(e.data?.complaint?.chief_complaint) || 'Consultation'}</b><div className="text-xs text-muted">{fmtDate(e.createdAt)}</div></div>
+                  <div className="min-w-0 flex-1"><b className="text-md">{joinList(e.data?.assessment?.diagnosis) || joinList(e.data?.complaint?.chief_complaint) || 'Consultation'}</b><div className="text-xs text-muted">{fmtDate(e.createdAt)}</div></div>
                   <button className="btn btn-sm !px-2" aria-label="Newer visit" disabled={vi === 0} onClick={() => setVi(vi - 1)}><Icon name="chevL" className="h-4 w-4" /></button>
                   {/* the count opens the list of visit dates: any visit is one pick away */}
                   <label className="relative min-w-[56px] cursor-pointer rounded-md px-1.5 py-1 text-center text-sm font-bold hover:bg-surface-2" title="Pick a visit">{Math.min(vi, encounters.length - 1) + 1} / {encounters.length}
-                    <select aria-label="Pick a visit" className="absolute inset-0 cursor-pointer opacity-0" value={e.id} onChange={(ev) => setVi(encounters.findIndex((x: any) => x.id === ev.target.value))}>
-                      {encounters.map((x: any) => <option key={x.id} value={x.id}>{fmtDate(x.createdAt)} · {joinList(x.data?.assessment?.diagnosis) || joinList(x.data?.complaint?.chief_complaint) || 'Consultation'}</option>)}
-                    </select></label>
+                    <Select aria-label="Pick a visit" className="absolute inset-0 cursor-pointer opacity-0" value={e.id} onChange={(ev) => setVi(encounters.findIndex((x: any) => x.id === ev.target.value))}>
+                      {encounters.map((x: any) => <option key={x.id} value={x.id}>{`${fmtDate(x.createdAt)} · ${joinList(x.data?.assessment?.diagnosis) || joinList(x.data?.complaint?.chief_complaint) || 'Consultation'}`}</option>)}
+                    </Select></label>
                   <button className="btn btn-sm !px-2" aria-label="Older visit" disabled={vi >= encounters.length - 1} onClick={() => setVi(vi + 1)}><Icon name="chevR" className="h-4 w-4" /></button>
                   {canNotes && <VisitSwitch value={view} onChange={setView} />}
                   <button className="btn btn-sm" onClick={() => openPrint({ title: 'Prescription', rx: e.id })}><Icon name="print" className="h-3.5 w-3.5" />Print</button>
                 </div>
                 {/* the patient back with results for this consultation: no entry of their own, so they show inside it */}
                 {(visits as any[]).filter((v) => v.details?.reportsEncounterId === e.id && v.status !== 'left').reverse().map((v) => { const taken = vf.filter((f) => v.details?.[f.key] !== undefined && v.details[f.key] !== null && v.details[f.key] !== '');
-                  return <div key={v.id} className="border-b border-line/70 bg-amber-soft px-5 py-2 text-[13px]"><b>Came back with results on {fmtDate(v.arrivedAt)}</b>{taken.length > 0 && <span className="text-ink-2"> · {taken.map((f) => `${f.label} ${v.details[f.key]}${f.unit ? ` ${f.unit}` : ''}`).join(' · ')}</span>}</div>; })}
+                  return <div key={v.id} className="border-b border-line/70 bg-amber-soft px-5 py-2 text-sm"><b>Came back with results on {fmtDate(v.arrivedAt)}</b>{taken.length > 0 && <span className="text-ink-2"> · {taken.map((f) => `${f.label} ${v.details[f.key]}${f.unit ? ` ${f.unit}` : ''}`).join(' · ')}</span>}</div>; })}
                 {/* the prescription as it was written and printed, or everything written (loaded only when Full notes is picked) */}
                 {canNotes && view === 'full' ? <div className="px-5 py-3"><EncounterDetail key={e.id} id={e.id} /></div>
                   : <div className="overflow-x-auto bg-paper-2 p-4"><div className="mx-auto w-fit bg-white shadow-md"><PrintRx key={e.id} id={e.id} embed /></div></div>}
@@ -234,7 +235,8 @@ function Timeline({ id }: { id: string }) {
           </div>}
 
           {sec === 'certificates' && <section className="card-flat overflow-hidden anim-fade-up">
-            <div className="p-3">{certificates.length === 0 ? <div className="p-1 text-sm text-muted">Signed consents and estimates are kept here. They cannot be deleted.</div> : <ReportList docs={certificates} patientId={id} who={p.fullName} />}</div>
+            {docs.isError && docs.data && <Stale onRetry={() => docs.refetch()} />}
+            <div className="p-3">{docs.isError && !docs.data ? <LoadError what="the certificates" onRetry={() => docs.refetch()} /> : certificates.length === 0 ? <div className="p-1 text-sm text-muted">Signed consents and estimates are kept here. They cannot be deleted.</div> : <ReportList docs={certificates} patientId={id} who={p.fullName} />}</div>
           </section>}
 
           {sec === 'photos' && <>
@@ -242,11 +244,13 @@ function Timeline({ id }: { id: string }) {
           </>}
 
           {sec === 'reports' && <section className="card-flat overflow-hidden anim-fade-up">
-            <div className="p-3">{reports.length === 0 ? <div className="p-1 text-sm text-muted">Lab reports, scans and letters. Upload a PDF or a photo of the paper. Clinical photos live under Photos.</div> : <ReportList docs={reports} patientId={id} who={p.fullName} onDelete={can(perms, 'document.write') ? (d) => del.mutate(d) : undefined} />}</div>
+            {docs.isError && docs.data && <Stale onRetry={() => docs.refetch()} />}
+            <div className="p-3">{docs.isError && !docs.data ? <LoadError what="the reports" onRetry={() => docs.refetch()} /> : reports.length === 0 ? <div className="p-1 text-sm text-muted">Lab reports, scans and letters. Upload a PDF or a photo of the paper. Clinical photos live under Photos.</div> : <ReportList docs={reports} patientId={id} who={p.fullName} onDelete={can(perms, 'document.write') ? (d) => del.mutate(d) : undefined} />}</div>
             {labHist && <LabHistoryDrawer patientId={id} docs={reports} onClose={() => setLabHist(false)} />}
           </section>}
 
           {/* every session of every procedure, a package's procedures together; Price & payments has the course (price, advance, booking) */}
+          {sec === 'plans' && courses.isError && <LoadError what="the prices and payments of these procedures" onRetry={() => courses.refetch()} />}
           {sec === 'plans' && <ProcedurePlans encounters={encounters} onVisit={(x) => { setVi(Math.max(0, encounters.findIndex((v: any) => v.id === x))); setSec('visits'); }} patientId={id} patientName={p.fullName} patientPhone={p.phone} plans={allPlans} sessions={sessions} missed={missed} calls={t.data.planCalls ?? []} courses={courses.data ?? []} procName={procName} onOpen={(r) => setCourseOf({ id: r.id, procedureId: r.procedureId, procedure: procName(r), sittings: r.sittings, amountPaise: r.amountPaise, package: r.package })} />}
           {courseOf && <CourseDialog rec={courseOf} patientId={id} patientName={p.fullName} onClose={() => setCourseOf(null)} />}
 
@@ -273,8 +277,9 @@ function MergeDialog({ keep, onClose }: { keep: any; onClose: (merged?: boolean)
   return (
     <Modal title="Merge a duplicate record" subtitle={`Keep ${keep.fullName} (${keep.patientNo}). Visits, notes, bills, payments, bookings, sessions and photos of the other record move here.`} onClose={() => onClose()} width="max-w-lg">
       <div className="space-y-3">
-        <input className="input" placeholder="Find the other record: name, phone or patient number" value={q} onChange={(e) => { setQ(e.target.value); setPick(null); }} />
-        {q.trim().length < 2 && <div className="text-xs text-muted">{dups.isLoading ? 'Looking for likely duplicates…' : list.length ? 'Likely duplicates:' : 'No likely duplicates found. Search for the other record.'}</div>}
+        <SearchInput placeholder="Find the other record: name, phone or patient number" value={q} onChange={(v) => { setQ(v); setPick(null); }} />
+        {[dups, found].some((x) => x.isError) && <LoadError what={q.trim().length >= 2 ? 'the search results' : 'the likely duplicates'} onRetry={() => (q.trim().length >= 2 ? found.refetch() : dups.refetch())} className="!py-2" />}
+        {q.trim().length < 2 && !dups.isError && <div className="text-xs text-muted">{dups.isLoading ? 'Looking for likely duplicates…' : list.length ? 'Likely duplicates:' : 'No likely duplicates found. Search for the other record.'}</div>}
         <div className="max-h-64 space-y-1 overflow-y-auto">{list.map((p: any) => <button key={p.id} type="button" className={`row w-full rounded-xl text-left ${pick?.id === p.id ? 'bg-clay-soft' : ''}`} onClick={() => setPick(p)}><div className="min-w-0 flex-1"><div className="text-sm font-medium">{p.fullName}</div><div className="text-xs text-muted">{line(p)}</div></div>{pick?.id === p.id && <Icon name="check" className="h-4 w-4 text-clay" />}</button>)}</div>
         {pick && <div className="rounded-xl bg-rose-soft px-3 py-2 text-sm text-ink-2" role="alert"><b>{pick.fullName} ({pick.patientNo})</b> will be archived: it stops showing in lists and search, and everything on it moves to {keep.patientNo}. Missing details (phone, age, address) are filled in from it; both records' allergies are kept. This is recorded in the audit log and cannot be undone here.</div>}
         <div className="modal-foot"><button className="btn btn-ghost" onClick={() => onClose()}>Cancel</button><button className="btn !bg-rose-soft !text-rose" disabled={!pick || merge.isPending} onClick={() => merge.mutate()}>{pick ? `Merge ${pick.patientNo} into ${keep.patientNo}` : 'Pick the other record'}</button></div>
@@ -312,6 +317,7 @@ function NewPatient({ onClose }: { onClose: (p?: any) => void }) {
       <div className="space-y-3">
         <div><Label htmlFor="np-name" required>Full name</Label><input id="np-name" autoFocus maxLength={100} aria-invalid={nameBad} className={`input !py-3 ${nameBad ? '!border-rose' : ''}`} value={f.fullName} onChange={(e) => edit({ fullName: e.target.value })} />{nameBad && <div className="mt-1 text-xs text-rose">Enter the name (at least 2 letters).</div>}</div>
         <div><Label htmlFor="np-phone" required>Phone</Label><input id="np-phone" className={`input ${phoneBad ? '!border-rose' : ''}`} inputMode="numeric" placeholder="10-digit mobile number" aria-invalid={!!phoneBad} value={f.phone} onChange={(e) => edit({ phone: cleanPhone(e.target.value) })} />{phoneBad && <div className="mt-1 text-xs text-rose">{phoneBad}</div>}</div>
+        {seen.isError && <LoadError what="the check for an already registered patient" onRetry={() => seen.refetch()} className="!py-2" />}
         {(seen.data ?? []).length > 0 && !dup && <div className="space-y-1 rounded-xl bg-amber-soft p-3 text-sm" role="status">
           <div>Already registered, check before you add another:</div>
           {(seen.data ?? []).map((d: any) => <div key={d.id} className="flex flex-wrap items-center gap-2"><span className="min-w-0 flex-1"><b>{d.fullName}</b> <span className="text-muted">{[d.patientNo, d.phone, d.ageYears != null ? `${d.ageYears}y` : null, d.why].filter(Boolean).join(' · ')}</span></span><button type="button" className="btn btn-sm" onClick={() => onClose({ id: d.id })}>Open this record</button></div>)}</div>}

@@ -3,7 +3,8 @@ import { useState } from 'react';
 import { useMutation, useQuery } from '@tanstack/react-query';
 import { useNavigate, useSearchParams } from 'react-router';
 import { errText, get, patch, post, qc } from '../api';
-import { Chip, Drawer, Icon, Section, Skeleton, ask, money, toast, toPaise, MoneyInput } from '../ui';
+import { Chip, Drawer, Icon, LoadError, SearchInput, Section, Skeleton, ask, money, toast, toPaise, MoneyInput } from '../ui';
+import { Stale } from '../table';
 import { templatesUsing, usedIn } from '../templateFix';
 import { Select } from '../controls';
 import type { LabTest } from '../testPricing';
@@ -16,10 +17,10 @@ export const useAdminTests = (enabled = true) => useQuery<{ tests: LabTest[]; ne
 
 export function LabTestsTab() {
   const nav = useNavigate(); const [params] = useSearchParams();
-  const data = useAdminTests().data;
+  const tq = useAdminTests(); const data = tq.data;
   const [q, setQ] = useState(params.get('test') ?? ''); const [only, setOnly] = useState<'all' | 'noprice' | 'outside' | 'inactive'>('all');
   const [open, setOpen] = useState<{ test?: LabTest; need?: Need } | null>(null);
-  if (!data) return <div className="card"><Skeleton rows={5} /></div>;
+  if (!data) return <div className="card">{tq.isError ? <LoadError what="the tests" onRetry={() => tq.refetch()} /> : <Skeleton rows={5} />}</div>;
   const { tests, needs } = data;
   const term = tidy(q);
   const shown = tests.filter((x) => (only === 'inactive' ? !x.active : only === 'noprice' ? x.active && x.billedHere && !x.pricePaise : only === 'outside' ? !x.billedHere : x.active || !!term)
@@ -27,6 +28,7 @@ export function LabTestsTab() {
   const who = params.get('who');
   return (
     <div className="space-y-4">
+      {tq.isError && <Stale onRetry={() => tq.refetch()} />}
       {who && <button type="button" className="btn btn-sm" onClick={() => nav(-1)}><Icon name="chevL" className="h-3.5 w-3.5" />Back to {who}</button>}
       <div className="text-sm text-muted">The doctor picks these on the pad; a test not in the list can still be typed. A test with no price shows at the desk as “Missing price”.</div>
       {needs.length > 0 && <Section title={<>Needs attention <span className="font-normal text-muted">· {needs.length}</span></>}>
@@ -36,7 +38,7 @@ export function LabTestsTab() {
       </Section>}
       <Section title={<>Tests <span className="font-normal text-muted">· {shown.length}</span></>} aside={<button type="button" className="btn btn-sm" onClick={() => setOpen({})}><Icon name="plus" className="h-3.5 w-3.5" />Add test</button>}>
         <div className="flex flex-wrap items-center gap-2 border-b border-line/60 p-3">
-          <input className="input min-w-[180px] flex-1" type="search" aria-label="Search tests" placeholder="Search by name or other name" value={q} onChange={(e) => setQ(e.target.value)} />
+          <SearchInput className="min-w-[180px] flex-1" placeholder="Search by name or other name" value={q} onChange={setQ} />
           {([['all', 'All'], ['noprice', 'Missing price'], ['outside', 'Not billed here'], ['inactive', 'Inactive']] as const).map(([k, l]) => <button key={k} type="button" aria-pressed={only === k} className={`toggle-opt ${only === k ? 'on' : ''}`} onClick={() => setOnly(k)}>{l}</button>)}
         </div>
         {shown.length === 0 ? <div className="p-4 text-sm text-muted">No test matches.</div> : shown.map((x) => <button key={x.id} type="button" className="row w-full text-left" onClick={() => setOpen({ test: x })}>

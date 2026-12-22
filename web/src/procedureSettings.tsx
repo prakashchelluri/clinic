@@ -54,7 +54,7 @@ export function ProcedureForm({ value, cfg, onClose, onSaved }: { value: any; cf
     onSuccess: () => { toast(value.id ? 'Procedure saved' : 'Procedure added'); onSaved(); onClose(); },
     onError: (e: any) => toast(errText(e), 'err'),
   });
-  const th = 'px-3 py-2 text-left text-[11px] font-semibold uppercase tracking-wider text-muted';
+  const th = 'px-3 py-2 text-left text-xs font-semibold uppercase tracking-wider text-muted';
   return (
     <Modal title={value.id ? 'Edit procedure' : 'Add procedure'} subtitle={value.id ? value.name : 'Its sessions, price and who conducts it, set once'} onClose={onClose} width="max-w-5xl">
       <div className="space-y-5">
@@ -63,7 +63,7 @@ export function ProcedureForm({ value, cfg, onClose, onSaved }: { value: any; cf
           <div><label className="label" htmlFor="pf-doc">Conducted by</label><Select id="pf-doc" className="input" value={f.practitionerId} onChange={(e) => set('practitionerId', e.target.value)}><option value="">Any doctor</option>{(cfg.practitioners ?? []).map((d: any) => <option key={d.id} value={d.id}>{d.name}</option>)}</Select></div>
         </div>
         <div className="grid items-end gap-4 sm:grid-cols-[auto_1fr_1.3fr]">
-          <div><span className="label">No. of sessions</span><div className="flex items-center gap-1"><button type="button" className="btn btn-icon" aria-label="One session less" disabled={n <= 1} onClick={() => setCount(n - 1)}>−</button><span className="w-9 text-center text-[15px] font-semibold" aria-live="polite">{String(n).padStart(2, '0')}</span><button type="button" className="btn btn-icon" aria-label="One session more" disabled={n >= 60} onClick={() => setCount(n + 1)}>+</button></div></div>
+          <div><span className="label">No. of sessions</span><div className="flex items-center gap-1"><button type="button" className="btn btn-icon" aria-label="One session less" disabled={n <= 1} onClick={() => setCount(n - 1)}>−</button><span className="w-9 text-center text-md font-semibold" aria-live="polite">{String(n).padStart(2, '0')}</span><button type="button" className="btn btn-icon" aria-label="One session more" disabled={n >= 60} onClick={() => setCount(n + 1)}>+</button></div></div>
           <div><label className="label" htmlFor="pf-total">Price for the full course (₹)</label><MoneyInput id="pf-total" value={f.total} onChange={(v) => set('total', v)} /><div className="mt-1 text-xs text-muted">{total > 0 ? `${n} session${n === 1 ? '' : 's'} · about ${money(Math.round(total / n / 100) * 100)} each` : '0 = free'}</div></div>
           <div><span className="label">Expiry</span><div className="flex flex-wrap items-center gap-2 text-sm">
             <span className="text-muted">Valid for</span><NumInput aria-label="Valid for" max={60} disabled={f.noExpiry} className={`input !w-16 ${bad.valid ? '!border-rose' : ''}`} value={f.noExpiry ? '' : f.validFor} onChange={(e) => set('validFor', e.target.value)} />
@@ -77,7 +77,7 @@ export function ProcedureForm({ value, cfg, onClose, onSaved }: { value: any; cf
 
         <div><span className="label">Session details</span>
           <div className="overflow-x-auto rounded-lg border border-line">
-            <table className="w-full min-w-[720px] border-collapse text-[13.5px]">
+            <table className="w-full min-w-[720px] border-collapse text-sm">
               <thead className="bg-paper-2"><tr><th className={`${th} w-[28%]`}>Session name</th><th className={`${th} w-[13%]`}>Duration</th><th className={`${th} w-[13%]`}>Doctor time</th><th className={`${th} w-[17%]`}>After the one before</th><th className={th}>Description (if any)</th><th className="w-10" /></tr></thead>
               <tbody>{rows.map((x, i) => (
                 <tr key={i} className="border-t border-line">

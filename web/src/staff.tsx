@@ -2,7 +2,8 @@ import { useState } from 'react';
 import { useQuery, useMutation } from '@tanstack/react-query';
 import { useOutletContext } from 'react-router';
 import { get, post, patch, api, errText, qc } from './api';
-import { Drawer, Chip, Empty, Icon, Modal, Skeleton, Tabs, toast, ask } from './ui';
+import { Drawer, Chip, Empty, Icon, Modal, Skeleton, Tabs, toast, ask, LoadError } from './ui';
+import { Stale } from './table';
 import { RoutineEditor, DEFAULT_ROUTINE, routineSummary } from './routine';
 import { ChangeMyDay } from './dayChange';
 import { useRoles } from './pages/Roles';
@@ -51,7 +52,9 @@ export function StaffTab({ cfg, onSaved }: { cfg: any; onSaved: () => void }) {
         <button type="button" className="btn btn-primary ml-auto" onClick={add}><Icon name="plus" />Add person</button>
       </div>
       <div className="card !p-0 overflow-x-auto">
-        {users.isLoading ? <div className="p-4"><Skeleton rows={5} /></div> : rows.length === 0 ? <Empty icon="users" title={show === 'inactive' ? 'No one is inactive' : 'No one here yet'} /> : (
+        {[users, off].some((x) => x.isError && x.data) && <Stale onRetry={() => { users.refetch(); off.refetch(); }} />}
+        {off.isError && !off.data && <LoadError what="the inactive doctors" onRetry={() => off.refetch()} />}
+        {users.isError && !users.data ? <LoadError what="the staff list" onRetry={() => users.refetch()} /> : users.isLoading ? <div className="p-4"><Skeleton rows={5} /></div> : rows.length === 0 ? <Empty icon="users" title={show === 'inactive' ? 'No one is inactive' : 'No one here yet'} /> : (
           <table className="table min-w-[720px]">
             <thead><tr><th className="pl-4">Name</th><th>Roles</th><th>Consults</th><th>Sign-in</th></tr></thead>
             <tbody>{rows.map((x) => (
@@ -68,7 +71,7 @@ export function StaffTab({ cfg, onSaved }: { cfg: any; onSaved: () => void }) {
         <Modal title={`${shown.name}'s first password`} subtitle="Shown only now. Give it to them in person or on WhatsApp." onClose={() => setShown(null)} width="max-w-sm">
           <div className="space-y-3">
             <div className="text-sm text-ink-2">Sign-in email: {shown.email}</div>
-            <div className="flex items-center gap-2"><input className="input font-mono text-[17px] tracking-wider" readOnly value={shown.password} onFocus={(e) => e.target.select()} aria-label="First password" />
+            <div className="flex items-center gap-2"><input className="input font-mono text-lg tracking-wider" readOnly value={shown.password} onFocus={(e) => e.target.select()} aria-label="First password" />
               <button type="button" className="btn btn-sm" onClick={async () => { try { await navigator.clipboard.writeText(shown.password); toast('Copied'); } catch { toast('Select the password and copy it', 'info'); } }}><Icon name="copy" className="h-3.5 w-3.5" />Copy</button></div>
             <div className="text-xs text-muted">When they sign in with it, the app asks them to pick their own password before anything else.</div>
             <div className="modal-foot"><button className="btn btn-primary" onClick={() => setShown(null)}>Done</button></div>
