@@ -7,6 +7,7 @@ import { can } from './App';
 import { Icon, Modal, MoneyInput, Section, ask, money, toPaise, toast, fmtDate } from './ui';
 import { showPaid } from './paid';
 import { stdTotal } from './procedureSettings';
+import { orderedTests, testState, blockedTests, whyNot } from './testPricing';
 
 /** The money codes the server sends, in the desk's words. */
 export function moneyErr(e: any): string {
@@ -136,7 +137,10 @@ function BillForm({ patientId, patientName, ahead, onlyBill, tickTests, invoiceN
   const procs: any[] = (cfg?.procedures ?? []).filter((p: any) => p.pricePaise > 0);
   const services: any[] = (cfg?.services ?? []).filter((s: any) => s.pricePaise > 0 && !s.feeCategoryId); // visit types (consultations) are taken at check-in
   const testPrices: Record<string, number> = cfg?.tenant?.settings?.labTestPrices ?? {}; // test name → paise; set in Settings › Lab tests
-  const testBilled = (n: string) => tl.charges.some((c: any) => c.description === `Test: ${n}` && c.status !== 'cancelled');
+  const pricing = { prices: cfg?.tenant?.settings?.labTestPrices as Record<string, number> | undefined, listed: cfg?.labTests, charges: tl.charges };
+  const tests = orderedTests(tl.recommendations, pricing);
+  const blocked = onlyBill ? null : blockedTests(tests);
+  const testBilled = (n: string) => (tests.find((s) => s.name.toLowerCase() === n.toLowerCase() || s.key === n) ?? testState(n, undefined, pricing)).status === 'billed';
   const taxOf = (procedureId: string) => cfg?.procedures?.find((p: any) => p.id === procedureId)?.taxRateBp ?? 0;
   const procName = (id: string) => cfg?.procedures?.find((p: any) => p.id === id)?.name ?? 'Procedure';
   const plans: any[] = tl.recommendations.filter((r: any) => r.kind === 'procedure' && r.procedureId && !['done', 'cancelled'].includes(r.status));
@@ -167,8 +171,7 @@ function BillForm({ patientId, patientName, ahead, onlyBill, tickTests, invoiceN
       return { key: `c:${c.id}`, kind: 'charge', id: c.id, what: c.description, sub: `${invoiceNo[c.billId] ? invoiceNo[c.billId] + ' · ' : ''}due since ${fmtDate(c.createdAt)}${paid ? ` · ${money(paid)} paid` : ''}${credited ? ` · ${money(credited)} refunded` : ''}${waiting.has(c.id) ? ` · ${money(waiting.get(c.id)!)} discount waiting` : ''}`, unitPaise: owing, qty: 1, maxQty: 1, on: !onlyBill || c.billId === onlyBill, dv: '', unit: 'pct', noDiscount: no, prior: c.discountPaise, taxBp: c.taxRateBp ?? 0 };
     }).filter(Boolean);
     // tests the doctor ordered that have a price and are not billed yet: listed unticked, like treatments
-    const ordered: Line[] = onlyBill ? [] : [...new Set<string>(tl.recommendations.filter((r: any) => r.kind === 'investigation' && r.notes && r.status !== 'cancelled').map((r: any) => String(r.notes)))]
-      .flatMap((n) => { const k = Object.keys(testPrices).find((x) => x.toLowerCase() === n.toLowerCase()); return k && !testBilled(k) ? [{ key: `x:${k}`, kind: 'test' as const, id: k, what: `Test: ${k}`, sub: 'ordered by the doctor, from the test price list', unitPaise: testPrices[k], qty: 1, maxQty: 1, on: !!tickTests, dv: '', unit: 'pct' as Unit, prior: 0, taxBp: 0 }] : []; });
+    const ordered: Line[] = onlyBill ? [] : tests.filter((s) => s.status === 'ready').map((s) => ({ key: `x:${s.key}`, kind: 'test' as const, id: s.key!, what: `Test: ${s.key}`, sub: 'ordered by the doctor, from the test price list', unitPaise: s.paise!, qty: 1, maxQty: 1, on: !!tickTests, dv: '', unit: 'pct' as Unit, prior: 0, taxBp: 0 }));
     const a = ahead ? withPackage(ahead.recommendationId) : [];
     const mine = ahead ? new Set((treatmentOf(ahead.recommendationId, courses)?.group ?? []).map((c: any) => c.id)) : null; // what is due on this treatment's own invoices is ticked with it
     const dueOfIt = mine ? new Set(tl.charges.filter((c: any) => c.courseId && mine.has(c.courseId)).map((c: any) => `c:${c.id}`)) : null;
@@ -294,9 +297,11 @@ function BillForm({ patientId, patientName, ahead, onlyBill, tickTests, invoiceN
               </button>))}
           </div>}
         </div>
+        {blocked && <div className="rounded-xl bg-amber-soft p-3 text-sm" role="status"><b className="text-amber">{blocked.none ? 'Test payment blocked' : 'Action required'}</b> · {blocked.text}
+          <div className="text-xs text-muted">{blocked.none ? '' : 'The other tests can be paid now. '}The owner or admin sets the price in Settings › Lab tests.</div></div>}
         <div className="overflow-x-auto rounded-xl border border-line"><table className="table xl:min-w-[700px]">
           <thead><tr><th className="w-8 pl-3" /><th>Item</th><th className="hidden text-right xl:table-cell">Qty</th><th className="hidden text-right xl:table-cell">Price</th><th>Discount</th>{gstOn && <th className="text-right">GST</th>}<th className="pr-3 text-right">Amount</th></tr></thead>
-          <tbody>{lines.length === 0 ? <tr><td colSpan={gstOn ? 7 : 6} className="p-4 text-sm text-muted">Nothing is due. Search above to add an item, or just type an amount on the right to take an advance.</td></tr> : lines.map((l) => {
+          <tbody>{lines.length === 0 && !blocked ? <tr><td colSpan={gstOn ? 7 : 6} className="p-4 text-sm text-muted">Nothing is due. Search above to add an item, or just type an amount on the right to take an advance.</td></tr> : lines.map((l) => {
             const g = gross(l); const o = l.on ? lineOff(l) + (shares.get(l.key) ?? 0) : 0; // its own discount and its share of the extra
             return <tr key={l.key} className={l.on ? '' : 'opacity-55'}>
               <td className="pl-3"><input type="checkbox" className="accent-clay h-4 w-4" checked={l.on} aria-label={`Include ${l.what}`} onChange={(e) => { const on = e.target.checked; setLines((ls) => ls.map((x) => (x.key === l.key || (l.group && x.group === l.group) ? { ...x, on } : x))); }} /></td>
@@ -306,7 +311,10 @@ function BillForm({ patientId, patientName, ahead, onlyBill, tickTests, invoiceN
               <td>{l.noDiscount ? <span className="text-xs text-muted">{l.noDiscount}</span> : <DiscountBox v={l.dv} unit={l.unit} label={`Discount on ${l.what}`} disabled={!l.on} maxPaise={Math.max(0, g - 100)} onV={(v) => setLine(l.key, { dv: v })} onUnit={(u) => setLine(l.key, { unit: u, dv: '' })} />}</td>
               {gstOn && <td className="text-right tabular-nums">{l.taxBp ? `${l.taxBp / 100}%` : '—'}{l.taxBp > 0 && <div className="text-xs text-muted">{money(gstIn(g - o, l.taxBp))}</div>}</td>}
               <td className="pr-3 text-right tabular-nums"><b>{money(g - o)}</b>{o > 0 && <div className="text-xs text-muted">−{money(o)} off</div>}</td>
-            </tr>; })}</tbody>
+            </tr>; })}{blocked?.bad.map((s) => <tr key={`no:${s.name}`}>
+              <td className="pl-3"><input type="checkbox" className="h-4 w-4" disabled checked={false} readOnly aria-label={`${s.name} cannot be billed`} /></td>
+              <td colSpan={gstOn ? 6 : 5}><div className="text-sm font-medium">Test: {s.name}</div><div className="text-xs text-amber">{whyNot(s)}: cannot be billed</div></td>
+            </tr>)}</tbody>
         </table></div>
         <div className="text-xs text-muted">{gstOn ? 'Prices include GST.' : ''}</div>
         <div className={off > 0 ? '' : 'invisible'} aria-hidden={off > 0 ? undefined : true}><label className="label" htmlFor="bill-why">Reason for the discount</label><input id="bill-why" className="input" maxLength={200} tabIndex={off > 0 ? undefined : -1} placeholder="for example: staff family, second course" value={why} onChange={(e) => setWhy(e.target.value)} /></div>

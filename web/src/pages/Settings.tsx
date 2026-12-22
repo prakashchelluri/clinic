@@ -134,7 +134,7 @@ export function Settings() {
           {tab === 'printing' && <PrintingTab cfg={cfg} onSaved={refresh} />}
           {tab === 'templates' && <TemplatesTab cfg={cfg} />}
           {tab === 'vitals' && <VitalsSettings cfg={cfg} onSaved={refresh} />}
-          {tab === 'labtests' && <NameListEditor title="Tests" noun="test" items={cfg.labTests ?? []} prices={cfg.tenant?.settings?.labTestPrices ?? {}} max={200} maxLen={60} placeholder="e.g. Serum IgE" sortable hint="The doctor picks these on the pad; one not in the list can still be typed. A price makes the test billable at the desk (leave blank for none). Removing a test here leaves past prescriptions as they are." onSave={(labTests, labTestPrices) => patch('/admin/clinic', { settings: { labTests, labTestPrices } })} onSaved={refresh} />}
+          {tab === 'labtests' && <NameListEditor title="Tests" noun="test" items={cfg.labTests ?? []} prices={cfg.tenant?.settings?.labTestPrices ?? {}} max={200} maxLen={60} placeholder="e.g. Serum IgE" sortable hint="The doctor picks these on the pad; one not in the list can still be typed. A price makes the test billable at the desk; one without a price shows there as “Missing price”. Removing a test here leaves past prescriptions as they are." onSave={(labTests, labTestPrices) => patch('/admin/clinic', { settings: { labTests, labTestPrices } })} onSaved={refresh} />}
           {tab === 'privacy' && owner && <PrivacyTab />}
           {tab === 'testdata' && owner && <TestDataCard />}
         </div>

@@ -71,7 +71,9 @@ export function adminRoutes(app: FastifyInstance) {
     if (body.settings && ('signatures' in body.settings || (body.settings.print && 'logoUrl' in body.settings.print))) throw new HttpError(400, 'UPLOAD_THE_PICTURE'); // privacy settings change only through /security (owner)
     const cur = await tx.select().from(tenant).where(eq(tenant.id, req.ctx.tenantId)).then((r) => r[0]);
     req.auditBefore = { name: cur.name, settings: Object.fromEntries(Object.keys(body.settings ?? {}).map((k) => [k, (cur.settings as any)?.[k]])) };
-    const [row] = await tx.update(tenant).set({ ...(body.name ? { name: body.name } : {}), ...(body.settings ? { settings: deepMerge(cur.settings, body.settings) } : {}) }).where(eq(tenant.id, req.ctx.tenantId)).returning();
+    const next = body.settings ? deepMerge(cur.settings, body.settings) : null;
+    if (next && body.settings!.labTestPrices !== undefined) next.labTestPrices = body.settings!.labTestPrices; // the whole list: a cleared or renamed test must lose its price
+    const [row] = await tx.update(tenant).set({ ...(body.name ? { name: body.name } : {}), ...(next ? { settings: next } : {}) }).where(eq(tenant.id, req.ctx.tenantId)).returning();
     await emit(tx, req.ctx, 'clinic.updated', 'tenant', row.id, body);
     return { id: row.id, name: row.name, settings: row.settings };
   });

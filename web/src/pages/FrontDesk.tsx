@@ -1,4 +1,5 @@
 import { DateInput, Select } from '../controls';
+import { orderedTests, blockedTests } from '../testPricing';
 import { useEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { useQuery, useQueries, useMutation } from '@tanstack/react-query';
@@ -764,8 +765,11 @@ function CheckoutList({ visits, canDesk, canForce, part }: { visits: any[]; canD
   // each advised procedure's money and sessions, once the price is agreed
   const pids = [...new Set<string>(visits.filter((v) => (v.recommendations ?? []).some((r: any) => r.kind === 'procedure')).map((v) => v.patient.id))];
   const courses: any[] = useQueries({ queries: pids.map((id) => ({ queryKey: ['courses', id], queryFn: () => get(`/courses?patientId=${id}`) })) }).flatMap((q) => (q.data as any[]) ?? []);
-  const testPrices: Record<string, number> = useConfig().data?.tenant?.settings?.labTestPrices ?? {};
-  const priceOf = (n: string) => testPrices[Object.keys(testPrices).find((k) => k.toLowerCase() === n.toLowerCase()) ?? ''];
+  const clinic = useConfig().data;
+  // what each patient has been invoiced for, so a test already billed is not asked for again
+  const tpids = [...new Set<string>(visits.filter((v) => testsOf(v).length).map((v) => v.patient.id))];
+  const lines = useQueries({ queries: tpids.map((id) => ({ queryKey: ['timeline', id], queryFn: () => get(`/patients/${id}/timeline`), enabled: canPay })) });
+  const chargesOf = (id: string): any[] | undefined => (lines[tpids.indexOf(id)]?.data as any)?.charges;
   const upd = useMutation({ mutationFn: ({ id, ...b }: any) => patch(`/worklist/${id}`, b), onSuccess: plansRefresh, onError: (e) => toast(errText(e), 'err') });
   const act = (ids: string[], status: string, outcome: string, note?: string) => Promise.all(ids.map((id) => upd.mutateAsync({ id, status, contact: { outcome, note } })));
   const decline = async (ids: string[], what: string) => { const a = await ask({ title: `Mark ${what} as declined?`, body: 'It leaves the pending list and stays in the patient record.', confirmLabel: 'Mark declined', field: { label: 'Reason', maxLength: 200 } }); if (a) await act(ids, 'cancelled', 'Declined', a.value || undefined); };
@@ -791,14 +795,14 @@ function CheckoutList({ visits, canDesk, canForce, part }: { visits: any[]; canD
         const procs = recs.filter((r) => r.kind === 'procedure'); const fus = recs.filter((r) => r.kind === 'followup'); const tests = recs.filter((r) => r.kind === 'investigation');
         const when = (r: any) => r.nextSitting ? ` · ${r.nextSitting.day === today() ? 'today' : fmtDate(r.nextSitting.day)}, ${fmtTime(r.nextSitting.startTime)}` : '';
         const doneLabel = (r: any) => r.status === 'scheduled' ? (r.kind === 'procedure' ? `Scheduled${when(r)}` : 'Booked') : r.status === 'cancelled' ? 'Declined' : r.status === 'done' ? 'Done' : (r.contactLog?.[r.contactLog.length - 1]?.outcome ?? 'Handled');
-        const Item = ({ tag, tone, title, sub, rs, action, onAction, extra, more = [] }: { tag: string; tone: 'sky' | 'clay' | 'amber'; title: string; sub?: React.ReactNode; rs: any[]; action?: string; onAction?: () => void; extra?: React.ReactNode; more?: { label: string; onClick: () => void }[] }) => {
+        const Item = ({ tag, tone, title, sub, rs, action, onAction, extra, note, more = [] }: { note?: React.ReactNode; tag: string; tone: 'sky' | 'clay' | 'amber'; title: string; sub?: React.ReactNode; rs: any[]; action?: string; onAction?: () => void; extra?: React.ReactNode; more?: { label: string; onClick: () => void }[] }) => {
           const pending = rs.filter((r) => r.status === 'open'); const ids = pending.map((r) => r.id); const call = tag !== 'tests';
           return pending.length === 0
-            ? <div className="flex items-center gap-2 rounded-2xl px-3 py-2 text-sm"><Chip>{rs[0]?.status === 'scheduled' ? 'booked' : 'done'}</Chip><span className="min-w-0 flex-1 text-muted">{title} · {doneLabel(rs[0])}{sub && <span className="block text-[12.5px]">{sub}</span>}</span>{canDesk && action?.startsWith('Collect') && <button className="btn btn-sm btn-primary" onClick={onAction}>{action}</button>}{canDesk && more.length > 0 ? <MoreMenu items={more} /> : <Icon name="check" className="h-4 w-4 text-muted" />}</div>
+            ? <div className="flex flex-wrap items-center gap-2 rounded-2xl px-3 py-2 text-sm"><Chip>{rs[0]?.status === 'scheduled' ? 'booked' : 'done'}</Chip><span className="min-w-0 flex-1 text-muted">{title} · {doneLabel(rs[0])}{sub && <span className="block text-[12.5px]">{sub}</span>}</span>{canDesk && extra}{canDesk && action?.startsWith('Collect') && <button className="btn btn-sm btn-primary" onClick={onAction}>{action}</button>}{canDesk && more.length > 0 ? <MoreMenu items={more} /> : <Icon name="check" className="h-4 w-4 text-muted" />}{note}</div>
             : <div className="flex flex-wrap items-center gap-2 rounded-2xl bg-surface/70 px-3 py-2.5 text-sm"><Chip tone={tone}>{tag}</Chip><span className="min-w-0 flex-1"><b>{title}</b>{sub && <span className="text-muted"> · {sub}</span>}</span>
               {canDesk && <>{extra}{action && <button className="btn btn-sm btn-primary" disabled={upd.isPending} onClick={onAction}>{action}</button>}
                 <MoreMenu items={[...more, ...(call ? [{ label: 'Not today · call in 3 days', onClick: () => later(pending, v.patient.id, 3) }, { label: 'Not today · call in a week', onClick: () => later(pending, v.patient.id, 7) }, { label: 'Not today · call in a month', onClick: () => later(pending, v.patient.id, 30) }] : [{ label: 'Explain later', onClick: () => later(pending, v.patient.id, 0) }]),
-                  { label: 'Patient declined', danger: true, onClick: () => decline(ids, tag) }]} /></>}</div>;
+                  { label: 'Patient declined', danger: true, onClick: () => decline(ids, tag) }]} /></>}{note}</div>;
         };
         return (
           <div key={v.id} className={bare ? '' : 'card !p-4'}>
@@ -825,8 +829,15 @@ function CheckoutList({ visits, canDesk, canForce, part }: { visits: any[]; canD
                   more={[...(due ? [{ label: `Collect ${money(c.duePaise)}`, onClick: due }] : []), ...treatment]} />;
               })}
               {show('procedures') && v.rxInjections > 0 && <div className="rounded-2xl bg-surface/70 px-3 py-2 text-sm"><Chip tone="sky">Injection: pay at pharmacy</Chip></div>}
-              {show('tests') && tests.length > 0 && <Item tag="tests" tone="clay" title={bare ? 'Explain to the patient' : tests.map((r) => r.notes).filter(Boolean).join(', ') || 'Tests'} sub={[...(bare ? [] : ['Explain to the patient']), ...tests.filter((r) => r.status !== 'cancelled' && r.notes && !priceOf(r.notes)).map((r) => `No price set for ${r.notes}`)].join(' · ') || undefined}
-                extra={(() => { const sum = tests.filter((r) => r.status !== 'cancelled' && r.notes).reduce((s, r) => s + (priceOf(r.notes) ?? 0), 0); return sum ? <button type="button" className="btn btn-sm" onClick={() => setBilling(v.patient)}>Collect {money(sum)}</button> : null; })()} rs={tests} action="Explained" onAction={() => act(tests.filter((r) => r.status === 'open').map((r) => r.id), 'contacted', 'Explained').then(() => toast('Marked: tests explained', 'info'))} />}
+              {show('tests') && tests.length > 0 && (() => {
+                const charges = chargesOf(v.patient.id);
+                const states = orderedTests(tests, { prices: clinic?.tenant?.settings?.labTestPrices, listed: clinic?.labTests, charges });
+                const blocked = blockedTests(states); const sum = charges ? states.reduce((s, x) => s + (x.status === 'ready' ? x.paise! : 0), 0) : 0; // no amount until we know what is billed
+                return <Item tag="tests" tone="clay" title={bare ? 'Explain to the patient' : tests.map((r) => r.notes).filter(Boolean).join(', ') || 'Tests'}
+                  sub={bare ? undefined : 'Explain to the patient'}
+                  note={blocked && <div className="w-full text-[12.5px] text-amber"><b>{blocked.none ? 'Test payment blocked' : 'Action required'}</b> · {blocked.text}. The owner or admin sets the price in Settings › Lab tests.</div>}
+                  extra={canPay && sum ? <button type="button" className="btn btn-sm" onClick={() => setBilling(v.patient)}>Collect {money(sum)}</button> : null} rs={tests} action="Explained" onAction={() => act(tests.filter((r) => r.status === 'open').map((r) => r.id), 'contacted', 'Explained').then(() => toast('Marked: tests explained', 'info'))} />;
+              })()}
               {show('rest') && fus.map((r) => <Item key={r.id} tag="follow-up" tone="amber" title={r.dueOn ? `Review around ${fmtDate(r.dueOn)}` : 'Review'} rs={[r]} action="Book visit" onAction={() => nav(`?book=1&patient=${v.patient.id}&pname=${encodeURIComponent(v.patient.fullName)}&rec=${r.id}${r.dueOn ? `&day=${r.dueOn}` : ''}${v.practitionerId ? `&doc=${v.practitionerId}` : ''}`)} />)}
               {!bare && waitingRep && <div className="flex items-center gap-2 rounded-2xl bg-surface/70 px-3 py-2.5 text-sm"><Chip tone="amber">reports</Chip><span className="min-w-0 flex-1"><b>{got} of {tst.length} received</b><span className="text-muted"> · carries on in Awaiting reports, it does not hold up closing</span></span></div>}
             </div>

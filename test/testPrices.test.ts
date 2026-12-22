@@ -28,6 +28,9 @@ test('a priced test is billed once, part paid leaves the rest due; unpriced and 
   const ch = tl.charges.filter((c: any) => c.description === 'Test: CBC');
   assert.equal(ch.length, 1); assert.equal(ch[0].amountPaise, 35000); assert.equal(ch[0].status, 'due', 'part paid: the rest is due');
   assert.equal((await bill([{ testName: 'CBC' }])).json().code, 'TEST_ALREADY_BILLED');
+  // saving replaces the price list: a cleared or renamed test is no longer priced
+  await owner('PATCH', '/admin/clinic', { settings: { labTestPrices: { HbA1c: 60000 } } });
+  assert.deepEqual((await owner('GET', '/config')).json().tenant.settings.labTestPrices, { HbA1c: 60000 });
   // the junior doctor sees no prices
   const jr = await as('assistant@demo.clinic');
   assert.equal((await jr('GET', '/config')).json().tenant.settings.labTestPrices, undefined);
