@@ -159,7 +159,7 @@ function Timeline({ id }: { id: string }) {
           {p.mergedInto && <div className="card flex flex-wrap items-center gap-3 !py-3 text-sm" role="status"><span className="flex-1">This record was merged into another one and is kept only for the record.</span><button className="btn btn-sm btn-primary" onClick={() => nav(`/patients/${p.mergedInto}`)}>Open the kept record</button></div>}
           {held && !p.mergedInto && <div className="card flex flex-wrap items-center gap-2 !py-3 text-sm" role="status">
             <span className="min-w-[220px] flex-1"><b>Results pending</b> · consultation of {fmtDate(held.createdAt)} is still open{pendingNow.some((r: any) => r.kind === 'investigation') ? `: ${pendingNow.filter((r: any) => r.kind === 'investigation').map((r: any) => r.notes).join(', ')}` : ''}</span>
-            {can(perms, 'visit.write') && !visits.some((v: any) => v.details?.reportsEncounterId === held.id && !['done', 'left'].includes(v.status)) && <button className="btn btn-sm" onClick={() => nav(`/dashboard?arrive=1&back=1&patient=${id}&pname=${encodeURIComponent(p.fullName)}`)}>Check in with results</button>}
+            {can(perms, 'visit.write') && !visits.some((v: any) => v.details?.reportsEncounterId === held.id && !['done', 'left'].includes(v.status)) && <button className={`btn btn-sm ${can(perms, 'encounter.complete') ? '' : 'btn-primary'}`} onClick={() => nav(`/dashboard?arrive=1&back=1&patient=${id}&pname=${encodeURIComponent(p.fullName)}`)}>Check in</button>}
             {can(perms, 'encounter.complete') && <button className="btn btn-sm btn-primary" onClick={() => nav(`/encounter/${held.id}?review=1`)}>Continue consultation</button>}
           </div>}
           {edit && (

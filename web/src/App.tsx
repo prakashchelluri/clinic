@@ -149,6 +149,8 @@ export function App() {
   const online = useOnline(); const offlineAt = useOffline();
   // menu badges (a hook: above the early returns), under the Calls list's own key so logging a call refreshes them too
   const counts = useQuery({ queryKey: ['followups', 'menu'], queryFn: () => get('/followups/menu-counts'), enabled: c('worklist.read') && !platform, refetchInterval: 30000 });
+  // tests the desk cannot bill, for whoever can price them
+  const unpriced = useQuery<{ needs: unknown[] }>({ queryKey: ['admin-lab-tests'], queryFn: () => get('/admin/lab-tests'), enabled: c('config.write') && !platform, refetchInterval: 60000 }).data?.needs.length;
 
   useEffect(() => {
     const k = (e: KeyboardEvent) => { if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === 'k') { e.preventDefault(); setPalette((o) => !o); } };
@@ -200,6 +202,7 @@ export function App() {
   const roles: string[] = me.data.roles ?? [me.data.role];
   const mc = counts.data;
   const badges: Badges = mc ? {
+    '/settings': unpriced ? { n: unpriced, warn: true, hint: `${unpriced} lab test${unpriced === 1 ? '' : 's'} the desk cannot bill` } : undefined,
     '/calls': mc.calls ? { n: mc.calls, hint: `${mc.calls} to call today` } : undefined,
     '/whatsapp': mc.chats ? { n: mc.chats, warn: true, hint: `${mc.chats} WhatsApp chat${mc.chats === 1 ? '' : 's'} waiting for a reply` } : undefined,
     // sessions still to send for the doctor's approval come first (amber): that is the desk's to-do; otherwise today's sessions

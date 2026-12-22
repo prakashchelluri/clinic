@@ -235,12 +235,12 @@ export function reportFileRoutes(app: FastifyInstance) {
       if (kind === 'rxlines') {
         title = `Prescription medicines ${span}`;
         rows = [['Date', 'Patient', 'Patient no', 'Doctor', 'Medicine', 'Generic', 'Dose', 'Frequency', 'When', 'Duration', 'Qty to give', 'Qty issued', 'Instructions'],
-          ...items.map((x) => [x.day, x.name, x.no, docName.get(x.doc ?? '') ?? '', x.i.name, x.generic ?? '', x.i.dose ?? '', x.i.frequency ?? '', x.i.timing ?? '', x.i.durationDays ? `${x.i.durationDays} days` : x.i.durationNote ?? '', x.i.qty ?? '', x.i.issuedQty, x.i.instructions ?? ''])];
+          ...items.map((x) => [x.day, x.name, x.no, docName.get(x.doc ?? '') ?? '', x.i.name, x.i.generic ?? x.generic ?? '', x.i.dose ?? '', x.i.frequency ?? '', x.i.timing ?? '', x.i.durationDays ? `${x.i.durationDays} days` : x.i.durationNote ?? '', x.i.qty ?? '', x.i.issuedQty, x.i.instructions ?? ''])];
       } else {
         title = `Prescription analytics ${span}`;
         const m = new Map<string, { generic: string; n: number; patients: Set<string>; doctors: Set<string>; qty: number; issued: number; given: number }>();
         for (const x of items) {
-          const k = x.i.name.trim(); const r = m.get(k) ?? { generic: x.generic ?? '', n: 0, patients: new Set(), doctors: new Set(), qty: 0, issued: 0, given: 0 };
+          const k = x.i.name.trim(); const r = m.get(k) ?? { generic: x.i.generic ?? x.generic ?? '', n: 0, patients: new Set(), doctors: new Set(), qty: 0, issued: 0, given: 0 };
           r.n++; r.patients.add(x.pid); if (x.doc) r.doctors.add(x.doc); r.qty += x.i.qty ?? 0; r.issued += x.i.issuedQty; if (x.i.issuedQty > 0) r.given++; m.set(k, r);
         }
         const gen = new Map<string, number>(); for (const [, r] of m) if (r.generic) gen.set(r.generic, (gen.get(r.generic) ?? 0) + r.n);

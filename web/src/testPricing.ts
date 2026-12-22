@@ -1,32 +1,40 @@
-/** Where an ordered test stands for payment. Tests are matched by name (they have no id yet), ignoring capitals, as the server does.
- *  quiet: nothing to say (the clinic has no test prices, or this person sees none). */
-export type TestState = { name: string; status: 'billed' | 'ready' | 'unpriced' | 'unlisted' | 'quiet'; key?: string; paise?: number };
-export type TestPricing = { prices?: Record<string, number>; listed?: string[]; charges?: { description: string; status: string; createdAt: string }[]; now?: number };
+/** Where an ordered test stands for payment. An order carries its test's id; wording that matches no test stays unlinked.
+ *  outside: an outside lab bills it. quiet: nothing to say (the clinic prices no test, or this person sees no prices). */
+export type LabTest = { id: string; name: string; aliases: string[]; billedHere: boolean; active: boolean; pricePaise: number | null };
+export type TestState = { name: string; status: 'billed' | 'ready' | 'unpriced' | 'unlisted' | 'outside' | 'quiet'; testId?: string; orderId?: string; key?: string; paise?: number; askedBy?: string; askedAt?: string };
+export type TestOrder = { id?: string; kind: string; notes?: string | null; status: string; createdAt: string; testId?: string | null; priceAskedAt?: string | null; priceAskedBy?: string | null };
+export type TestPricing = { tests?: LabTest[]; charges?: { description: string; status: string; createdAt: string; testId?: string | null; recommendationId?: string | null }[]; now?: number };
 
-const same = (a: string, b: string) => a.toLowerCase() === b.toLowerCase();
+/** Capitals and spaces never make two tests (the server does the same). */
+const tidy = (s: string) => s.trim().replace(/\s+/g, ' ').toLowerCase();
 const MONTH = 30 * 86400000; // the server refuses a second invoice for the same test within 30 days
+const find = (tests: LabTest[], name: string) => tests.find((x) => tidy(x.name) === tidy(name)) ?? tests.find((x) => x.aliases.some((a) => tidy(a) === tidy(name)));
 
-export function testState(name: string, orderedAt: string | undefined, { prices, listed = [], charges = [], now = Date.now() }: TestPricing): TestState {
-  const key = Object.keys(prices ?? {}).find((k) => same(k, name));
-  const what = `Test: ${key ?? name}`;
-  // billed for this order: invoiced after it was ordered, or so lately that the server would refuse another
-  const billed = charges.some((c) => c.status !== 'cancelled' && same(c.description, what)
-    && ((!!orderedAt && new Date(c.createdAt) >= new Date(orderedAt)) || now - new Date(c.createdAt).getTime() < MONTH));
-  if (billed) return { name, status: 'billed', key: key ?? name };
-  if (key) return { name, status: 'ready', key, paise: prices![key] };
-  if (!prices || !Object.keys(prices).length) return { name, status: 'quiet' };
-  return { name, status: listed.some((t) => same(t, name)) ? 'unpriced' : 'unlisted' };
+export function testState(name: string, order: Partial<TestOrder> | undefined, { tests = [], charges = [], now = Date.now() }: TestPricing): TestState {
+  const test = tests.find((x) => x.id === order?.testId) ?? find(tests, name);
+  const texts = (test ? [test.name, ...test.aliases] : [name]).map((n) => tidy(`Test: ${n}`));
+  const base = { name, testId: test?.id, orderId: order?.id, key: test?.name ?? name, askedBy: order?.priceAskedBy ?? undefined, askedAt: order?.priceAskedAt ?? undefined };
+  // billed for this order: its own invoice, one made after it was ordered, or one so recent that the server would refuse another
+  const billed = charges.some((c) => c.status !== 'cancelled' && ((!!order?.id && c.recommendationId === order.id)
+    || (((!!test && c.testId === test.id) || texts.includes(tidy(c.description)))
+      && ((!!order?.createdAt && new Date(c.createdAt) >= new Date(order.createdAt)) || now - new Date(c.createdAt).getTime() < MONTH))));
+  if (billed) return { ...base, status: 'billed' };
+  if (test && !test.billedHere) return { ...base, status: 'outside' };
+  if (test?.pricePaise) return { ...base, status: 'ready', paise: test.pricePaise };
+  if (!tests.some((x) => x.pricePaise) && !order?.priceAskedAt) return { ...base, status: 'quiet' };
+  return { ...base, status: test ? 'unpriced' : 'unlisted' };
 }
 
-/** Every test ordered and not cancelled, once by name (the latest order of it). */
-export function orderedTests(recs: { kind: string; notes?: string | null; status: string; createdAt: string }[], p: TestPricing): TestState[] {
-  const latest = new Map<string, { name: string; at: string }>();
+/** Every test ordered and not cancelled, once per test (the latest order of it). */
+export function orderedTests(recs: TestOrder[], p: TestPricing): TestState[] {
+  const latest = new Map<string, TestOrder>();
   for (const r of recs) {
     if (r.kind !== 'investigation' || r.status === 'cancelled' || !r.notes) continue;
-    const have = latest.get(r.notes.toLowerCase());
-    if (!have || new Date(r.createdAt) > new Date(have.at)) latest.set(r.notes.toLowerCase(), { name: r.notes, at: r.createdAt });
+    const k = r.testId ?? find(p.tests ?? [], r.notes)?.id ?? tidy(r.notes);
+    const have = latest.get(k);
+    if (!have || new Date(r.createdAt) > new Date(have.createdAt)) latest.set(k, r);
   }
-  return [...latest.values()].map((t) => testState(t.name, t.at, p));
+  return [...latest.values()].map((r) => testState(r.notes!, r, p));
 }
 
 export const whyNot = (s: TestState) => (s.status === 'unlisted' ? 'Not in the test list' : 'Missing price');

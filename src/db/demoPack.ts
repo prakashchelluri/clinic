@@ -131,8 +131,8 @@ const SETS: SetRow[] = [
   { kind: 'finding', name: 'Scabies findings', linked: { diagnoses: ['Scabies'] }, payload: { items: [{ name: 'Burrows', note: 'finger webs' }, { name: 'Papules', note: 'wrists, waist' }, { name: 'Excoriation' }] } },
   { kind: 'finding', name: 'Hair fall exam', linked: { complaints: ['Hair fall'] }, payload: { items: [{ name: 'Hair pull test', note: 'positive / negative' }, { name: 'Widening of parting' }, { name: 'Scalp', note: 'normal' }] } },
   { kind: 'finding', name: 'Hirsutism exam', linked: { complaints: ['Unwanted hair'] }, payload: { items: [{ name: 'Ferriman-Gallwey score' }, { name: 'Areas', note: 'chin, upper lip' }, { name: 'Acne' }] } },
-  { kind: 'tests', name: 'Isotretinoin baseline', linked: { diagnoses: ['Acne vulgaris'] }, payload: { tests: [{ name: 'LFT' }, { name: 'Lipid profile' }, { name: 'Urine pregnancy test', note: 'women' }] } },
-  { kind: 'tests', name: 'Hirsutism work-up', linked: { complaints: ['Unwanted hair'] }, payload: { tests: [{ name: 'Testosterone' }, { name: 'TSH' }, { name: 'Prolactin' }, { name: 'USG pelvis', days: 7 }] } },
+  { kind: 'tests', name: 'Isotretinoin baseline', linked: { diagnoses: ['Acne vulgaris'] }, payload: { tests: [{ name: 'LFT' }, { name: 'Lipid profile' }, { name: 'Beta hCG', note: 'women' }] } },
+  { kind: 'tests', name: 'Hirsutism work-up', linked: { complaints: ['Unwanted hair'] }, payload: { tests: [{ name: 'Testosterone (total)' }, { name: 'TSH' }, { name: 'Prolactin' }, { name: 'USG pelvis', days: 7 }] } },
   { kind: 'tests', name: 'Urticaria work-up', linked: { diagnoses: ['Chronic urticaria'] }, payload: { tests: [{ name: 'CBC' }, { name: 'ESR' }, { name: 'TSH' }, { name: 'Stool for ova and cysts' }] } },
 ];
 

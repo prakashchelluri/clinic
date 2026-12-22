@@ -5,12 +5,13 @@ import { Drawer, Icon, Tabs, toast, ask, NumInput, MoneyInput, toPaise } from '.
 import { ALLERGY_CLASSES } from './rxSafety';
 import { DosingFields } from './dosing';
 import { weighable } from './rxLine';
+import { templatesUsing, usedIn } from './templateFix';
 
 /** A medicine as Inventory keeps it: what it is and costs, what the doctor's pad fills in, and the leaflet the patient gets.
  *  One drawer, three tabs; the stock itself (batches, movements) is the medicine's own page in Inventory. */
 export const blankMedicine = () => ({ name: '', form: 'tab', scheduleClass: 'H', defaults: {}, packSize: 10, reorderLevel: 5, gstBp: 1200 });
 const FORMS: [string, string][] = [['tab', 'Tablet'], ['cap', 'Capsule'], ['cream', 'Cream'], ['gel', 'Gel'], ['lotion', 'Lotion'], ['ointment', 'Ointment'], ['syrup', 'Syrup'], ['inj', 'Injection'], ['soap', 'Soap']];
-const SAY: Record<string, string> = { DUPLICATE: 'A medicine with this name is already in the list.' };
+const SAY: Record<string, string> = { DUPLICATE: 'A medicine with this name is already in the list.', NEW_MEDICINE_NEEDED: 'This medicine is already in use. For another strength or form, add it as a new medicine and mark this one inactive.', REASON_REQUIRED: 'Say why the generic or drug group is being corrected.' };
 type T = 'details' | 'rx' | 'leaflet';
 
 export function MedicineDrawer({ value, onClose, onSaved }: { value: any; onClose: () => void; onSaved?: (m: any) => void }) {
@@ -21,13 +22,17 @@ export function MedicineDrawer({ value, onClose, onSaved }: { value: any; onClos
     mutationFn: () => {
       const b: any = { name: edit.name.trim(), form: edit.form, scheduleClass: edit.scheduleClass, generic: edit.generic?.trim() || null, allergyClass: edit.allergyClass?.trim().toLowerCase() || null, defaults: edit.defaults,
         mrpPaise: edit.mrp !== undefined ? toPaise(edit.mrp || '0') : edit.mrpPaise ?? 0, gstBp: edit.gstBp ?? 1200, hsn: edit.hsn || null, leafletUrl: edit.leafletUrl?.trim() || null, packSize: Number(edit.packSize ?? 1), reorderLevel: Number(edit.reorderLevel ?? 0) };
-      return edit.id ? patch(`/admin/medicines/${edit.id}`, b) : post('/admin/medicines', b);
+      return edit.id ? patch(`/admin/medicines/${edit.id}`, { ...b, reason: edit.reason?.trim() || undefined }) : post('/admin/medicines', b);
     },
     onSuccess: (m: any) => { toast(edit.id ? 'Medicine saved' : 'Medicine added'); refresh(); onSaved?.(m); onClose(); },
     onError: (e: any) => toast(SAY[e?.body?.code] ?? errText(e), 'err'),
   });
+  const flip = useMutation({ mutationFn: () => patch(`/admin/medicines/${edit.id}`, { active: edit.active === false }), onSuccess: () => { toast('Saved'); refresh(); onClose(); }, onError: (e) => toast(errText(e), 'err') });
+  const corrected = !!edit.id && ((!!value.generic && (edit.generic ?? '').trim() !== value.generic) || (!!value.allergyClass && (edit.allergyClass ?? '').trim().toLowerCase() !== value.allergyClass));
   const del = useMutation({ mutationFn: () => api('DELETE', `/admin/medicines/${edit.id}`), onSuccess: () => { toast('Removed', 'info'); refresh(); onClose(); }, onError: () => toast('It is on a prescription or a bill, so it stays. Set low stock to 0 if you no longer keep it.', 'err') });
-  const askDelete = async () => { if (await ask({ title: `Remove ${edit.name}?`, body: 'Only a medicine that was never prescribed, sold or stocked can be removed.', confirmLabel: 'Remove', tone: 'danger' })) del.mutate(); };
+  const inTemplates = () => templatesUsing({ medicine: { id: edit.id, name: value.name } });
+  const askDelete = async () => { const used = await inTemplates(); if (await ask({ title: `Remove ${edit.name}?`, body: `Only a medicine that was never prescribed, sold or stocked can be removed.${used.length ? ` ${usedIn(used)} Those templates will leave it out until you fix them.` : ''}`, confirmLabel: 'Remove', tone: 'danger' })) del.mutate(); };
+  const askFlip = async () => { const used = edit.active === false ? [] : await inTemplates(); if (!used.length || await ask({ title: `Mark ${edit.name} inactive?`, body: `${usedIn(used)} Those templates will leave it out. Fix them in Settings › Templates.`, confirmLabel: 'Mark inactive' })) flip.mutate(); };
   const packOk = Number(edit.packSize ?? 1) >= 1;
   const set = (k: string, v: any) => setEdit((p: any) => ({ ...p, [k]: v }));
   const setD = (k: string, v: any) => setEdit((p: any) => ({ ...p, defaults: { ...p.defaults, [k]: v } }));
@@ -58,6 +63,7 @@ export function MedicineDrawer({ value, onClose, onSaved }: { value: any; onClos
             <div><label className="label" htmlFor="md-grp">Drug group (for allergies)</label><input id="md-grp" className="input" maxLength={60} list="allergy-classes" placeholder="e.g. penicillin" value={edit.allergyClass ?? ''} onChange={(e) => set('allergyClass', e.target.value)} />
               <datalist id="allergy-classes">{Object.keys(ALLERGY_CLASSES).map((c) => <option key={c} value={c} />)}</datalist></div>
           </div>
+          {corrected && <div><label className="label" htmlFor="md-why">Why is it being corrected?</label><input id="md-why" className="input" maxLength={200} value={edit.reason ?? ''} onChange={(e) => set('reason', e.target.value)} /></div>}
           <div className="-mt-1 text-xs text-muted">The pad checks allergies, pregnancy, the same medicine twice and interactions against the name, the generic and the group.</div>
           <div className="card-title !mt-4">Filled in when the doctor adds it</div>
           <div className="grid grid-cols-2 gap-3 sm:grid-cols-4">
@@ -77,7 +83,7 @@ export function MedicineDrawer({ value, onClose, onSaved }: { value: any; onClos
           <div className="text-sm text-ink-2">A “how to use” sheet sent on WhatsApp with every prescription that has this medicine.</div>
           <LeafletField med={edit} onChange={(leafletUrl) => set('leafletUrl', leafletUrl)} onSaved={refresh} />
         </div>}
-        <div className="modal-foot !justify-between">{edit.id ? <button type="button" className="btn btn-ghost text-rose" onClick={askDelete}>Remove</button> : <span />}
+        <div className="modal-foot !justify-between">{edit.id ? <div className="flex gap-2"><button type="button" className="btn btn-ghost text-rose" onClick={askDelete}>Remove</button><button type="button" className="btn btn-ghost" disabled={flip.isPending} onClick={askFlip}>{edit.active === false ? 'Make active' : 'Mark inactive'}</button></div> : <span />}
           <div className="flex gap-2"><button type="button" className="btn btn-ghost" onClick={onClose}>Cancel</button><button type="button" className="btn btn-primary" disabled={save.isPending || !edit.name.trim() || !packOk} onClick={() => save.mutate()}><Icon name="check" />{edit.id ? 'Save' : 'Add medicine'}</button></div></div>
       </div>
     </Drawer>

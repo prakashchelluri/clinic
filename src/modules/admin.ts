@@ -57,9 +57,8 @@ export function adminRoutes(app: FastifyInstance) {
     if (body.settings && 'display' in body.settings) throw new HttpError(400, 'DISPLAY_TOKEN_IS_GENERATED');
     // the tests a doctor picks from, and what an expense can be for: short lists of names, no repeats
     const NameList = (max: number, len: number) => z.array(z.string().trim().min(1).max(len)).min(1).max(max).refine((xs) => new Set(xs.map((x) => x.toLowerCase())).size === xs.length, 'DUPLICATE_NAME');
-    if (body.settings?.labTests !== undefined) body.settings.labTests = NameList(200, 60).parse(body.settings.labTests);
-    // what the desk charges for each test, in paise, by test name (a test with no price is not billed from the desk)
-    if (body.settings?.labTestPrices !== undefined) body.settings.labTestPrices = z.record(z.string().trim().min(1).max(60), z.number().int().min(100).max(10_000_000)).parse(body.settings.labTestPrices);
+    // lab tests are rows of their own (/admin/lab-tests): a write to the old lists would be silently lost
+    if (body.settings && ('labTests' in body.settings || 'labTestPrices' in body.settings)) throw new HttpError(400, 'USE_LAB_TESTS');
     if (body.settings?.expenseCategories !== undefined) body.settings.expenseCategories = NameList(40, 40).parse(body.settings.expenseCategories);
     if (body.settings?.discountCapPct !== undefined) body.settings.discountCapPct = z.number().int().min(0).max(100).parse(body.settings.discountCapPct);
     if (body.settings?.payDueSession !== undefined) body.settings.payDueSession = z.number().int().min(1).max(20).parse(body.settings.payDueSession);
@@ -72,7 +71,6 @@ export function adminRoutes(app: FastifyInstance) {
     const cur = await tx.select().from(tenant).where(eq(tenant.id, req.ctx.tenantId)).then((r) => r[0]);
     req.auditBefore = { name: cur.name, settings: Object.fromEntries(Object.keys(body.settings ?? {}).map((k) => [k, (cur.settings as any)?.[k]])) };
     const next = body.settings ? deepMerge(cur.settings, body.settings) : null;
-    if (next && body.settings!.labTestPrices !== undefined) next.labTestPrices = body.settings!.labTestPrices; // the whole list: a cleared or renamed test must lose its price
     const [row] = await tx.update(tenant).set({ ...(body.name ? { name: body.name } : {}), ...(next ? { settings: next } : {}) }).where(eq(tenant.id, req.ctx.tenantId)).returning();
     await emit(tx, req.ctx, 'clinic.updated', 'tenant', row.id, body);
     return { id: row.id, name: row.name, settings: row.settings };
@@ -329,7 +327,7 @@ export function adminRoutes(app: FastifyInstance) {
   // --- medicines: kept in Inventory (stock.write) or by whoever runs Settings (config.write) ---
   const stockOrConfig = (req: any): undefined => { if (!can(req.perms, 'stock.write') && !can(req.perms, 'config.write')) throw new HttpError(403, 'FORBIDDEN:stock.write'); return undefined; };
   const DosingIn = z.object({ mg: z.number().positive().max(100000), per: z.number().positive().max(1000).optional(), mgPerKg: z.number().positive().max(1000), basis: z.enum(['dose', 'day']), maxMg: z.number().positive().max(100000).optional() });
-  const MedIn = z.object({ name: Name, form: z.string().optional().nullable(), packSize: z.number().int().min(1).max(1000).optional(), reorderLevel: z.number().int().min(0).max(100000).optional(), strength: z.string().optional().nullable(), scheduleClass: z.string().optional().nullable(), mrpPaise: z.number().int().min(0).max(100000000).optional(), gstBp: z.number().int().min(0).max(2800).optional(), hsn: z.string().max(10).optional().nullable(), leafletUrl: z.string().trim().url().max(500).optional().nullable(), generic: z.string().trim().max(120).optional().nullable(), allergyClass: z.string().trim().max(60).optional().nullable(), defaults: z.object({ dose: z.string().optional(), route: z.string().optional(), frequency: z.string().optional(), durationDays: z.number().int().optional(), instructions: z.string().optional(), bottleMl: z.number().positive().max(5000).optional(), dosing: DosingIn.optional().nullable() }).optional().nullable() });
+  const MedIn = z.object({ name: Name, form: z.string().optional().nullable(), packSize: z.number().int().min(1).max(1000).optional(), reorderLevel: z.number().int().min(0).max(100000).optional(), strength: z.string().optional().nullable(), scheduleClass: z.string().optional().nullable(), mrpPaise: z.number().int().min(0).max(100000000).optional(), gstBp: z.number().int().min(0).max(2800).optional(), hsn: z.string().max(10).optional().nullable(), leafletUrl: z.string().trim().url().max(500).optional().nullable(), active: z.boolean().optional(), reason: z.string().trim().max(200).optional(), generic: z.string().trim().max(120).optional().nullable(), allergyClass: z.string().trim().max(60).optional().nullable(), defaults: z.object({ dose: z.string().optional(), route: z.string().optional(), frequency: z.string().optional(), durationDays: z.number().int().optional(), instructions: z.string().optional(), bottleMl: z.number().positive().max(5000).optional(), dosing: DosingIn.optional().nullable() }).optional().nullable() });
   route(app, 'post', '/admin/medicines', null, async (req, tx) => { stockOrConfig(req);
     const b = MedIn.parse(req.body);
     const dup = await tx.select({ id: medicine.id }).from(medicine).where(and(eq(medicine.tenantId, req.ctx.tenantId), sql`lower(${medicine.name}) = ${b.name.toLowerCase()}`, sql`coalesce(${medicine.strength},'') = ${b.strength ?? ''}`)).limit(1);
@@ -345,7 +343,28 @@ export function adminRoutes(app: FastifyInstance) {
     const defaults: any = { ...(m.defaults ?? {}), dosing: b.dosing ?? undefined, ...(b.bottleMl !== undefined ? { bottleMl: b.bottleMl ?? undefined } : {}) };
     return (await tx.update(medicine).set({ defaults }).where(at).returning())[0];
   });
-  route(app, 'patch', '/admin/medicines/:id', null, async (req, tx) => stockOrConfig(req) ?? upd(tx, medicine, req, sent(MedIn.partial().parse(req.body), req.body)));
+  /** Once prescribed, sold or stocked, a medicine stays what it is: another strength or form is a new medicine. */
+  const medicineUsed = async (tx: any, t: string, id: string) => {
+    const r: any = await tx.execute(sql`select exists(select 1 from prescription_item where tenant_id = ${t} and medicine_id = ${id})
+      or exists(select 1 from stock_batch where tenant_id = ${t} and medicine_id = ${id})
+      or exists(select 1 from pharmacy_sale s, jsonb_array_elements(s.items) i where s.tenant_id = ${t} and i->>'medicineId' = ${id}) as used`);
+    return !!(r.rows ?? r)[0].used;
+  };
+  route(app, 'patch', '/admin/medicines/:id', null, async (req, tx) => { stockOrConfig(req);
+    const { reason, ...set } = sent(MedIn.partial().parse(req.body), req.body);
+    const t = req.ctx.tenantId; const id = (req.params as any).id;
+    const cur = await tx.select().from(medicine).where(and(eq(medicine.id, id), eq(medicine.tenantId, t))).then((r) => r[0]);
+    if (cur && await medicineUsed(tx, t, id)) {
+      const n = (x: string | null | undefined) => (x ?? '').trim().toLowerCase();
+      // strength is often part of the name ("Doxycycline 100 mg"): a changed number or unit there is a strength change
+      const dose = (x: string) => (x.toLowerCase().match(/\d+(\.\d+)?\s*(mcg|mg|g|ml|iu|%)?/g) ?? []).join('|').replace(/\s/g, '');
+      if ((set.strength !== undefined && n(set.strength) !== n(cur.strength)) || (set.form !== undefined && n(set.form) !== n(cur.form)) || (set.name !== undefined && dose(set.name) !== dose(cur.name))) throw new HttpError(409, 'NEW_MEDICINE_NEEDED');
+      // allergy checks use these, so a wrong one must be fixable, with why. Old prescriptions keep their copy.
+      const fixed = (['generic', 'allergyClass'] as const).some((k) => set[k] !== undefined && !!n(cur[k]) && n(set[k]) !== n(cur[k]));
+      if (fixed && (reason ?? '').length < 3) throw new HttpError(400, 'REASON_REQUIRED');
+    }
+    return upd(tx, medicine, req, set);
+  });
   /** The "how to use" leaflet: a PDF or picture the patient gets on WhatsApp with the prescription. Stored like a document; served to the patient without a login. */
   const LEAFLET_EXT: Record<string, string> = { 'application/pdf': 'pdf', 'image/jpeg': 'jpg', 'image/png': 'png' };
   route(app, 'post', '/admin/medicines/:id/leaflet', null, async (req, tx) => { stockOrConfig(req);

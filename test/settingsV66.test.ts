@@ -74,12 +74,14 @@ test('lab tests and expense categories: the clinic’s own lists', async () => {
   const owner = await as('owner@demo.clinic');
   const before = (await owner('GET', '/config')).body;
   assert.ok(before.labTests.includes('CBC') && before.expenseCategories.includes('Rent'), 'standard lists until the clinic sets its own');
-  assert.equal((await owner('PATCH', '/admin/clinic', { settings: { labTests: ['CBC', 'Serum IgE'] } })).status, 200);
-  assert.equal((await owner('PATCH', '/admin/clinic', { settings: { labTests: ['CBC', 'cbc'] } })).status, 400, 'no repeats');
+  assert.equal((await owner('POST', '/admin/lab-tests', { name: 'Serum IgE' })).status, 200);
+  assert.equal((await owner('POST', '/admin/lab-tests', { name: 'serum  ige' })).status, 409, 'no repeats');
+  const ige = (await owner('GET', '/admin/lab-tests')).body.tests.find((x: any) => x.name === 'Serum IgE');
+  assert.equal((await owner('PATCH', `/admin/lab-tests/${ige.id}`, { active: false })).status, 200);
   assert.equal((await owner('PATCH', '/admin/clinic', { settings: { expenseCategories: [] } })).status, 400, 'never empty');
   assert.equal((await owner('PATCH', '/admin/clinic', { settings: { expenseCategories: ['Rent', 'Laundry'] } })).status, 200);
   const cfg = (await owner('GET', '/config')).body;
-  assert.deepEqual(cfg.labTests, ['CBC', 'Serum IgE']); assert.deepEqual(cfg.expenseCategories, ['Rent', 'Laundry']);
+  assert.ok(cfg.labTests.includes('CBC') && !cfg.labTests.includes('Serum IgE'), 'an inactive test leaves the pad'); assert.deepEqual(cfg.expenseCategories, ['Rent', 'Laundry']);
   const day = new Date().toLocaleDateString('en-CA', { timeZone: 'Asia/Kolkata' });
   assert.equal((await owner('POST', '/expenses', { description: 'Sheets', amountPaise: 50000, method: 'cash', category: 'Laundry', day })).status, 200);
   assert.equal((await owner('POST', '/expenses', { description: 'Tea', amountPaise: 5000, method: 'cash', category: 'Tea and snacks', day })).body.code, 'BAD_CATEGORY');

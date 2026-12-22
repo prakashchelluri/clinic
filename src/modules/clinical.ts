@@ -2,6 +2,7 @@ import type { FastifyInstance } from 'fastify';
 import { z } from 'zod';
 import { and, eq, asc, desc, sql, inArray } from 'drizzle-orm';
 import { encounter, visit, prescriptionItem, recommendation, formDefinition, patient, practitioner, procedureCatalog, procedureSession, room, tenant, rxTemplate, stockBatch, labResult, feeCategory, medicine, type FormSchema } from '../db/schema.js';
+import { linkOrders, testsFor } from '../lib/labTests.js';
 import { rxProblems, needsReason, pregnancyFlag, firstName } from '../lib/rxSafety.js';
 import { queueRxMessage } from './rxpad.js';
 import { lockUsedModules } from './padModules.js';
@@ -52,7 +53,11 @@ export function clinicalRoutes(app: FastifyInstance) {
     const t = req.ctx.tenantId; const visitId = (req.params as any).visitId;
     const v = await tx.select().from(visit).where(and(eq(visit.id, visitId), eq(visit.tenantId, t))).then((r) => r[0]);
     if (!v) throw new HttpError(404, 'VISIT_NOT_FOUND');
-    const intakeOnly = screeningFor(req, v);
+    // A junior doctor assesses any patient in the line without the desk sending them: opening is screening them.
+    const junior = req.ctx.roles.includes('assistant') && !req.ctx.roles.some((r: string) => r === 'doctor' || r === 'owner');
+    const takes = junior && (v.status === 'waiting' || v.status === 'screened') && !(v.details as any)?.reportsEncounterId;
+    if (takes) v.details = { ...(v.details ?? {}), screenWith: req.ctx.userId, screenWithName: req.ctx.name, selfFrom: v.status }; // selfFrom: where to put them back if the junior leaves
+    const intakeOnly = takes || screeningFor(req, v);
     // Someone is with the junior doctor right now: the doctor's screen waits for the screening to finish.
     if (!intakeOnly && v.status === 'intake') throw new HttpError(409, 'WITH_JUNIOR');
     // Brings the patient in. Reception may already have sent them (details.calledBy = desk); otherwise the doctor is pulling them in and the desk is told.
@@ -70,6 +75,7 @@ export function clinicalRoutes(app: FastifyInstance) {
       if (held) { await bringIn('in_consult'); await markOpened(); return getEncounter(tx, t, held.id); }
     }
     let enc = await tx.select().from(encounter).where(and(eq(encounter.visitId, visitId), eq(encounter.tenantId, t))).then((r) => r[0]);
+    if (takes) await bringIn('intake');
     if (enc && !intakeOnly && v.status !== 'in_consult' && enc.status === 'draft') await bringIn('in_consult');
     if (enc && enc.status === 'draft') {
       // Drafts follow the latest form version; completed encounters stay pinned to the version they were written with.
@@ -81,7 +87,7 @@ export function clinicalRoutes(app: FastifyInstance) {
       if (!form) throw new HttpError(500, 'NO_ENCOUNTER_FORM');
       [enc] = await tx.insert(encounter).values({ tenantId: t, visitId, patientId: v.patientId, practitionerId: v.practitionerId ?? req.ctx.practitionerId, formDefinitionId: form.id,
         provenance: { source: intakeOnly ? 'intake' : 'typed', openedBy: req.ctx.userId } }).returning();
-      await bringIn(intakeOnly ? 'intake' : 'in_consult');
+      if (!takes) await bringIn(intakeOnly ? 'intake' : 'in_consult');
       await emit(tx, req.ctx, 'encounter.opened', 'encounter', enc.id, { visitId, by: req.ctx.role });
     }
     await markOpened();
@@ -173,6 +179,8 @@ export function clinicalRoutes(app: FastifyInstance) {
         if (body.complete) for (const r of rows) await emit(tx, req.ctx, 'recommendation.created', 'recommendation', r.id, { kind: r.kind, patientId: r.patientId, dueOn: r.dueOn, procedureId: r.procedureId });
       }
     }
+    // each test ordered is linked to the clinic's test by name; unknown wording stays unlinked and never stops the doctor
+    if (body.recommendations.some((r) => r.kind === 'investigation' && !r.id)) await linkOrders(tx, t, await testsFor(tx, t));
     // Medical history lives on the patient as six categories (PUT /patients/:id/history); nothing here writes it any more.
     const set: any = { data, provenance: { ...enc.provenance, lastEditedBy: req.ctx.userId, lastEditedRole: req.ctx.role, lastEditedAt: new Date().toISOString() } };
     // Tests ordered keep the consultation open: the patient leaves with the prescription, the doctor finishes when the reports are in.
@@ -213,9 +221,20 @@ export function clinicalRoutes(app: FastifyInstance) {
     } else if (body.screened) {
       // only "Save & return to queue" hands the patient on; autosave or leaving the pad keeps them with the junior
       const cur = await tx.select({ details: visit.details, status: visit.status }).from(visit).where(eq(visit.id, enc.visitId)).then((r) => r[0]);
-      if (cur && screeningFor(req, cur)) await tx.update(visit).set({ status: 'screened', details: { ...(cur?.details ?? {}), screenedAt: new Date().toISOString(), screenedBy: req.ctx.name } }).where(eq(visit.id, enc.visitId)); // screening done, the doctor's line
+      if (cur && screeningFor(req, cur)) await tx.update(visit).set({ status: 'screened', details: { ...(cur?.details ?? {}), selfFrom: null, screenedAt: new Date().toISOString(), screenedBy: req.ctx.name } }).where(eq(visit.id, enc.visitId)); // screening done, the doctor's line
     }
     return getEncounter(tx, t, id);
+  });
+
+  /** The pad was closed without finishing: a patient the junior picked up themselves goes back to the line.
+   *  One the desk sent for screening stays with the junior. */
+  route(app, 'post', '/encounters/:id/leave', 'encounter.intake', async (req, tx) => {
+    const t = req.ctx.tenantId;
+    const v = await tx.select({ id: visit.id, status: visit.status, details: visit.details }).from(encounter).innerJoin(visit, eq(visit.id, encounter.visitId))
+      .where(and(eq(encounter.id, (req.params as any).id), eq(encounter.tenantId, t))).then((r) => r[0]);
+    const d = v?.details as any;
+    if (v?.status === 'intake' && d?.selfFrom && d.screenWith === req.ctx.userId) await tx.update(visit).set({ status: d.selfFrom, details: { ...d, selfFrom: null } }).where(eq(visit.id, v.id));
+    return { ok: true };
   });
 
   /** Amend a signed prescription: reopens the pad with the reason on record (audited); signing again reprints it marked "Amended". */
@@ -251,9 +270,9 @@ export function clinicalRoutes(app: FastifyInstance) {
     await emit(tx, req.ctx, 'rx_template.saved', 'rx_template', row.id, { name: b.name });
     return row;
   });
-  /** Which complaints and diagnoses a protocol is suggested for; also renames it. */
+  /** Which complaints and diagnoses a protocol is suggested for, its name, and fixing lines the clinic no longer offers. */
   route(app, 'patch', '/rx-templates/:id', 'encounter.complete', async (req, tx) => {
-    const b = z.object({ name: z.string().trim().min(2).max(80).optional(), linked: z.object({ complaints: z.array(z.string().trim().min(1).max(120)).max(20).optional(), diagnoses: z.array(z.string().trim().min(1).max(120)).max(20).optional() }).optional() }).parse(req.body);
+    const b = z.object({ name: z.string().trim().min(2).max(80).optional(), linked: z.object({ complaints: z.array(z.string().trim().min(1).max(120)).max(20).optional(), diagnoses: z.array(z.string().trim().min(1).max(120)).max(20).optional() }).optional(), prescription: z.array(RxItem).optional(), recommendations: z.array(Rec).optional() }).parse(req.body);
     const [row] = await tx.update(rxTemplate).set(b).where(and(eq(rxTemplate.id, (req.params as any).id), eq(rxTemplate.tenantId, req.ctx.tenantId))).returning();
     if (!row) throw new HttpError(404, 'NOT_FOUND'); return row;
   });
@@ -286,11 +305,11 @@ export function clinicalRoutes(app: FastifyInstance) {
     // each advised procedure by its name ("Chemical peel advised (6 sittings)"), not a bare "Procedure"
     const procIds = [...new Set(e.recommendations.map((r: any) => r.procedureId).filter(Boolean))] as string[];
     const procNames = new Map((procIds.length ? await tx.select({ id: procedureCatalog.id, name: procedureCatalog.name }).from(procedureCatalog).where(and(eq(procedureCatalog.tenantId, t), inArray(procedureCatalog.id, procIds))) : []).map((x) => [x.id, x.name]));
-    const recommendations = e.recommendations.map((r: any) => (r.procedureId && procNames.has(r.procedureId) ? { ...r, procedureName: procNames.get(r.procedureId) } : r));
+    const recommendations = e.recommendations.map((r: any) => (r.procedureId && procNames.has(r.procedureId) ? { ...r, procedureName: r.procedureName ?? procNames.get(r.procedureId) } : r));
     // each medicine's generic under its brand (Dolo 650 → Paracetamol 650 mg), from the clinic's medicine list
     const medIds = [...new Set(e.prescription.map((i: any) => i.medicineId).filter(Boolean))] as string[];
     const generics = new Map((medIds.length ? await tx.select({ id: medicine.id, generic: medicine.generic }).from(medicine).where(and(eq(medicine.tenantId, t), inArray(medicine.id, medIds))) : []).map((x) => [x.id, x.generic]));
-    const prescription = e.prescription.map((i: any) => ({ ...i, generic: (i.medicineId && generics.get(i.medicineId)) || null }));
+    const prescription = e.prescription.map((i: any) => ({ ...i, generic: i.generic ?? ((i.medicineId && generics.get(i.medicineId)) || null) }));
     const pr = printSettings(ten.settings);
     const local = Object.fromEntries(phrases.map((p) => [p, localPhrase(pr.lang, p, ten.settings)]).filter(([, v]) => v));
     // the private note and the safety overrides are never on paper; the diagnosis prints only for clinical roles (the desk reprints without it)

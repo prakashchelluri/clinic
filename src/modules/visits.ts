@@ -169,7 +169,7 @@ export function visitRoutes(app: FastifyInstance) {
       .where(and(eq(appointment.tenantId, t), eq(appointment.status, 'no_show'), gte(session.day, from), lte(session.day, to), term ? or(like(patient.fullName), like(patient.phone), like(patient.patientNo)) : undefined))
       .orderBy(desc(session.day), desc(session.startTime)).limit(200);
     const vids = vrows.map((x) => x.v.id); const eids = vrows.map((x) => x.encounterId).filter(Boolean) as string[];
-    const recs = eids.length ? await tx.select({ r: recommendation, procedure: procedureCatalog.name }).from(recommendation).leftJoin(procedureCatalog, eq(procedureCatalog.id, recommendation.procedureId)).where(and(eq(recommendation.tenantId, t), sql`${recommendation.encounterId} in ${eids}`)) : [];
+    const recs = eids.length ? await tx.select({ r: recommendation, procedure: sql<string | null>`coalesce(${recommendation.procedureName}, ${procedureCatalog.name})` }).from(recommendation).leftJoin(procedureCatalog, eq(procedureCatalog.id, recommendation.procedureId)).where(and(eq(recommendation.tenantId, t), sql`${recommendation.encounterId} in ${eids}`)) : [];
     const charges = vids.length ? await tx.select().from(charge).where(and(eq(charge.tenantId, t), sql`${charge.visitId} in ${vids}`)) : [];
     const paid = vids.length ? await tx.select({ total: sql<number>`coalesce(sum(${payment.amountPaise}),0)::int` }).from(payment).innerJoin(charge, eq(charge.id, payment.chargeId)).where(and(eq(payment.tenantId, t), sql`${charge.visitId} in ${vids}`)).then((r) => r[0].total) : 0;
     const docs = await tx.select({ id: practitioner.id, name: practitioner.name }).from(practitioner).where(eq(practitioner.tenantId, t));
@@ -199,7 +199,7 @@ export function visitRoutes(app: FastifyInstance) {
       .where(and(eq(visit.tenantId, t), eq(visit.day, day))).orderBy(desc(visit.priority), asc(visit.queuePosition));
     const vids = visits.map((x) => x.v.id);
     const encIds = visits.map((x) => x.encounterId).filter(Boolean) as string[];
-    const recs = encIds.length ? await tx.select({ r: recommendation, procedure: procedureCatalog.name }).from(recommendation).leftJoin(procedureCatalog, eq(procedureCatalog.id, recommendation.procedureId)).where(and(eq(recommendation.tenantId, t), sql`${recommendation.encounterId} in ${encIds}`)) : [];
+    const recs = encIds.length ? await tx.select({ r: recommendation, procedure: sql<string | null>`coalesce(${recommendation.procedureName}, ${procedureCatalog.name})` }).from(recommendation).leftJoin(procedureCatalog, eq(procedureCatalog.id, recommendation.procedureId)).where(and(eq(recommendation.tenantId, t), sql`${recommendation.encounterId} in ${encIds}`)) : [];
     const sitting = await sittingsOf(tx, t, recs.filter((x) => x.r.kind === 'procedure').map((x) => x.r.id));
     const rxRows = encIds.length ? await tx.select({ encounterId: prescriptionItem.encounterId, n: sql<number>`count(*)::int`, inj: sql<number>`(count(*) filter (where ${prescriptionItem.name} ilike 'inj%' or ${prescriptionItem.name} ilike '%injection%'))::int` }).from(prescriptionItem).where(and(eq(prescriptionItem.tenantId, t), sql`${prescriptionItem.encounterId} in ${encIds}`)).groupBy(prescriptionItem.encounterId) : [];
     const dueRows = vids.length ? await tx.select().from(charge).where(and(eq(charge.tenantId, t), eq(charge.status, 'due'), sql`${charge.visitId} in ${vids}`)) : [];

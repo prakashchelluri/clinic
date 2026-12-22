@@ -38,7 +38,9 @@ type Item = { key: string; label: string; patientId?: string; visit?: any; proc?
 export function Today() {
   const { me, perms, cfg } = useOutletContext<any>();
   const nav = useNavigate();
-  const doc: string | null = me.practitionerId ?? null;
+  // the junior doctor sees every patient and can assess anyone waiting, sent by the desk or not
+  const junior = (me.roles ?? []).includes('assistant') && !(me.roles ?? []).some((r: string) => r === 'doctor' || r === 'owner');
+  const doc: string | null = junior ? null : me.practitionerId ?? null;
   const docName = cfg?.practitioners?.find((p: any) => p.id === doc)?.name ?? me.name;
   const tmr = addDay(today(), 1);
   const fd = useQuery({ queryKey: ['frontdesk', 'today-doc'], queryFn: () => get('/frontdesk'), refetchInterval: 5000 });
@@ -72,13 +74,18 @@ export function Today() {
   const inRoom = visits.filter((v) => v.status === 'in_consult').sort((a, b) => String(a.details?.calledAt ?? a.arrivedAt).localeCompare(String(b.details?.calledAt ?? b.arrivedAt)));
   // The line: screened patients first, then the rest; never someone who is with the junior right now. With screening required, only screened patients.
   const screening: 'off' | 'first' | 'required' = cfg?.tenant?.settings?.screening ?? 'off';
-  const withJunior = visits.filter((v) => v.status === 'intake');
+  // sent to me for screening (a senior can be sent one too); the rest are only counted
+  const mine = (v: any) => v.status === 'intake' && (v.details?.screenWith ? v.details.screenWith === me.userId : junior);
+  const toScreen = visits.filter(mine);
+  const withJunior = visits.filter((v) => v.status === 'intake' && !mine(v));
   const unscreened = visits.filter((v) => v.status === 'waiting');
-  const waiting = [...visits.filter((v) => v.status === 'screened'), ...(screening === 'required' ? [] : unscreened)];
+  const screened = visits.filter((v) => v.status === 'screened');
+  // the junior's line: who still needs assessing first
+  const waiting = junior ? [...unscreened, ...screened] : [...screened, ...(screening === 'required' ? [] : unscreened)];
   const next = waiting[0];
   // Reception sent someone in: the pad is not open yet, so say so once, with a chime.
   const notOpened = (v: any) => v.details?.calledBy === 'desk' && !v.details?.doctorOpenedAt;
-  const sentIn = inRoom.filter(notOpened);
+  const sentIn = junior ? [] : inRoom.filter(notOpened);
   const heard = useRef(makeOnceWatcher<string>());
   useEffect(() => { heard.current(sentIn.map((v) => v.id), () => chime('call')); }, [sentIn.map((v) => v.id).join(',')]);
   const nextTl = useQuery({ queryKey: ['timeline', next?.patient?.id], queryFn: () => get(`/patients/${next.patient.id}/timeline`), enabled: !!next });
@@ -137,15 +144,20 @@ export function Today() {
               <div key={v.id} className={`flex items-center gap-3 px-4 py-3 ${i === 0 ? 'bg-clay-soft' : 'border-t border-line'}`} role={fresh ? 'alert' : undefined}>
                 <Avatar name={v.patient.fullName} size={`h-9 w-9 text-[12px] ${i === 0 ? '!bg-clay !text-white' : ''}`} />
                 <div className="min-w-0 flex-1">
-                  <div className={`text-[12px] font-medium ${i === 0 ? 'text-clay-ink' : 'text-muted'}`}>{i === 0 ? 'With you' : 'Inside'}{since ? ` · ${dur(minsSince(since))}` : ''}</div>
+                  <div className={`text-[12px] font-medium ${i === 0 ? 'text-clay-ink' : 'text-muted'}`}>{junior ? 'With the doctor' : i === 0 ? 'With you' : 'Inside'}{since ? ` · ${dur(minsSince(since))}` : ''}</div>
                   <div className="flex items-center gap-2 truncate text-[15px] font-semibold">{v.patient.fullName}{fresh && <Chip tone="amber">sent in {dur(minsSince(v.details.calledAt))} ago</Chip>}</div>
                 </div>
                 {can(perms, 'encounter.intake') && <button className={`btn btn-sm ${fresh || i === 0 ? 'btn-primary' : ''}`} disabled={open.isPending} onClick={() => open.mutate(v.id)}>{fresh ? 'Open' : 'Continue'}</button>}
               </div>); })}
+            {toScreen.map((v) => (
+              <div key={v.id} className="flex items-center gap-3 border-t border-line bg-clay-soft px-4 py-3">
+                <div className="min-w-0 flex-1"><div className="text-[12px] font-medium text-clay-ink">For assessment · {v.opNumber}</div><div className="truncate text-[15px] font-semibold">{v.patient.fullName}</div></div>
+                {can(perms, 'encounter.intake') && <button className="btn btn-sm btn-primary" disabled={open.isPending} onClick={() => open.mutate(v.id)}>Assess</button>}
+              </div>))}
             <div className="flex items-center gap-2 px-4 pb-1.5 pt-3 text-[12.5px] font-semibold text-muted">Waiting{waiting.length ? ` · ${waiting.length}` : ''}
               {withJunior.length > 0 && <span className="ml-auto font-normal">{withJunior.length} with the junior doctor</span>}</div>
             {waiting.length === 0 && <div className="px-4 pb-4 text-sm text-muted">{screening === 'required' && unscreened.length ? `${unscreened.length} waiting for screening.` : 'No patients waiting for you.'}</div>}
-            {waiting.slice(0, 6).map((v, i) => { const m = minsSince(v.arrivedAt); const first = i === 0;
+            {waiting.slice(0, junior ? undefined : 6).map((v, i) => { const m = minsSince(v.arrivedAt); const first = i === 0;
               const sub = [v.opNumber, complaintOf(v) || (first ? (nextTl.isLoading ? '…' : lastVisitOf(nextTl.data) ? `Last: ${lastVisitOf(nextTl.data)}` : 'First visit') : v.category)].filter(Boolean).join(' · ');
               return (
               <div key={v.id} className="flex items-center gap-3 border-t border-line px-4 py-2.5">
@@ -156,9 +168,9 @@ export function Today() {
                   {first && nextMed && <div className="truncate text-[12.5px] font-medium text-rose">{nextMed}</div>}
                 </div>
                 <Chip tone={m >= 30 ? 'amber' : ''}>{dur(m)}</Chip>
-                {first && can(perms, 'encounter.intake') && <button className={`btn btn-sm ${inRoom.length ? '' : 'btn-primary'}`} disabled={open.isPending} onClick={() => open.mutate(v.id)}>Start</button>}
+                {(first || junior) && can(perms, 'encounter.intake') && <button className={`btn btn-sm ${first && (junior ? v.status === 'waiting' : !inRoom.length) ? 'btn-primary' : ''}`} disabled={open.isPending} onClick={() => open.mutate(v.id)}>{!junior ? 'Start' : v.status === 'screened' ? 'Edit' : 'Assess'}</button>}
               </div>); })}
-            {waiting.length > 6 && <div className="border-t border-line px-4 py-2 text-[12.5px] text-muted">+{waiting.length - 6} more waiting</div>}
+            {!junior && waiting.length > 6 && <div className="border-t border-line px-4 py-2 text-[12.5px] text-muted">+{waiting.length - 6} more waiting</div>}
             {readyOrders.length > 0 && <>
               <div className="flex items-center gap-2 border-t border-line px-4 pb-1.5 pt-3 text-[12.5px] font-semibold text-muted">Results to review · {readyOrders.length}{abnormalCount > 0 && <span className="ml-auto font-normal text-rose">{abnormalCount} out of range</span>}</div>
               {readyOrders.map((o: any) => { const out = outTests(o); return <div key={o.key} className="flex items-center gap-3 border-t border-line px-4 py-2.5"><div className="min-w-0 flex-1"><div className="truncate text-[14px] font-semibold">{o.patient.fullName}</div><div className="truncate text-[12.5px] text-muted">{o.tests.map((t: any) => t.name).join(', ')}</div>{out.length > 0 && <div className="truncate text-[12.5px] text-rose">out of range: {out.join(', ')}</div>}</div><button className="btn btn-sm" onClick={() => nav(o.held ? `/encounter/${o.encounterId}?review=1` : `/tests?open=${encodeURIComponent(o.key)}`)}>Review</button></div>; })}</>}
@@ -175,7 +187,7 @@ export function Today() {
       </div>
       {/* a patient of the day: the same journey drawer reception sees, with the doctor's one button on top */}
       {picked?.visit && (() => { const v = (d.visits ?? []).find((x: any) => x.id === picked.visit.id) ?? picked.visit; const busy = open.isPending; const go = () => open.mutate(v.id); const ok = can(perms, 'encounter.intake');
-        const btn = !ok ? null : ['waiting', 'screened'].includes(v.status) ? 'Start consultation' : v.status === 'in_consult' ? 'Back to the prescription' : v.status === 'done' && v.encounterStatus === 'draft' ? 'Complete consultation notes' : null;
+        const btn = !ok ? null : mine(v) ? 'Assess' : ['waiting', 'screened'].includes(v.status) ? (junior ? 'Assess' : 'Start consultation') : v.status === 'in_consult' ? 'Back to the prescription' : v.status === 'done' && v.encounterStatus === 'draft' ? 'Complete consultation notes' : null;
         return <JourneyPanel key={v.id} v={v} screening={screening} inLine={waiting.findIndex((x) => x.id === v.id) + 1} canDesk={false} arrangeSlot={null} canSend={() => ({ ok: false, why: '' })} onSendIn={() => {}} onClose={() => setPicked(null)}
           action={btn && <button className="btn btn-primary justify-center" disabled={busy} onClick={go}>{btn}</button>} />; })()}
       {booking && <Drawer title="Book" subtitle={`${booking.day === today() ? 'Today' : new Date(booking.day + 'T00:00:00').toLocaleDateString('en-IN', { weekday: 'short', day: 'numeric', month: 'short' })} · ${fmtTime(booking.startTime)}–${fmtTime(booking.endTime)}${(d.doctors ?? []).find((x: any) => x.id === booking.practitionerId) ? ` · ${(d.doctors ?? []).find((x: any) => x.id === booking.practitionerId).name}` : ''}`} onClose={() => setBooking(null)} width="max-w-md">

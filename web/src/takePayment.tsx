@@ -1,5 +1,5 @@
 import { Select } from './controls';
-import { useMemo, useRef, useState } from 'react';
+import { useMemo, useRef, useState, useEffect } from 'react';
 import { useMutation, useQuery } from '@tanstack/react-query';
 import { Link, useOutletContext } from 'react-router';
 import { get, post, qc, errText } from './api';
@@ -7,7 +7,8 @@ import { can } from './App';
 import { Icon, Modal, MoneyInput, Section, ask, money, toPaise, toast, fmtDate } from './ui';
 import { showPaid } from './paid';
 import { stdTotal } from './procedureSettings';
-import { orderedTests, testState, blockedTests, whyNot } from './testPricing';
+import { orderedTests, testState, whyNot } from './testPricing';
+import { BlockedTests, useLabTests } from './blockedTests';
 
 /** The money codes the server sends, in the desk's words. */
 export function moneyErr(e: any): string {
@@ -27,6 +28,7 @@ export function moneyErr(e: any): string {
   if (c === 'DISCOUNT_ALREADY_WAITING') return 'A discount on this is already waiting for approval.';
   if (c === 'DISCOUNT_MORE_THAN_THE_ITEM') return `The discount is the whole of ${b.what}. Ask for it to be waived instead.`;
   if (c === 'NOTHING_DUE') return 'Nothing is due on one of these any more. Close and open again.';
+  if (c === 'PRICE_CHANGED') { qc.invalidateQueries({ queryKey: ['lab-tests'] }); return `The price of this test is now ${money(b.pricePaise)}. Close this window and open it again.`; }
   if (c === 'TEST_ALREADY_BILLED') return `${b.what ?? 'This test'} is already on an invoice for this patient.`;
   if (c === 'NO_PRICE_ON_THE_PRICE_LIST') return 'This has no price on the price list. Set it in Settings › Consultation types or Procedures & packages.';
   if (c === 'MORE_THAN_THE_ADVANCE') return `Only ${money(b.balancePaise)} is left in the advance.`;
@@ -50,7 +52,7 @@ const MODE_NAME: Record<string, string> = { cash: 'cash', upi: 'UPI', card: 'car
 type Part = { method: 'cash' | 'upi' | 'card' | 'bank' | 'emi' | 'advance'; amount: string; reference: string; lender: string };
 const MODES: [Part['method'], string][] = [['upi', 'UPI'], ['cash', 'Cash'], ['card', 'Card'], ['emi', 'EMI'], ['bank', 'Bank']];
 type Unit = 'pct' | 'rs';
-type Line = { key: string; kind: 'charge' | 'proc' | 'service' | 'test' | 'ahead'; id: string; what: string; sub: string; unitPaise: number; qty: number; maxQty: number; capPaise?: number; on: boolean; dv: string; unit: Unit; noDiscount?: string; prior: number; taxBp: number; group?: string; procId?: string };
+type Line = { name?: string; orderId?: string; key: string; kind: 'charge' | 'proc' | 'service' | 'test' | 'ahead'; id: string; what: string; sub: string; unitPaise: number; qty: number; maxQty: number; capPaise?: number; on: boolean; dv: string; unit: Unit; noDiscount?: string; prior: number; taxBp: number; group?: string; procId?: string };
 /** GST inside a price that includes it. */
 const gstIn = (paise: number, bp: number) => (bp ? paise - Math.round((paise * 10000) / (10000 + bp)) : 0);
 export const BILL_KEYS = ['timeline', 'frontdesk', 'daily', 'payments-awaiting', 'patients', 'courses', 'discount-asks', 'worklist', 'procedure-plans', 'clinic', 'finance', 'dayclose', 'gst', 'owner-summary'];
@@ -136,11 +138,11 @@ function BillForm({ patientId, patientName, ahead, onlyBill, tickTests, invoiceN
   const paidOn = (id: string) => tl.payments.filter((p: any) => p.chargeId === id).reduce((s: number, p: any) => s + p.amountPaise, 0);
   const procs: any[] = (cfg?.procedures ?? []).filter((p: any) => p.pricePaise > 0);
   const services: any[] = (cfg?.services ?? []).filter((s: any) => s.pricePaise > 0 && !s.feeCategoryId); // visit types (consultations) are taken at check-in
-  const testPrices: Record<string, number> = cfg?.tenant?.settings?.labTestPrices ?? {}; // test name → paise; set in Settings › Lab tests
-  const pricing = { prices: cfg?.tenant?.settings?.labTestPrices as Record<string, number> | undefined, listed: cfg?.labTests, charges: tl.charges };
+  const labTests = useLabTests(); // prices are set in Settings › Lab tests
+  const pricing = { tests: labTests, charges: tl.charges };
   const tests = orderedTests(tl.recommendations, pricing);
-  const blocked = onlyBill ? null : blockedTests(tests);
-  const testBilled = (n: string) => (tests.find((s) => s.name.toLowerCase() === n.toLowerCase() || s.key === n) ?? testState(n, undefined, pricing)).status === 'billed';
+  const bad = onlyBill ? [] : tests.filter((s) => s.status === 'unpriced' || s.status === 'unlisted');
+  const testLine = (s: { testId?: string; key?: string; orderId?: string; paise?: number }, sub: string, on: boolean): Line => ({ key: `x:${s.testId}`, kind: 'test', id: s.testId!, name: s.key, orderId: s.orderId, what: `Test: ${s.key}`, sub, unitPaise: s.paise!, qty: 1, maxQty: 1, on, dv: '', unit: 'pct', prior: 0, taxBp: 0 });
   const taxOf = (procedureId: string) => cfg?.procedures?.find((p: any) => p.id === procedureId)?.taxRateBp ?? 0;
   const procName = (id: string) => cfg?.procedures?.find((p: any) => p.id === id)?.name ?? 'Procedure';
   const plans: any[] = tl.recommendations.filter((r: any) => r.kind === 'procedure' && r.procedureId && !['done', 'cancelled'].includes(r.status));
@@ -171,15 +173,16 @@ function BillForm({ patientId, patientName, ahead, onlyBill, tickTests, invoiceN
       return { key: `c:${c.id}`, kind: 'charge', id: c.id, what: c.description, sub: `${invoiceNo[c.billId] ? invoiceNo[c.billId] + ' · ' : ''}due since ${fmtDate(c.createdAt)}${paid ? ` · ${money(paid)} paid` : ''}${credited ? ` · ${money(credited)} refunded` : ''}${waiting.has(c.id) ? ` · ${money(waiting.get(c.id)!)} discount waiting` : ''}`, unitPaise: owing, qty: 1, maxQty: 1, on: !onlyBill || c.billId === onlyBill, dv: '', unit: 'pct', noDiscount: no, prior: c.discountPaise, taxBp: c.taxRateBp ?? 0 };
     }).filter(Boolean);
     // tests the doctor ordered that have a price and are not billed yet: listed unticked, like treatments
-    const ordered: Line[] = onlyBill ? [] : tests.filter((s) => s.status === 'ready').map((s) => ({ key: `x:${s.key}`, kind: 'test' as const, id: s.key!, what: `Test: ${s.key}`, sub: 'ordered by the doctor, from the test price list', unitPaise: s.paise!, qty: 1, maxQty: 1, on: !!tickTests, dv: '', unit: 'pct' as Unit, prior: 0, taxBp: 0 }));
+    const ordered: Line[] = onlyBill ? [] : tests.filter((s) => s.status === 'ready').map((s) => testLine(s, 'ordered by the doctor, from the test price list', !!tickTests));
     const a = ahead ? withPackage(ahead.recommendationId) : [];
     const mine = ahead ? new Set((treatmentOf(ahead.recommendationId, courses)?.group ?? []).map((c: any) => c.id)) : null; // what is due on this treatment's own invoices is ticked with it
     const dueOfIt = mine ? new Set(tl.charges.filter((c: any) => c.courseId && mine.has(c.courseId)).map((c: any) => `c:${c.id}`)) : null;
     // the doctor's treatments not invoiced yet are listed, unticked: tick what goes on this invoice
     const rest = onlyBill ? [] : plans.filter((r) => !a.some((l) => l.id === r.id)).map((r) => treatLine(r.id, false)).filter(Boolean) as Line[];
     return dueOfIt && (a.length || due.some((l) => dueOfIt.has(l.key))) ? [...due.map((l) => ({ ...l, on: dueOfIt.has(l.key) })).sort((x, y) => Number(y.on) - Number(x.on)), ...a, ...rest, ...ordered]
-      : tickTests && ordered.length ? [...due.map((l) => ({ ...l, on: false })), ...rest, ...ordered] : onlyBill ? [...due.filter((l) => l.on), ...due.filter((l) => !l.on)] : [...due, ...rest, ...ordered];
+      : tickTests && ordered.length ? [...due.map((l) => ({ ...l, on: l.what.startsWith('Test: ') })), ...rest, ...ordered] : onlyBill ? [...due.filter((l) => l.on), ...due.filter((l) => !l.on)] : [...due, ...rest, ...ordered];
   });
+  useEffect(() => { if (!labTests || onlyBill) return; setLines((ls) => [...ls, ...tests.filter((s) => s.status === 'ready' && !ls.some((l) => l.key === `x:${s.testId}`)).map((s) => testLine(s, 'ordered by the doctor, from the test price list', !!tickTests))]); }, [!!labTests]); // eslint-disable-line react-hooks/exhaustive-deps
   const [xv, setXv] = useState(''); const [xUnit, setXUnit] = useState<Unit>('pct'); const [why, setWhy] = useState('');
   const [parts, setParts] = useState<Part[]>([{ method: 'upi', amount: '', reference: '', lender: '' }]);
   const [q, setQ] = useState(''); const [keep, setKeep] = useState(true);
@@ -237,7 +240,7 @@ function BillForm({ patientId, patientName, ahead, onlyBill, tickTests, invoiceN
   const go = useMutation({
     mutationFn: () => post('/bills', {
       patientId, idempotencyKey: key, reason: why.trim(), extraDiscountPaise: extra_, keepExtraAsAdvance: keep && total > payable,
-      lines: on.map((l) => ({ ...(l.kind === 'charge' ? { chargeId: l.id } : l.kind === 'proc' ? { procedureId: l.id, qty: l.qty } : l.kind === 'service' ? { serviceId: l.id, qty: l.qty } : l.kind === 'test' ? { testName: l.id } : { recommendationId: l.id }), discountPaise: lineOff(l) })),
+      lines: on.map((l) => ({ ...(l.kind === 'charge' ? { chargeId: l.id } : l.kind === 'proc' ? { procedureId: l.id, qty: l.qty } : l.kind === 'service' ? { serviceId: l.id, qty: l.qty } : l.kind === 'test' ? { testName: l.name ?? l.id, testId: l.id, orderId: l.orderId, pricePaise: l.unitPaise } : { recommendationId: l.id }), discountPaise: lineOff(l) })),
       parts: [...(advUse ? [{ method: 'advance', amountPaise: advUse }] : []), ...(later ? [] : parts).map((p, i) => ({ method: p.method, amountPaise: amt(p, i), reference: p.method !== 'cash' ? p.reference.trim() || undefined : undefined, lender: p.method === 'emi' ? p.lender.trim() || undefined : undefined })).filter((p) => p.amountPaise > 0)],
     }),
     onSuccess: (r: any) => {
@@ -258,13 +261,13 @@ function BillForm({ patientId, patientName, ahead, onlyBill, tickTests, invoiceN
     ...procs.filter((p) => !lines.some((l) => l.kind === 'ahead' && l.procId === p.id) && !plans.some((r) => r.procedureId === p.id && treatLine(r.id))).map((p) => ({ v: `p:${p.id}`, l: p.name, kind: 'procedure', p: p.pricePaise, taxBp: p.taxRateBp ?? 0 })),
     ...lines.filter((l) => l.kind === 'ahead' && !l.on).map((l) => ({ v: `t:${l.key}`, l: l.what, kind: 'this patient’s treatment, listed above', p: l.unitPaise, taxBp: l.taxBp })),
     ...services.map((s) => ({ v: `s:${s.id}`, l: s.name, kind: 'service', p: s.pricePaise, taxBp: 0 })),
-    ...Object.entries(testPrices).filter(([n]) => !testBilled(n)).map(([n, p]) => ({ v: `x:${n}`, l: `Test: ${n}`, kind: 'test', p, taxBp: 0 })),
+    ...(labTests ?? []).filter((t) => t.billedHere && t.pricePaise && testState(t.name, undefined, pricing).status !== 'billed').map((t) => ({ v: `x:${t.id}`, l: `Test: ${t.name}`, kind: 'test', p: t.pricePaise!, taxBp: 0 })),
   ];
   const term = q.trim().toLowerCase();
   const found = term ? hits.filter((h) => `${h.l} ${h.kind}`.toLowerCase().includes(term)).slice(0, 8) : [];
   const add = (v: string) => {
     setQ('');
-    if (v.startsWith('x:')) { const n = v.slice(2); const have = lines.find((l) => l.key === v); if (have) { setLine(have.key, { on: true }); return; } const p = testPrices[n]; if (!p) return; setLines((ls) => [...ls, { key: v, kind: 'test', id: n, what: `Test: ${n}`, sub: 'from the test price list', unitPaise: p, qty: 1, maxQty: 1, on: true, dv: '', unit: 'pct', prior: 0, taxBp: 0 }]); return; }
+    if (v.startsWith('x:')) { const t = labTests?.find((x) => x.id === v.slice(2)); if (!t?.pricePaise) return; if (lines.some((l) => l.key === v)) { setLine(v, { on: true }); return; } setLines((ls) => [...ls, testLine({ testId: t.id, key: t.name, orderId: tests.find((x) => x.testId === t.id)?.orderId, paise: t.pricePaise! }, 'from the test price list', true)]); return; }
     if (v.startsWith('t:')) { const k = v.slice(2); const g = lines.find((l) => l.key === k)?.group; setLines((ls) => ls.map((x) => (x.key === k || (g && x.group === g) ? { ...x, on: true } : x))); return; }
     if (v.startsWith('p:') || v.startsWith('s:')) {
       const svc = v.startsWith('s:'); const x = (svc ? services : procs).find((y) => y.id === v.slice(2)); if (!x) return;
@@ -297,11 +300,10 @@ function BillForm({ patientId, patientName, ahead, onlyBill, tickTests, invoiceN
               </button>))}
           </div>}
         </div>
-        {blocked && <div className="rounded-xl bg-amber-soft p-3 text-sm" role="status"><b className="text-amber">{blocked.none ? 'Test payment blocked' : 'Action required'}</b> · {blocked.text}
-          <div className="text-xs text-muted">{blocked.none ? '' : 'The other tests can be paid now. '}The owner or admin sets the price in Settings › Lab tests.</div></div>}
+        {!onlyBill && <BlockedTests states={tests} patientName={patientName} />}
         <div className="overflow-x-auto rounded-xl border border-line"><table className="table xl:min-w-[700px]">
           <thead><tr><th className="w-8 pl-3" /><th>Item</th><th className="hidden text-right xl:table-cell">Qty</th><th className="hidden text-right xl:table-cell">Price</th><th>Discount</th>{gstOn && <th className="text-right">GST</th>}<th className="pr-3 text-right">Amount</th></tr></thead>
-          <tbody>{lines.length === 0 && !blocked ? <tr><td colSpan={gstOn ? 7 : 6} className="p-4 text-sm text-muted">Nothing is due. Search above to add an item, or just type an amount on the right to take an advance.</td></tr> : lines.map((l) => {
+          <tbody>{lines.length === 0 && !bad.length ? <tr><td colSpan={gstOn ? 7 : 6} className="p-4 text-sm text-muted">Nothing is due. Search above to add an item, or just type an amount on the right to take an advance.</td></tr> : lines.map((l) => {
             const g = gross(l); const o = l.on ? lineOff(l) + (shares.get(l.key) ?? 0) : 0; // its own discount and its share of the extra
             return <tr key={l.key} className={l.on ? '' : 'opacity-55'}>
               <td className="pl-3"><input type="checkbox" className="accent-clay h-4 w-4" checked={l.on} aria-label={`Include ${l.what}`} onChange={(e) => { const on = e.target.checked; setLines((ls) => ls.map((x) => (x.key === l.key || (l.group && x.group === l.group) ? { ...x, on } : x))); }} /></td>
@@ -311,7 +313,7 @@ function BillForm({ patientId, patientName, ahead, onlyBill, tickTests, invoiceN
               <td>{l.noDiscount ? <span className="text-xs text-muted">{l.noDiscount}</span> : <DiscountBox v={l.dv} unit={l.unit} label={`Discount on ${l.what}`} disabled={!l.on} maxPaise={Math.max(0, g - 100)} onV={(v) => setLine(l.key, { dv: v })} onUnit={(u) => setLine(l.key, { unit: u, dv: '' })} />}</td>
               {gstOn && <td className="text-right tabular-nums">{l.taxBp ? `${l.taxBp / 100}%` : '—'}{l.taxBp > 0 && <div className="text-xs text-muted">{money(gstIn(g - o, l.taxBp))}</div>}</td>}
               <td className="pr-3 text-right tabular-nums"><b>{money(g - o)}</b>{o > 0 && <div className="text-xs text-muted">−{money(o)} off</div>}</td>
-            </tr>; })}{blocked?.bad.map((s) => <tr key={`no:${s.name}`}>
+            </tr>; })}{bad.map((s) => <tr key={`no:${s.name}`}>
               <td className="pl-3"><input type="checkbox" className="h-4 w-4" disabled checked={false} readOnly aria-label={`${s.name} cannot be billed`} /></td>
               <td colSpan={gstOn ? 6 : 5}><div className="text-sm font-medium">Test: {s.name}</div><div className="text-xs text-amber">{whyNot(s)}: cannot be billed</div></td>
             </tr>)}</tbody>

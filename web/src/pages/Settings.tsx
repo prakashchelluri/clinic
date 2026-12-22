@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react';
 import { useQuery, useMutation } from '@tanstack/react-query';
 import { useNavigate, useOutletContext, useSearchParams } from 'react-router';
+import { LabTestsTab, useAdminTests } from './LabTests';
 import { get, post, patch, qc, errText } from '../api';
 import { can } from '../App';
 import { Drawer, Chip, Tabs, Icon, PageHeader, Section, Skeleton, money, toast, NumInput, MoneyInput, ask } from '../ui';
@@ -88,6 +89,8 @@ export function Settings() {
   const admin = can(perms, 'config.write');
   const visible = (k: Tab) => (admin ? k !== 'hours' : k === 'hours') && (owner || !OWNER_ONLY.has(k)) && (k !== 'testdata' || !!cfg?.testData);
   const [params, setParams] = useSearchParams();
+  const { perms: myPerms } = useOutletContext<any>() ?? {};
+  const needs = useAdminTests(can(myPerms ?? [], 'config.write')).data?.needs.length;
   const asked = params.get('tab') ?? '';
   useEffect(() => { if (asked === 'medicines') nav('/inventory?tab=stock', { replace: true }); }, [asked]);
   const want = (ALIAS[asked] === 'people' && !admin ? 'hours' : ALIAS[asked]) ?? asked;
@@ -107,7 +110,7 @@ export function Settings() {
       <label className="settings-find"><Icon name="search" className="h-4 w-4 shrink-0 text-muted" /><input type="search" aria-label="Search settings" placeholder="Search settings" value={find} onChange={(e) => setFind(e.target.value)} onKeyDown={(e) => { if (e.key === 'Enter' && first) { setTab(first[0]); setFind(''); } if (e.key === 'Escape') setFind(''); }} /></label>
       {groups.length === 0 && <div className="px-2.5 py-3 text-[13px] text-muted">No setting matches “{find}”.</div>}
       {groups.map(([g, ts]) => <div key={g}><div className="settings-nav-group">{g}</div>
-        {ts.map(([k, label]) => <button key={k} type="button" aria-current={tab === k ? 'page' : undefined} className={`settings-nav-item ${tab === k ? 'on' : ''}`} onClick={() => { setTab(k); setFind(''); }}>{label}{k === 'labtests' && !cfg.tenant.settings?.labTests && <span className="settings-new">New</span>}</button>)}</div>)}
+        {ts.map(([k, label]) => <button key={k} type="button" aria-current={tab === k ? 'page' : undefined} className={`settings-nav-item ${tab === k ? 'on' : ''}`} onClick={() => { setTab(k); setFind(''); }}>{label}{k === 'labtests' && !!needs && <span className="settings-new">{needs}</span>}</button>)}</div>)}
       <button type="button" className="settings-moved" onClick={() => nav('/inventory?tab=stock')}><Icon name="pill" className="h-4 w-4 shrink-0" /><span>Medicines are in <b>Inventory › Stock</b></span></button>
     </nav>
   );
@@ -134,7 +137,7 @@ export function Settings() {
           {tab === 'printing' && <PrintingTab cfg={cfg} onSaved={refresh} />}
           {tab === 'templates' && <TemplatesTab cfg={cfg} />}
           {tab === 'vitals' && <VitalsSettings cfg={cfg} onSaved={refresh} />}
-          {tab === 'labtests' && <NameListEditor title="Tests" noun="test" items={cfg.labTests ?? []} prices={cfg.tenant?.settings?.labTestPrices ?? {}} max={200} maxLen={60} placeholder="e.g. Serum IgE" sortable hint="The doctor picks these on the pad; one not in the list can still be typed. A price makes the test billable at the desk; one without a price shows there as “Missing price”. Removing a test here leaves past prescriptions as they are." onSave={(labTests, labTestPrices) => patch('/admin/clinic', { settings: { labTests, labTestPrices } })} onSaved={refresh} />}
+          {tab === 'labtests' && <LabTestsTab />}
           {tab === 'privacy' && owner && <PrivacyTab />}
           {tab === 'testdata' && owner && <TestDataCard />}
         </div>
@@ -146,16 +149,14 @@ export function Settings() {
 const NARROW = new Set<Tab>(['clinic', 'billing', 'desk', 'rooms', 'hours', 'rules', 'photos', 'vitals', 'labtests', 'testdata']);
 
 /** A short list of names the clinic keeps (lab tests, expense categories): add, remove, move, then Save. */
-function NameListEditor({ title, noun, items, max, maxLen, placeholder, hint, sortable, onSave, onSaved, prices }: { prices?: Record<string, number>; title: string; noun: string; items: string[]; max: number; maxLen: number; placeholder: string; hint: string; sortable?: boolean; onSave: (xs: string[], prices: Record<string, number>) => Promise<any>; onSaved: () => void }) {
+function NameListEditor({ title, noun, items, max, maxLen, placeholder, hint, sortable, onSave, onSaved }: { title: string; noun: string; items: string[]; max: number; maxLen: number; placeholder: string; hint: string; sortable?: boolean; onSave: (xs: string[]) => Promise<any>; onSaved: () => void }) {
   const [list, setList] = useState<string[]>(items);
-  const [pr, setPr] = useState<Record<string, string>>(() => Object.fromEntries(Object.entries(prices ?? {}).map(([k, v]) => [k.toLowerCase(), String(v / 100)]))); // rupees as typed, by lower-case name
-  const priceOut = () => Object.fromEntries(list.filter((a) => Number(pr[a.toLowerCase()]) >= 1).map((a) => [a, Math.round(Number(pr[a.toLowerCase()]) * 100)]));
   const [add, setAdd] = useState('');
   const clean = add.trim(); const dup = !!clean && list.some((a) => a.toLowerCase() === clean.toLowerCase());
-  const dirty = JSON.stringify(list) !== JSON.stringify(items) || (!!prices && JSON.stringify(priceOut()) !== JSON.stringify(prices));
+  const dirty = JSON.stringify(list) !== JSON.stringify(items);
   const doAdd = () => { if (!clean || dup || list.length >= max) return; setList((l) => [...l, clean.slice(0, maxLen)]); setAdd(''); };
   const move = (i: number, d: number) => setList((l) => { const j = i + d; if (j < 0 || j >= l.length) return l; const n = [...l]; [n[i], n[j]] = [n[j], n[i]]; return n; });
-  const m = useMutation({ mutationFn: () => onSave(list, priceOut()), onSuccess: () => { toast('Saved'); onSaved(); }, onError: (e) => toast(say(e), 'err') });
+  const m = useMutation({ mutationFn: () => onSave(list), onSuccess: () => { toast('Saved'); onSaved(); }, onError: (e) => toast(say(e), 'err') });
   return (
     <div className="space-y-4">
       <div className="text-sm text-muted">{hint}</div>
@@ -168,13 +169,12 @@ function NameListEditor({ title, noun, items, max, maxLen, placeholder, hint, so
         {list.length === 0 ? <div className="p-4 text-sm text-muted">The list is empty. Add at least one.</div> : list.map((a, i) => (
           <div key={a} className="row">
             <span className="flex-1 text-sm">{a}</span>
-            {prices && <label className="flex items-center gap-1 text-sm text-muted">₹<input className="input !w-24" inputMode="numeric" aria-label={`Price of ${a}`} placeholder="Price" value={pr[a.toLowerCase()] ?? ''} onChange={(e) => setPr((p) => ({ ...p, [a.toLowerCase()]: e.target.value.replace(/\D/g, '') }))} /></label>}
             <button type="button" className="btn btn-ghost btn-icon" aria-label={`Move ${a} up`} disabled={i === 0} onClick={() => move(i, -1)}><Icon name="up" className="h-3.5 w-3.5" /></button>
             <button type="button" className="btn btn-ghost btn-icon" aria-label={`Move ${a} down`} disabled={i === list.length - 1} onClick={() => move(i, 1)}><Icon name="up" className="h-3.5 w-3.5 rotate-180" /></button>
             <button type="button" className="btn btn-ghost btn-icon" aria-label={`Remove ${a}`} onClick={() => setList((l) => l.filter((x) => x !== a))}><Icon name="x" className="h-3.5 w-3.5" /></button>
           </div>))}
       </Section>
-      <div className="settings-save"><button type="button" className="btn btn-ghost" disabled={!dirty} onClick={() => { setList(items); setPr(Object.fromEntries(Object.entries(prices ?? {}).map(([k, v]) => [k.toLowerCase(), String(v / 100)]))); }}>Discard</button><button type="button" className="btn btn-primary" disabled={!dirty || m.isPending || list.length === 0} onClick={() => m.mutate()}><Icon name="check" />Save</button></div>
+      <div className="settings-save"><button type="button" className="btn btn-ghost" disabled={!dirty} onClick={() => { setList(items); }}>Discard</button><button type="button" className="btn btn-primary" disabled={!dirty || m.isPending || list.length === 0} onClick={() => m.mutate()}><Icon name="check" />Save</button></div>
     </div>
   );
 }

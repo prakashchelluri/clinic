@@ -10,7 +10,8 @@ import { LAB_PARAMS } from '../lib/labs.js';
 import { historyCategories } from '../lib/history.js';
 import { verifyPassword, hashPassword, HttpError, can } from '../lib/auth.js';
 import { testDataAllowed } from './sample.js';
-import { labTestsOf, expenseCategoriesOf } from '../lib/lists.js';
+import { expenseCategoriesOf } from '../lib/lists.js';
+import { testsFor } from '../lib/labTests.js';
 import { packagesOf } from '../lib/packages.js';
 import { route } from '../lib/route.js';
 
@@ -84,14 +85,16 @@ export function identityRoutes(app: FastifyInstance) {
     let settings: any = owner ? ten.settings : { ...ten.settings, security: undefined };
     if (!can(req.perms, 'config.write')) settings = { ...settings, display: undefined };
     // Without 'See fees and payments' (the junior doctor) no prices travel: fee amounts (only "free" stays, the pad uses it to spot reviews), MRP, procedure and package prices.
-    settings = { ...settings, ...(seeFees ? {} : { labTestPrices: undefined }), packages: packagesOf(settings).map((k) => seeFees ? k : { ...k, pricePaise: null }) }; // always bundles; a package saved before bundles reads as a bundle of one
+    const tests = await testsFor(tx, t);
+    const testPrices = Object.fromEntries(tests.filter((x) => x.pricePaise && x.billedHere).map((x) => [x.name, x.pricePaise]));
+    settings = { ...settings, labTestPrices: seeFees ? testPrices : undefined, packages: packagesOf(settings).map((k) => seeFees ? k : { ...k, pricePaise: null }) }; // always bundles; a package saved before bundles reads as a bundle of one
     const priced = seeFees ? { feeCategories: fees, medicines: meds, procedures: procs, services }
       : { feeCategories: fees.map((c) => ({ ...c, amountPaise: c.amountPaise === 0 ? 0 : null })), medicines: meds.map((m) => ({ ...m, mrpPaise: null })), procedures: procs.map((p) => ({ ...p, pricePaise: null })), services: services.map((x) => ({ ...x, pricePaise: null })) };
     const juniors = (await tx.select({ id: appUser.id, name: appUser.name, roles: appUser.roles }).from(appUser).where(and(eq(appUser.tenantId, t), eq(appUser.active, true)))).filter((u) => u.roles.includes('assistant') || u.roles.includes('doctor')).map((u) => ({ id: u.id, name: u.name })); // who the desk can send for screening: any doctor, junior or senior
     return { tenant: { id: ten.id, name: ten.name, slug: ten.slug, timezone: ten.timezone, settings },
       testData: owner ? await testDataAllowed(tx, t, req.ctx.tenantKind) : false,
       branches, practitioners: practitioners.filter((p) => p.kind !== 'technician'), technicians: practitioners.filter((p) => p.kind === 'technician'), juniors, ...priced, forms, specialties: specs, rooms, whatsappReady: whatsappReady(),
-      pad: padConfig(ten.settings), printRx: printSettings(ten.settings), labParams: LAB_PARAMS, labTests: labTestsOf(ten.settings), expenseCategories: expenseCategoriesOf(ten.settings), historyCategories: historyCategories(ten.settings) };
+      pad: padConfig(ten.settings), printRx: printSettings(ten.settings), labParams: LAB_PARAMS, labTests: tests.filter((x) => x.active).map((x) => x.name), expenseCategories: expenseCategoriesOf(ten.settings), historyCategories: historyCategories(ten.settings) };
   });
 
   route(app, 'get', '/users', 'user.read', async (req, tx) =>

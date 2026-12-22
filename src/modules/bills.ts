@@ -1,13 +1,14 @@
 import type { FastifyInstance } from 'fastify';
 import { z } from 'zod';
 import { and, eq, inArray, sql } from 'drizzle-orm';
-import { bill, charge, course, discountAsk, domainEvent, patient, payment, procedureCatalog, service, tenant } from '../db/schema.js';
+import { bill, charge, course, discountAsk, domainEvent, patient, payment, procedureCatalog, service, tenant, recommendation } from '../db/schema.js';
 import type { Tx } from '../db/index.js';
 import { route } from '../lib/route.js';
 import { emit, todayIn } from '../lib/core.js';
 import { HttpError, can } from '../lib/auth.js';
 import { assertDayOpen } from './dayclose.js';
 import { nextReceiptNo } from './billing.js';
+import { findTest, testsFor } from '../lib/labTests.js';
 import { ensureCourse, standing } from './courses.js';
 import { advanceBalance, balancesOf, issueCredit, lineMoney, refundDone, refundFromAdvance, settle } from '../lib/money.js';
 export { advanceBalance } from '../lib/money.js';
@@ -17,6 +18,9 @@ const Line = z.object({
   procedureId: z.string().uuid().optional(),      // a procedure from the price list, billed now
   serviceId: z.string().uuid().optional(),        // a clinic service from the price list, billed now
   testName: z.string().trim().min(1).max(60).optional(), // a test, at its price in Settings › Lab tests
+  testId: z.string().uuid().optional(),           // with testName: which test it is
+  orderId: z.string().uuid().optional(),          // with testName: the doctor's order it bills
+  pricePaise: z.number().int().optional(),        // with testName: the price shown on screen; a changed price is refused
   qty: z.number().int().min(1).max(20).default(1),
   recommendationId: z.string().uuid().optional(), // a doctor's procedure or package: the whole treatment (what is not invoiced yet)
   sittings: z.number().int().min(1).max(60).default(1),
@@ -35,7 +39,7 @@ const Bill = z.object({
 });
 
 
-type Item = { what: string; gross: number; prior: number; disc: number; canDiscount: boolean; why?: string; chargeId?: string; billId?: string; courseId?: string; procedureId?: string; at: string; ln?: number; tax?: number; isNew?: boolean; sessions?: number };
+type Item = { what: string; gross: number; prior: number; disc: number; canDiscount: boolean; why?: string; chargeId?: string; billId?: string; courseId?: string; procedureId?: string; at: string; ln?: number; tax?: number; isNew?: boolean; sessions?: number; testId?: string; orderId?: string };
 type BillBody = z.infer<typeof Bill>;
 
 const paidOn = async (tx: Tx, ids: string[]) => {
@@ -106,13 +110,18 @@ async function takeBill(req: any, tx: Tx, b: BillBody) {
         if (!p.pricePaise) throw new HttpError(400, 'NO_PRICE_ON_THE_PRICE_LIST');
         items.push({ what: l.qty > 1 ? `${p.name} × ${l.qty}` : p.name, gross: p.pricePaise * l.qty, prior: 0, disc: l.discountPaise, canDiscount: true, isNew: true, tax: p.taxRateBp, procedureId: p.id, at: new Date().toISOString() });
       } else if (l.testName) {
-        const prices = ((await tx.select({ s: tenant.settings }).from(tenant).where(eq(tenant.id, t)).then((r) => r[0]?.s)) as any)?.labTestPrices ?? {};
-        const key = Object.keys(prices).find((k) => k.toLowerCase() === l.testName!.toLowerCase());
-        if (!key || !prices[key]) throw new HttpError(400, 'NO_PRICE_ON_THE_PRICE_LIST');
-        const what = `Test: ${key}`;
-        // one test is billed once for the patient unless the earlier invoice was cancelled
-        if (await tx.select({ id: charge.id }).from(charge).where(and(eq(charge.tenantId, t), eq(charge.patientId, b.patientId), eq(charge.description, what), sql`${charge.status} <> 'cancelled'`, sql`${charge.createdAt} > now() - interval '30 days'`)).then((r) => r.length)) throw new HttpError(409, 'TEST_ALREADY_BILLED', { what });
-        items.push({ what, gross: prices[key], prior: 0, disc: l.discountPaise, canDiscount: true, isNew: true, tax: 0, at: new Date().toISOString() });
+        const tests = await testsFor(tx, t);
+        const test = l.testId ? tests.find((x) => x.id === l.testId) : findTest(tests, l.testName);
+        if (!test?.pricePaise || !test.billedHere) throw new HttpError(400, 'NO_PRICE_ON_THE_PRICE_LIST');
+        if (l.pricePaise !== undefined && l.pricePaise !== test.pricePaise) throw new HttpError(409, 'PRICE_CHANGED', { pricePaise: test.pricePaise });
+        const what = `Test: ${test.name}`;
+        if (l.orderId && !(await tx.select({ id: recommendation.id }).from(recommendation).where(and(eq(recommendation.id, l.orderId), eq(recommendation.tenantId, t), eq(recommendation.patientId, b.patientId), eq(recommendation.kind, 'investigation'))).then((r) => r[0]))) throw new HttpError(404, 'ORDER_NOT_FOUND');
+        // one test is billed once in 30 days for the patient, under any of its names, unless the earlier invoice was cancelled
+        const names = [test.name, ...test.aliases].map((n) => `test: ${n}`.toLowerCase());
+        const billed = await tx.select({ id: charge.id }).from(charge).where(and(eq(charge.tenantId, t), eq(charge.patientId, b.patientId), sql`${charge.status} <> 'cancelled'`,
+          sql`(${charge.createdAt} > now() - interval '30 days' and (${charge.testId} = ${test.id} or ${inArray(sql`lower(${charge.description})`, names)}))${l.orderId ? sql` or ${charge.recommendationId} = ${l.orderId}` : sql``}`)).limit(1);
+        if (billed.length || items.some((i) => i.testId === test.id)) throw new HttpError(409, 'TEST_ALREADY_BILLED', { what });
+        items.push({ what, gross: test.pricePaise, prior: 0, disc: l.discountPaise, canDiscount: true, isNew: true, tax: 0, testId: test.id, orderId: l.orderId, at: new Date().toISOString() });
       } else if (l.serviceId) {
         const s = await tx.select().from(service).where(and(eq(service.id, l.serviceId), eq(service.tenantId, t))).then((r) => r[0]);
         if (!s) throw new HttpError(404, 'SERVICE_NOT_FOUND');
@@ -162,7 +171,7 @@ async function takeBill(req: any, tx: Tx, b: BillBody) {
     for (const i of items) if (i.isNew) {
       const now = off > 0 && !ask ? i.disc : 0;
       const [row] = await tx.insert(charge).values({ billId: newBill, tenantId: t, patientId: b.patientId, description: i.what, amountPaise: i.gross - now, discountPaise: now, discountReason: now ? b.reason : null,
-        taxRateBp: i.tax ?? 0, courseId: i.courseId ?? null, procedureId: i.procedureId ?? null, sessions: i.sessions ?? null, status: 'due' }).returning();
+        taxRateBp: i.tax ?? 0, courseId: i.courseId ?? null, procedureId: i.procedureId ?? null, sessions: i.sessions ?? null, testId: i.testId ?? null, recommendationId: i.orderId ?? null, status: 'due' }).returning();
       if (i.courseId) await tx.update(course).set({ lockedAt: sql`coalesce(${course.lockedAt}, now())` }).where(eq(course.id, i.courseId)); // invoiced: the price holds
       i.chargeId = row.id; i.at = row.createdAt; i.ln = row.lineNo ?? 0; i.billId = row.billId ?? undefined; newBill = row.billId ?? undefined;
       if (now) await emit(tx, ctx, 'charge.discounted', 'charge', row.id, { reason: b.reason, discountPaise: now, pct });

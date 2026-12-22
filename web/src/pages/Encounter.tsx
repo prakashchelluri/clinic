@@ -1,5 +1,6 @@
 import { DateInput } from '../controls';
 import { Fragment, lazy, Suspense, useEffect, useRef, useState, type ReactNode } from 'react';
+import { createPortal } from 'react-dom';
 import { useQuery, useMutation } from '@tanstack/react-query';
 import { useNavigate, useParams, useOutletContext, useSearchParams } from 'react-router';
 import { get, patch, post, qc, ApiError, errText } from '../api';
@@ -16,6 +17,8 @@ import { allergyHit, rxProblems, needsReason, pregnancyFlag, firstName, type Ove
 import { PrintRx } from './PrintRx';
 import { FlagChips, CarefulBanner } from '../flags';
 import { useTemplates, suggests, norm, uniq, type Tmpl, type TmplKind } from '../templates';
+import { useLabTests } from '../blockedTests';
+import { medicineProblem, testProblem, procedureProblem, notAdded, type Why } from '../templateCheck';
 import { ScreenBlock, ScreeningCard, checklists, complaintTexts, type Answers, type History } from '../screening';
 import { HistoryChips, HistorySheet } from '../historyChips';
 import { VitalsCard, vitalFields, vitalsText, bmiOf, vitalFlag } from '../vitals';
@@ -305,12 +308,15 @@ export function Encounter() {
   const docs = useQuery({ queryKey: ['documents', enc.data?.patientId], queryFn: () => get(`/patients/${enc.data.patientId}/documents`), enabled: !!enc.data });
   const canFinish = can(perms, 'encounter.complete') || can(perms, 'encounter.*'); // signs the prescription; the junior saves and hands back
   // Screening belongs to the visit: reception sent this patient to this doctor (junior or senior) and they are with them now. Every other visit is a plain consultation.
-  const sv = enc.data?.visit; const screening = sv?.status === 'intake' && (sv?.details?.screenWith ? sv.details.screenWith === me.id : me.role === 'assistant');
+  const sv = enc.data?.visit; const screening = sv?.status === 'intake' && (sv?.details?.screenWith ? sv.details.screenWith === me.userId : me.role === 'assistant');
+  // leaving the pad releases a patient the junior picked up (the path check skips the dev double-mount)
+  useEffect(() => () => { if (!window.location.pathname.endsWith(`/${id}`)) void post(`/encounters/${id}/leave`).then(() => qc.invalidateQueries({ queryKey: ['frontdesk'] })).catch(() => {}); }, [id]);
   const [screenOn, setScreenOn] = useState(false); // the switch on the pad: off by default, on by itself when reception asked for screening
   const isDoctor = canFinish || can(perms, 'encounter.intake'); // the full pad, with every template: the same for the doctor and the junior
   const tpls = useQuery({ queryKey: ['rx-templates'], queryFn: () => get('/rx-templates'), enabled: isDoctor });
   const stock = useQuery({ queryKey: ['encounters-stock'], queryFn: () => get('/encounters-stock'), enabled: isDoctor, staleTime: 60_000 });
   const sets = useTemplates();
+  const labTests = useLabTests(); // every test with its Active flag, to check what a template holds
   const freqRx = useQuery<{ name: string }[]>({ queryKey: ['encounters-frequent'], queryFn: () => get('/encounters-frequent'), enabled: isDoctor, staleTime: 300_000 });
   const padMods = usePadModules(isDoctor); const [modDrawer, setModDrawer] = useState<{ edit?: PadModule } | null>(null);
   const photos = usePhotos(enc.data?.patientId);
@@ -437,6 +443,7 @@ export function Encounter() {
   const addDxs = (xs: Dx[]) => setData((d) => { const cur = asDx(d.assessment?.diagnosis); const have = new Set(cur.map((s) => norm(s.name))); return { ...d, assessment: { ...(d.assessment ?? {}), diagnosis: [...cur, ...xs.filter((x) => !have.has(norm(x.name)))] } }; });
   // --- weight-based doses: a medicine with a dose set up fills "Unit per dose" from the patient's weight ---
   const meds: any[] = cfg?.medicines ?? [];
+  const offered = meds.filter((m: any) => m.active !== false); // an inactive medicine is not offered, but what was prescribed still reads
   const [kgTyped, setKgTyped] = useState<string | null>(null); // typed in the calculator; else the weight from vitals
   const kgText = kgTyped ?? String((enc.data as any)?.visit?.details?.weight_kg ?? ''); const kg = Number(kgText) || 0;
   const medFor = (i: RxItem) => meds.find((m: any) => (i.medicineId ? m.id === i.medicineId : m.name === i.name));
@@ -454,7 +461,12 @@ export function Encounter() {
   const addExam = (xs: ExamRow[]) => setData((d) => { const cur = asExam(d.exam); const have = new Set(cur.map((x) => norm(x.name))); return { ...d, exam: { ...(d.exam ?? {}), items: [...cur, ...xs.filter((x) => x.name?.trim() && !have.has(norm(x.name)))] } }; });
   const addAdvice = (lines: string[]) => setData((d) => { const c = String(d.plan?.advice ?? '').split('\n').map((x) => x.trim()).filter(Boolean); return { ...d, plan: { ...(d.plan ?? {}), advice: uniq([...c, ...lines.map((l) => l.trim()).filter(Boolean)]).join('\n') } }; });
   const applySet = (t: Tmpl): string => {
-    const p = t.payload ?? {}; let added = 0, had = 0;
+    let p = t.payload ?? {}; let added = 0, had = 0;
+    // inactive and removed items stay in the template but never reach the pad; the note says which
+    const skipped: { name: string; why: Why }[] = [];
+    const keep = <T,>(xs: T[], nameOf: (x: T) => string, check: (x: T) => Why | null) => xs.filter((x) => { const why = check(x); if (!why || why === 'unlisted') return true; skipped.push({ name: nameOf(x), why }); return false; });
+    if (t.kind === 'medicine') p = { ...p, items: keep<RxItem>(p.items ?? [], (i) => i.name, (i) => medicineProblem(i, cfg?.medicines)) };
+    if (t.kind === 'tests') p = { ...p, tests: keep<any>(p.tests ?? [], (x) => x.name, (x) => testProblem(x.name, labTests)) };
     const count = (names: string[], have: string[]) => names.forEach((n) => (have.includes(norm(n)) ? had++ : added++));
     if (t.kind === 'medicine') { count((p.items ?? []).map((i: RxItem) => i.name), rx.filter((r) => r.name).map((r) => norm(r.name))); addRxMany(p.items ?? []); }
     else if (t.kind === 'advice') { count(p.lines ?? [], String(data.plan?.advice ?? '').split('\n').map((x) => norm(x))); addAdvice(p.lines ?? []); }
@@ -464,14 +476,15 @@ export function Encounter() {
     else if (t.kind === 'symptom') { count((p.items ?? []).map((x: Sym) => x.name), asSym(data.complaint?.chief_complaint).map((s) => norm(s.name))); addSyms(p.items ?? []); }
     else if (t.kind === 'diagnosis') { count((p.items ?? []).map((x: Dx) => x.name), dNames); addDxs(p.items ?? []); }
     markApplied(t.id); post(`/templates/${t.id}/use`).catch(() => {});
-    return `${t.name}: ${added ? `added ${added}` : 'nothing new'}${had ? `, ${had} already there` : ''}.`;
+    return `${t.name}: ${added ? `added ${added}` : 'nothing new'}${had ? `, ${had} already there` : ''}.${skipped.length ? ` ${notAdded(skipped)}` : ''}`;
   };
   const autoKey = (sets.data ?? []).filter((t) => t.mode === 'auto' && !appliedIds.includes(t.id) && suggests(t, cNames, dNames)).map((t) => t.id).join(',');
   useEffect(() => {
-    if (!loaded.current || !isDoctor || enc.data?.status === 'completed' || !autoKey) return;
-    // added by default: the rows themselves show it, no banner
-    (sets.data ?? []).filter((t) => autoKey.split(',').includes(t.id)).forEach(applySet);
-  }, [autoKey, enc.data?.status, isDoctor]);
+    if (!loaded.current || !isDoctor || enc.data?.status === 'completed' || !autoKey || !cfg || !labTests) return; // the lists first, or an inactive item would slip in
+    // added by default: the rows themselves show it; a banner only when something was left out
+    const left = (sets.data ?? []).filter((t) => autoKey.split(',').includes(t.id)).map(applySet).filter((s) => s.includes('Not added:'));
+    if (left.length) setSetNote(left.join(' '));
+  }, [autoKey, enc.data?.status, isDoctor, !!cfg, !!labTests]);
   /** Save one section as a set: suggested the next time the same complaint or diagnosis comes up. */
   const saveSection = async (kind: TmplKind) => {
     const payload = kind === 'medicine' ? { items: cleanRx() } : kind === 'advice' ? { lines: String(data.plan?.advice ?? '').split('\n').map((x) => x.trim()).filter(Boolean) }
@@ -506,7 +519,11 @@ export function Encounter() {
     undo.current = { data, rx, recs };
     const keep = data.review ? { review: data.review } : {};
     setData({ ...t.data, ...keep, complaint: { ...(t.data.complaint ?? {}), ...(asSym(data.complaint?.chief_complaint).length ? { chief_complaint: data.complaint.chief_complaint } : {}) } });
-    setRx(t.prescription.map((i: any) => dosed(i))); setRecs(t.recommendations.map((r: any) => ({ ...r })));
+    const skipped: { name: string; why: Why }[] = [];
+    const left = (name: string, why: Why | null) => { if (!why || why === 'unlisted') return false; skipped.push({ name, why }); return true; };
+    setRx(t.prescription.filter((i: any) => !left(i.name, medicineProblem(i, cfg?.medicines))).map((i: any) => dosed(i)));
+    setRecs(t.recommendations.filter((r: any) => !(r.kind === 'investigation' && r.notes && left(r.notes, testProblem(r.notes, labTests))) && !(r.kind === 'procedure' && left('a procedure', procedureProblem(r.procedureId, cfg?.procedures)))).map((r: any) => ({ ...r })));
+    setSetNote(skipped.length ? `${t.name}: ${notAdded(skipped)}` : '');
     setApplied(t.name); setTplOpen(false); setTplSel(null); post(`/rx-templates/${t.id}/use`).then(() => qc.invalidateQueries({ queryKey: ['rx-templates'] }), () => {});
   };
   const clearLoaded = () => { if (undo.current) { setData(undo.current.data); setRx(undo.current.rx); setRecs(undo.current.recs); undo.current = null; } setApplied(null); };
@@ -657,7 +674,7 @@ export function Encounter() {
     advice: ['advice', 'Adv', 'advice', adviceLines.length ? () => clearSection('the advice', () => set('plan', 'advice', '')) : null],
     tests: ['tests', 'Lab', 'tests', tests.some((r) => r.status !== 'done') ? () => clearSection('the tests', () => setRecs(recs.filter((r) => r.kind !== 'investigation' || r.status === 'done'))) : null],
   };
-  const labNames = uniq([...(cfg?.labTests ?? TESTS), ...(cfg?.labParams ?? []).map((o: any) => o.name)]);
+  const labNames = uniq<string>(cfg?.labTests ?? TESTS); // inactive tests are not offered
   const procName = (id?: string | null) => cfg?.procedures?.find((x: any) => x.id === id)?.name ?? 'Procedure';
   // which part of a past visit belongs to which section (Load previous loads only that)
   const PART: Record<string, Part> = { symptoms: 'sx', diagnosis: 'dx', exam: 'ex', medicines: 'rx', advice: 'advice', tests: 'tests' };
@@ -721,7 +738,7 @@ export function Encounter() {
           <tbody>{rx.map((i, k) => { const n = onHand(i); const hit = allergyHit(p.allergies, medText(i)); const off = readOnly || i._issued; const cell = 'p-0 align-middle'; return (
             <tr key={k} className={hit ? 'bg-rose-soft/40' : ''}>
               <td className={`${cell} px-1 text-center text-xs font-semibold text-muted`}>{k + 1}</td>
-              <td className={cell}><Combo id={`rx-${i.name}`} label="Medicine" className={`cell-in font-semibold ${hit ? '!text-rose' : ''}`} value={i.name} disabled={off} options={meds.map((m: any) => m.name)} placeholder="Medicine"
+              <td className={cell}><Combo id={`rx-${i.name}`} label="Medicine" className={`cell-in font-semibold ${hit ? '!text-rose' : ''}`} value={i.name} disabled={off} options={offered.map((m: any) => m.name)} placeholder="Medicine"
                 detail={(o) => { const m = meds.find((x: any) => x.name === o); const c = m && stock.data ? stock.data[m.id] ?? 0 : null; return c === null ? null : c ? `${c} in stock` : 'out of stock'; }}
                 onChange={(v) => { const m = meds.find((x: any) => x.name === v); upd(k, { name: v, medicineId: m?.id ?? null, ...(m ? { dose: autoDose(m, kg, m.defaults?.frequency), route: m.defaults?.route, frequency: m.defaults?.frequency, durationDays: m.defaults?.durationDays, durationNote: null, instructions: m.defaults?.instructions } : {}) }); }} />
                 {/* a brand reads with what it is under it */}
@@ -740,7 +757,7 @@ export function Encounter() {
             </tr>); })}</tbody>
         </table>
       </div>}
-      {!readOnly && <SearchLine placeholder='Search medicines by name · or type the line “itra 100 1-0-1 7d after food”' options={meds.map((m: any) => m.name)} invalid={bad('medicines')} onAdd={(t) => smartAdd(t, 'medicine')} sets={setsFor('medicine')} common={notHave((freqRx.data ?? []).map((x) => x.name), rx.map((x) => x.name))} commonTitle="Often prescribed" />}
+      {!readOnly && <SearchLine placeholder='Search medicines by name · or type the line “itra 100 1-0-1 7d after food”' options={offered.map((m: any) => m.name)} invalid={bad('medicines')} onAdd={(t) => smartAdd(t, 'medicine')} sets={setsFor('medicine')} common={notHave((freqRx.data ?? []).map((x) => x.name), rx.map((x) => x.name))} commonTitle="Often prescribed" />}
       {leaflets.length > 0 && <div className="mt-2 flex flex-wrap items-center gap-1.5 text-xs text-muted"><span>{p.noWhatsapp ? 'Not sent: the patient asked for no WhatsApp — print it instead:' : 'Sent with the Rx on WhatsApp:'}</span>{leaflets.map((m: any) => <Chip key={m.id} tone="sage">{m.name}: how to use</Chip>)}</div>}
     </Card> : null,
     advice: isDoctor ? <Card key="advice" id="advice" title="Advices" meta="standard lines print in Telugu too" actions={cardActs('advice')}>
@@ -751,7 +768,7 @@ export function Encounter() {
       {tests.map((r) => <Row key={r.notes} label={r.notes ?? 'test'} onRemove={readOnly || r.status === 'done' ? null : () => setRecs(recs.filter((x) => x !== r))}>
         <b className="rx-name">{r.notes}</b>
         <input aria-label={`${r.notes}: instruction`} className={`cell-in !flex-[2_1_200px] ${PH}`} placeholder="Instruction" maxLength={120} value={data.plan?.testNotes?.[r.notes!] ?? ''} disabled={readOnly} onChange={(ev) => set('plan', 'testNotes', { ...(data.plan?.testNotes ?? {}), [r.notes!]: ev.target.value || undefined })} />
-        <span className="flex w-36 items-center gap-1.5 px-2">{r.status === 'done' && <Chip tone="sage">received</Chip>}{(() => { const d = r.id ? reportFor(myDocs, null, r.id) : null; return d ? <ReportLink doc={d} /> : null; })()}</span>
+        <span className="flex w-36 items-center gap-1.5 px-2">{r.status === 'done' && <Chip tone="sage">received</Chip>}{r.status !== 'done' && testProblem(r.notes!, labTests) === 'unlisted' && <Chip tone="amber">Not in list</Chip>}{(() => { const d = r.id ? reportFor(myDocs, null, r.id) : null; return d ? <ReportLink doc={d} /> : null; })()}</span>
       </Row>)}
       {!readOnly && <SearchLine placeholder="Search investigation" options={labNames} onAdd={addTest} sets={setsFor('tests')} common={notHave(labNames, tests.map((x) => x.notes))} />}
     </Card> : null,
@@ -983,11 +1000,11 @@ export function Encounter() {
           <div className="min-w-0"><div className="flex items-center gap-1.5 truncate text-[16px] font-semibold leading-tight">{p.fullName}<FlagChips flags={p.flags} /></div>
             <div className="truncate text-xs text-muted" title={patientLine}>{patientLine}</div></div>
           {pregnant && <span className="chip chip-rose shrink-0 !py-1">{pregnant}</span>}
-          <span className="ml-auto flex shrink-0 items-center gap-2 text-xs text-muted">{screening && <Chip tone="sky">Screening · back to the queue next</Chip>}{e.status === 'completed' && <Chip tone="sage">completed</Chip>}
+          <span className="ml-auto flex shrink-0 items-center gap-2 text-xs text-muted">{screening && me.role !== 'assistant' && <Chip tone="sky">Screening · back to the queue next</Chip>}{e.status === 'completed' && <Chip tone="sage">completed</Chip>}
             {/* Clear, Save and Finish sit with the patient, always in reach; ⋯ keeps Preview */}
           {saveFailed && !readOnly && notSaved /* only when a save did not reach the server */}
           {!readOnly && screening && <button type="button" className="btn btn-sm btn-primary" title="Saves the screening; the patient goes back into the queue" disabled={save.isPending} onClick={() => save.mutate({ complete: false, back: true })}>Done screening · back to queue</button>}
-          {!readOnly && canFinish && !screening && <>
+          {!readOnly && canFinish && (!screening || me.role === 'assistant') && <>
             <MoreMenu items={[{ label: 'Preview', onClick: () => { void preview(); } }]} />
             {isDoctor && <button type="button" className="btn btn-ghost btn-sm text-muted hover:text-rose" title="Clear the whole pad" onClick={() => clearSection('the whole pad', () => { setSyms([]); setDxs([]); setData((d) => ({ ...d, exam: {}, plan: {}, notes: {}, referral: {} })); setRx([]); setRecs(recs.filter((r) => r.kind === 'investigation' && r.status === 'done')); })}><Eraser className="h-4 w-4" aria-hidden />Clear</button>}
             <button type="button" className="btn btn-sm" disabled={save.isPending} onClick={() => save.mutate({ complete: false })}><Save className="h-4 w-4" aria-hidden />Save</button>
@@ -1032,7 +1049,10 @@ export function Encounter() {
 
       {tab === 'pad' && <>
         {held && <div className="flex flex-wrap items-center gap-x-3 gap-y-1 rounded-[12px] bg-amber-soft px-4 py-2.5 text-[12.5px] text-amber anim-fade-in" role="status"><b>Held for reports.</b><span>Prescription issued {fmtDate(e.completedAt)}. {testsIn} of {testRecs.length} reports in{testsOpen ? `; pending: ${testRecs.filter((r: any) => r.status !== 'done').map((r: any) => `${r.notes}${r.expectedOn ? ` (expected ${fmtDate(r.expectedOn)})` : ''}`).join(', ')}` : ''}.</span>{canFinish && <span className="text-muted">Add or change what the results call for, then Complete. Issued medicines stay as written.</span>}</div>}
-        {setNote && !readOnly && <div className="rounded-[12px] bg-amber-soft px-4 py-2.5 text-[12.5px] text-amber anim-fade-in" role="status">{setNote}</div>}
+        {/* something left out must be seen wherever the doctor has scrolled to: on the page itself, as the pad's animated wrapper would trap a fixed box */}
+        {setNote && !readOnly && (setNote.includes('Not added:')
+          ? createPortal(<div className="fixed inset-x-0 bottom-20 z-50 mx-auto w-fit max-w-[90vw] rounded-[12px] border border-line bg-amber-soft px-4 py-2.5 text-[12.5px] text-amber shadow-lg" role="status">{setNote}</div>, document.body)
+          : <div className="rounded-[12px] bg-amber-soft px-4 py-2.5 text-[12.5px] text-amber anim-fade-in" role="status">{setNote}</div>)}
         {/* allergy, pregnancy and interaction: above the pad in every layout, not only beside the medicines table */}
         {warnings.length > 0 && !readOnly && <div className="rounded-[12px] bg-rose-soft px-4 py-2.5 text-[12.5px] text-rose anim-fade-in" role="alert"><b>Check the prescription.</b> {warnings.join(' ')} {unanswered.length ? 'Finish asks for a reason.' : problems.some((x) => x.serious) ? 'Reason given.' : ''}</div>}
         {restore && !readOnly && <div className="flex flex-wrap items-center gap-x-3 gap-y-1.5 rounded-[12px] bg-amber-soft px-4 py-2.5 text-[12.5px] text-amber anim-fade-in" role="alert"><span><b>This computer has a newer copy of this pad</b> that did not reach the server.</span>
@@ -1043,9 +1063,9 @@ export function Encounter() {
         {screening && !padOf('history').show && cards.history}
         {/* the junior's screening of this visit, read-only for the doctor: it belongs to today, not to Past visits */}
         {!screening && !screenOn && <ScreeningCard complaintText={arrivalText} lists={lists} answers={answers} history={hist} by="This visit" />}
-        {!readOnly && <div className="flex items-center gap-2.5 px-1 py-2.5 text-[13px]"><button type="button" role="switch" aria-checked={screening || screenOn} aria-label="Screening questions" disabled={screening} title={screening ? 'Reception sent this patient for screening' : undefined} onClick={() => setScreenOn(!screenOn)}
+        {!readOnly && <div className="flex items-center gap-2.5 px-1 py-2.5 text-[13px]"><button type="button" role="switch" aria-checked={screening || screenOn} aria-label="Screening questions" disabled={screening} title={screening ? 'This patient is being assessed' : undefined} onClick={() => setScreenOn(!screenOn)}
           className={`relative h-6 w-11 shrink-0 rounded-full transition-colors disabled:opacity-70 ${screening || screenOn ? 'bg-sage' : 'bg-ink/20'}`}><span className={`absolute top-0.5 h-5 w-5 rounded-full bg-white transition-all ${screening || screenOn ? 'left-[22px]' : 'left-0.5'}`} /></button>
-          <span className="font-medium">Screening questions</span><span className="text-muted">{screening ? 'On: reception asked for screening' : screenOn ? 'On' : 'Off'}</span></div>}
+          <span className="font-medium">Screening questions</span><span className="text-muted">{screening || screenOn ? 'On' : 'Off'}</span></div>}
 
         <div className="pad-grid grid items-start gap-3 lg:grid-cols-[minmax(240px,300px)_minmax(0,1fr)]">
           {/* Tatva's left column: the patient's basic info, each opening its own drawer */}

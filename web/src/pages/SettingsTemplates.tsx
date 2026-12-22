@@ -3,6 +3,9 @@ import { useMutation, useQuery } from '@tanstack/react-query';
 import { api, get, patch, post, qc, errText } from '../api';
 import { Drawer, Chip, Empty, Icon, MoreMenu, NumInput, MoneyInput, Skeleton, ask, money, toPaise, toast, Tabs } from '../ui';
 import { KINDS, norm, type Linked, type Tmpl, type TmplKind } from '../templates';
+import { useLabTests } from '../blockedTests';
+import { templateProblems, whyWord, type Catalog } from '../templateCheck';
+import { FixDrawer } from '../templateFix';
 
 const FREQ = ['1-0-0', '0-0-1', '1-0-1', '1-1-1', 'at night', 'once daily', 'twice daily', 'alternate days', 'weekly', 'SOS'];
 type Row = { name: string; medicineId?: string | null; dose?: string | null; frequency?: string | null; durationDays?: number | null; instructions?: string | null };
@@ -35,6 +38,7 @@ function Editor({ kind, cfg, initial, onClose }: { kind: TmplKind; cfg: any; ini
   const dxOptions: string[] = fields.find((f) => f.type === 'diagnoses')?.options ?? [];
   const morph: string[] = fields.find((f) => f.key === 'morphology')?.options ?? [];
   const meds: any[] = cfg.medicines ?? [];
+  const testNames = (useLabTests() ?? []).filter((x) => x.active).map((x) => x.name);
   const payload = (): any => {
     if (kind === 'medicine') return { items: items.filter((i) => i.name.trim()).map((i) => ({ name: i.name.trim(), medicineId: i.medicineId ?? null, dose: i.dose || null, frequency: i.frequency || null, durationDays: i.durationDays || null, instructions: i.instructions || null })) };
     if (kind === 'complaint') return { questions: questions.filter((q) => q.q.trim()).map((q) => ({ q: q.q.trim(), ...(q.detail?.trim() ? { detail: q.detail.trim() } : {}) })) };
@@ -57,7 +61,7 @@ function Editor({ kind, cfg, initial, onClose }: { kind: TmplKind; cfg: any; ini
 
         {kind === 'medicine' && <div>
           <span className="label">Medicines</span>
-          <datalist id="t-meds">{meds.map((m: any) => <option key={m.id} value={m.name} />)}</datalist><datalist id="t-freq">{FREQ.map((x) => <option key={x} value={x} />)}</datalist>
+          <datalist id="t-meds">{meds.filter((m: any) => m.active !== false).map((m: any) => <option key={m.id} value={m.name} />)}</datalist><datalist id="t-freq">{FREQ.map((x) => <option key={x} value={x} />)}</datalist>
           <div className="overflow-x-auto"><div className="min-w-[640px] space-y-1.5">
             <div className="grid grid-cols-[1.6fr_70px_100px_60px_1.2fr_32px] gap-1.5 card-title"><span>Medicine</span><span>Dose</span><span>When</span><span>Days</span><span>How</span><span /></div>
             {items.map((i, k) => (
@@ -89,7 +93,7 @@ function Editor({ kind, cfg, initial, onClose }: { kind: TmplKind; cfg: any; ini
         {kind === 'advice' && <div><label className="label" htmlFor="t-lines">Advice, one line each</label><textarea id="t-lines" className="input min-h-28" maxLength={2000} value={lines} onChange={(e) => setLines(e.target.value)} placeholder={'Keep the area dry\nDon’t share towels'} /></div>}
         {kind === 'tests' && <div>
           <span className="label">Tests</span>
-          <Words label="Tests" value={tests.map((t) => t.name)} onChange={(v) => setTests(v.map((n) => tests.find((t) => t.name === n) ?? { name: n }))} options={['CBC', 'LFT', 'RFT', 'TSH', 'HbA1c', 'FBS / PPBS', 'Lipid profile', 'Vitamin D', 'Vitamin B12', 'Serum ferritin', 'KOH mount', 'Skin biopsy', 'Patch test', 'ANA']} placeholder="Type a test, press Enter" />
+          <Words label="Tests" value={tests.map((t) => t.name)} onChange={(v) => setTests(v.map((n) => tests.find((t) => t.name === n) ?? { name: n }))} options={testNames} placeholder="Type a test, press Enter" />
           <div className="mt-1 text-xs text-muted">A test that takes 3 days or more (biopsy, patch test) is put in an order of its own, so it never holds the quick ones back.</div>
         </div>}
 
@@ -117,6 +121,12 @@ export function TemplatesTab({ cfg }: { cfg: any }) {
   const all = useQuery<Tmpl[]>({ queryKey: ['templates', 'settings'], queryFn: () => get('/templates?all=1') });
   const protos = useQuery<any[]>({ queryKey: ['rx-templates', 'settings'], queryFn: () => get('/rx-templates') });
   const [q, setQ] = useState('');
+  const catalog: Catalog = { medicines: cfg.medicines, procedures: cfg.procedures, tests: useLabTests() };
+  const [fixId, setFixId] = useState<string | null>(null);
+  const everything: any[] = [...(all.data ?? []), ...(protos.data ?? [])];
+  const broken = everything.map((t) => ({ t, problems: templateProblems(t, catalog) })).filter((x) => x.problems.length);
+  const fixing = everything.find((t) => t.id === fixId);
+  const wrong = (t: any) => (templateProblems(t, catalog).length ? <><Chip tone="amber">Needs fixing</Chip><button type="button" className="btn btn-sm" onClick={() => setFixId(t.id)}>Fix</button></> : null);
   const refresh = () => { qc.invalidateQueries({ queryKey: ['templates'] }); qc.invalidateQueries({ queryKey: ['rx-templates'] }); };
   const upd = useMutation({ mutationFn: ({ id, ...b }: any) => patch(`/templates/${id}`, b), onSuccess: refresh, onError: (e) => toast(errText(e), 'err') });
   const del = async (t: Tmpl) => { const a = await ask({ title: `Delete “${t.name}”?`, body: 'Notes already written keep what they have. Retire it instead if you may want it back.', confirmLabel: 'Delete' }); if (a) { try { await api('DELETE', `/templates/${t.id}`); refresh(); toast('Deleted', 'info'); } catch (e) { toast(errText(e), 'err'); } } };
@@ -134,12 +144,14 @@ export function TemplatesTab({ cfg }: { cfg: any }) {
       <div className="text-sm text-muted">Small sets the doctors use, suggested by the complaint or diagnosis they are linked to. One tap adds a set and nothing is added twice. Sets a doctor saves from a visit wait here for your approval.</div>
       {waiting.length > 0 && <div className="card !p-4 !bg-amber-soft" role="status"><b className="text-sm">{waiting.length} saved by doctors, waiting for you</b>
         {waiting.map((t) => <div key={t.id} className="mt-2 flex flex-wrap items-center gap-2 text-sm"><Chip tone="amber">{KINDS.find((k) => k.kind === t.kind)?.one}</Chip><b>{t.name}</b><span className="text-xs text-muted">{summary(t)}</span><span className="ml-auto flex gap-1.5"><button className="btn btn-sm" onClick={() => { setKind(t.kind); setEdit({ t }); }}>Review</button><button className="btn btn-sm btn-primary" onClick={() => upd.mutate({ id: t.id, draft: false })}>Approve</button></span></div>)}</div>}
+      {broken.length > 0 && <div className="card !p-4 !bg-amber-soft" role="status"><b className="text-sm">{broken.length} template{broken.length === 1 ? ' needs' : 's need'} fixing</b>
+        {broken.map(({ t, problems }) => <div key={t.id} className="mt-2 flex flex-wrap items-center gap-2 text-sm"><Chip tone="amber">{t.kind ? KINDS.find((k) => k.kind === t.kind)?.one : 'whole Rxpad'}</Chip><b>{t.name}</b><span className="text-xs text-muted">{problems.map((p) => `${p.type === 'procedure' ? 'A procedure' : p.name} (${whyWord[p.why]})`).join(', ')}</span><button type="button" className="btn btn-sm ml-auto" onClick={() => setFixId(t.id)}>Fix</button></div>)}</div>}
       <div className="overflow-x-auto"><Tabs<string> value={kind} onChange={(k) => { setKind(k as any); setQ(''); }} options={[{ value: 'protocol', label: 'Whole Rxpad', count: count('protocol') }, ...KINDS.map((k) => ({ value: k.kind as string, label: k.label, count: count(k.kind) }))]} /></div>
       {kind === 'protocol' ? (
         <div className="card !p-0">
           <div className="border-b border-line/70 px-4 py-3 text-xs text-muted">A whole-Rxpad template is a whole saved note: complaint, findings, diagnosis, medicines, advice and review. Doctors make them with Templates › “Save this pad as a template” on the Rxpad. Link each to its diagnoses so it is suggested.</div>
           {protos.isLoading ? <Skeleton rows={3} /> : (protos.data ?? []).length === 0 ? <Empty icon="list" title="No whole-Rxpad templates yet" hint="A doctor makes the first one on the Rxpad: Templates › Save this pad as a template." /> :
-            (protos.data ?? []).map((t) => <div key={t.id} className="flex flex-wrap items-center gap-2 border-t border-line/70 px-4 py-3 first:border-t-0"><div className="min-w-0 flex-1"><b>{t.name}</b><div className="mt-1 flex flex-wrap gap-1">{linkChips(t.linked ?? {})}</div></div><span className="text-xs text-muted">{t.uses}×</span><button className="btn btn-sm" onClick={() => editProto(t)}><Icon name="edit" className="h-3.5 w-3.5" />Link</button></div>)}
+            (protos.data ?? []).map((t) => <div key={t.id} className="flex flex-wrap items-center gap-2 border-t border-line/70 px-4 py-3 first:border-t-0"><div className="min-w-0 flex-1"><b>{t.name}</b><div className="mt-1 flex flex-wrap gap-1">{linkChips(t.linked ?? {})}</div></div>{wrong(t)}<span className="text-xs text-muted">{t.uses}×</span><button className="btn btn-sm" onClick={() => editProto(t)}><Icon name="edit" className="h-3.5 w-3.5" />Link</button></div>)}
         </div>
       ) : (
         <div className="card !p-0">
@@ -149,12 +161,13 @@ export function TemplatesTab({ cfg }: { cfg: any }) {
               <div key={t.id} className={`flex flex-wrap items-center gap-2 border-t border-line/70 px-4 py-3 first:border-t-0 ${t.active ? '' : 'opacity-55'}`}>
                 <div className="min-w-0 flex-1"><div className="flex flex-wrap items-center gap-2"><b>{t.name}</b>{t.mode === 'auto' && <Chip tone="sky">adds itself</Chip>}{t.draft && <Chip tone="amber">waiting for approval</Chip>}{!t.active && <Chip>retired</Chip>}<span className="text-xs text-muted">{summary(t)}</span></div>
                   <div className="mt-1 flex flex-wrap gap-1">{linkChips(t.linked)}</div></div>
-                <span className="text-xs text-muted">{t.uses}×</span>
+                {wrong(t)}<span className="text-xs text-muted">{t.uses}×</span>
                 <button className="btn btn-sm" onClick={() => setEdit({ t })}><Icon name="edit" className="h-3.5 w-3.5" />Edit</button>
                 <MoreMenu items={[{ label: 'Approve', hidden: !t.draft, onClick: () => upd.mutate({ id: t.id, draft: false }) }, { label: t.active ? 'Retire (stop suggesting)' : 'Bring back', onClick: () => upd.mutate({ id: t.id, active: !t.active }) }, { label: 'Delete', danger: true, onClick: () => del(t) }]} />
               </div>))}
         </div>
       )}
+      {fixing && <FixDrawer t={fixing} catalog={catalog} onClose={() => setFixId(null)} />}
       {edit && kind !== 'protocol' && <Editor key={edit.t?.id ?? 'new'} kind={kind} cfg={cfg} initial={edit.t} onClose={() => setEdit(null)} />}
     </div>
   );

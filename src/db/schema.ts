@@ -87,6 +87,7 @@ export const medicine = pgTable('medicine', {
   packSize: integer('pack_size').notNull().default(1),         // tablets in the strip the MRP is for; 1 for a tube or bottle
   reorderLevel: integer('reorder_level').notNull().default(0), // low stock below this many packs
   leafletUrl: text('leaflet_url'),   // "how to apply" sheet sent on WhatsApp with the prescription
+  active: boolean('active').notNull().default(true), // an inactive medicine is not offered on new prescriptions
   generic: text('generic'),          // the molecule (amoxicillin + clavulanate for Augmentin): safety checks match it, not only the brand
   allergyClass: text('allergy_class'), // penicillin, tetracycline, sulfa, retinoid…: an allergy to the class catches every brand in it
 });
@@ -297,6 +298,7 @@ export const prescriptionItem = pgTable('prescription_item', {
   encounterId: uuid('encounter_id').notNull().references(() => encounter.id),
   medicineId: uuid('medicine_id').references(() => medicine.id),
   name: text('name').notNull(),
+  generic: text('generic'),          // the medicine's generic when it was prescribed (set by a trigger)
   dose: text('dose'), route: text('route'), frequency: text('frequency'),
   durationDays: integer('duration_days'), instructions: text('instructions'),
   durationNote: text('duration_note'), // Stat | To be continued | Till required, when there is no number of days
@@ -391,6 +393,10 @@ export const recommendation = pgTable('recommendation', {
   doctorMinutes: integer('doctor_minutes'), // procedures: how long the doctor is needed in each session (from the start); empty = the whole session
   amountPaise: integer('amount_paise'),     // procedures: the doctor's own price, total for all sittings; null = the clinic's standard price
   package: jsonb('package').$type<PlanPackage>(), // procedures: the package this plan is part of (its share of the package price is amountPaise)
+  testId: uuid('test_id'),                   // tests: the lab_test it is; empty for wording that matches none
+  priceAskedAt: ts('price_asked_at'),        // tests: the desk asked for a price
+  priceAskedBy: text('price_asked_by'),
+  procedureName: text('procedure_name'),     // the name when it was ordered (set by a trigger), so a rename leaves past visits alone
   practitionerId: uuid('practitioner_id'),   // procedures added from the patient record: the doctor who conducts them (else the consultation's doctor)
   validUntil: date('valid_until'),           // procedures: valid till this day (a package fills it from its months when empty)
   noExpiry: boolean('no_expiry').notNull().default(false),
@@ -516,6 +522,8 @@ export const charge = pgTable('charge', {
   billId: uuid('bill_id'),                 // the invoice this line is on; a trigger makes a new numbered bill when none is given
   lineNo: integer('line_no'),              // its place on the invoice (set by a trigger): print order and payment order
   sessions: integer('sessions'),           // a treatment line: how many sessions it bills
+  testId: uuid('test_id'),                 // a lab test's invoice
+  recommendationId: uuid('recommendation_id'), // the order it bills: one live invoice each
 });
 
 // An invoice: one number, one or more lines (charges). Paid, due and refunded come from its lines' payments and its refunds.
@@ -818,8 +826,19 @@ export const domainEvent = pgTable('domain_event', {
   publishedAt: ts('published_at'),
 });
 
+/** The clinic's lab tests: what the pad offers and what the desk charges. */
+export const labTest = pgTable('lab_test', {
+  ...tenantCols,
+  name: text('name').notNull(),
+  aliases: text('aliases').array().notNull().default([]), // other wordings of the same test
+  pricePaise: integer('price_paise'),
+  billedHere: boolean('billed_here').notNull().default(true), // false: an outside lab does it and bills it
+  active: boolean('active').notNull().default(true),
+  sortOrder: integer('sort_order').notNull().default(0),
+});
+
 export const TENANT_TABLES = [
-  'branch', 'app_user', 'specialty', 'practitioner', 'form_definition', 'fee_category', 'medicine', 'procedure_catalog',
+  'lab_test', 'branch', 'app_user', 'specialty', 'practitioner', 'form_definition', 'fee_category', 'medicine', 'procedure_catalog',
   'patient', 'session', 'appointment', 'visit', 'encounter', 'prescription_item', 'recommendation', 'course', 'discount_ask', 'bill', 'credit_note', 'credit_line', 'callback', 'quote', 'day_close', 'charge', 'payment',
   'expense', 'pharmacy_sale', 'rx_template', 'tmpl', 'waitlist', 'audit_log', 'vendor', 'stock_doc', 'stock_batch', 'stock_move', 'vendor_owed', 'broadcast', 'document', 'room', 'calendar_block', 'day_change_request', 'procedure_session', 'procedure_week', 'numbering_sequence', 'domain_event', 'service', 'message', 'lab_result', 'chat', 'chat_message',
 ];

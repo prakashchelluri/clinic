@@ -161,7 +161,7 @@ test('review what is in: the missing tests split into their own order; received 
 
 test('a junior doctor is a doctor: screening is per visit, and they can sign when the senior is busy', async () => {
   const owner = await as('owner@demo.clinic'); const junior = await as('assistant@demo.clinic'); const senior = await as('doctor2@demo.clinic');
-  const jid = (await junior('GET', '/me')).body.id;
+  const jid = (await junior('GET', '/me')).body.userId;
   const mk = async (name: string, phone: string) => { const p = (await owner('POST', '/patients', { fullName: name, phone })).body; return (await owner('POST', '/visits', { patientId: p.id, feeCategoryCode: 'GEN', payment: { method: 'cash', amountPaise: 30000 } })).body; };
   // reception sends a patient to the junior for screening: the senior's pad waits, the junior's opens in screening and hands back
   const a = await mk('Screen Patient', '9000033331');
@@ -173,7 +173,17 @@ test('a junior doctor is a doctor: screening is per visit, and they can sign whe
   // a visit nobody sent for screening: the junior opens a consultation and signs it, like the senior
   const b = await mk('Plain Patient', '9000033332');
   const eb = (await junior('POST', `/visits/${b.id}/encounter`)).body;
-  assert.equal((await owner('GET', `/encounters/${eb.id}`)).body.visit.status, 'in_consult');
+  assert.equal((await owner('GET', `/encounters/${eb.id}`)).body.visit.status, 'intake', 'the junior opening a waiting patient is assessing them');
+  const st = async () => (await owner('GET', `/encounters/${eb.id}`)).body.visit.status;
+  assert.equal((await junior('POST', `/encounters/${eb.id}/leave`)).status, 200);
+  assert.equal(await st(), 'waiting', 'left without finishing: back in the line');
+  await junior('POST', `/visits/${b.id}/encounter`);
+  // one the desk sent for screening stays with the junior
+  const c = await mk('Sent Patient', '9000033333');
+  await owner('PATCH', `/visits/${c.id}`, { status: 'intake', details: { screenWith: jid } });
+  const ec = (await junior('POST', `/visits/${c.id}/encounter`)).body;
+  await junior('POST', `/encounters/${ec.id}/leave`);
+  assert.equal((await owner('GET', `/encounters/${ec.id}`)).body.visit.status, 'intake');
   assert.equal((await junior('PATCH', `/encounters/${eb.id}`, { data: FORM, complete: true })).status, 200);
   assert.equal((await owner('GET', `/encounters/${eb.id}`)).body.visit.status, 'done');
 });

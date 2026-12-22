@@ -13,6 +13,8 @@ export type Paid = {
   bills?: { id: string; invoiceNo: string }[];
   title?: string;
   /** anything else the desk should know: what stays due, the token */
+  /** a paper of another kind (a pharmacy bill), printed by the screen that made it */
+  print?: { label: string; run: () => void };
   note?: string;
 };
 let current: Paid | null = null; const subs = new Set<() => void>();
@@ -41,6 +43,7 @@ function PaidDialog({ p }: { p: Paid }) {
     <Modal title={title} subtitle={sub || undefined} onClose={close} width="max-w-md">
       <div className="flex flex-col gap-2">
         {p.note && !(r && !bills.length) && <div className="text-sm text-muted">{p.note}</div>}
+        {p.print && <button autoFocus type="button" className="btn btn-primary justify-center" onClick={p.print.run}><Icon name="print" className="h-4 w-4" />{p.print.label}</button>}
         {bills.map((b) => <div key={b.id} className="text-sm font-semibold">Invoice {b.invoiceNo}</div>)}
         {bills.map((b, i) => <button key={b.id} autoFocus={i === 0} type="button" className={`btn justify-center ${i === 0 ? 'btn-primary' : ''}`} onClick={() => printInvoice(b.id)}><Icon name="print" className="h-4 w-4" />Print invoice{bills.length > 1 ? ` ${b.invoiceNo}` : ''}</button>)}
         {no && <div className="flex gap-2 [&>.btn]:flex-1 [&>.btn]:justify-center">

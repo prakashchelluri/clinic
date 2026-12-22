@@ -181,7 +181,7 @@ export function DaySchedule({ today, visitsToday, doctors, rooms, selectedId, ki
   const visitChip = (v: any, d: string): ChipP => {
     const k = kindOf(v); const next = d === today && nextIds.has(v.id);
     const tag = k === 'intake' ? 'with junior' : v.details?.reportsEncounterId && !['done', 'noshow'].includes(k) ? 'reports' : ''; // the colour says the rest
-    return { id: v.id, k, next, name: v.patient.fullName, tag, who: docNameOf(v.practitionerId), warn: k === 'tests', sel: selectedId === v.id, onClick: () => onVisit(v.id, v) }; // any day: the side drawer, never straight to the profile
+    return { id: v.id, k, next, name: `${v.opNumber} · ${v.patient.fullName}`, tag, who: docNameOf(v.practitionerId), warn: k === 'tests', sel: selectedId === v.id, onClick: () => onVisit(v.id, v) }; // any day: the side drawer, never straight to the profile
   };
   const apptChip = (a: any, w: any, d: string): ChipP => {
     // 'arrived' only reaches here on days whose check-ins are not loaded: the booking's own visit status stands in

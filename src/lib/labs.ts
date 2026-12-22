@@ -48,6 +48,8 @@ export const LAB_PARAMS: LabParam[] = [
   { name: 'Urine routine', expect: 'Normal' },
   { name: 'Culture & sensitivity', expect: 'No growth' },
   { name: 'Skin biopsy', },
+  { name: 'USG pelvis' },
+  { name: 'Stool for ova and cysts' },
   { name: 'Patch test', },
   { name: 'Beta hCG', expect: 'Negative', aliases: ['UPT', 'Pregnancy test'] },
 ];

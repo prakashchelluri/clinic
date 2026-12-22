@@ -1,5 +1,6 @@
 import { DateInput, Select } from '../controls';
-import { orderedTests, blockedTests } from '../testPricing';
+import { orderedTests } from '../testPricing';
+import { BlockedTests, useLabTests } from '../blockedTests';
 import { useEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { useQuery, useQueries, useMutation } from '@tanstack/react-query';
@@ -16,6 +17,7 @@ import { chime, makeOnceWatcher } from '../chime';
 import { JourneyPanel, StageStrip } from './frontDeskJourney';
 import { DaySchedule } from './frontDeskSchedule';
 import { ProcedureDrawer } from '../procDrawer';
+import { PostConsultation } from './deskPost';
 import { addDay as addDaysIso } from '../procBlocks';
 import { DataTable, filterValue, type Col, type FilterDef } from '../table';
 import { BookForm } from './Booking';
@@ -71,6 +73,7 @@ export function FrontDesk() {
   const [arrive, setArrive] = useState<null | { patientId?: string; appointmentId?: string; name?: string; back?: boolean; reports?: { encounterId: string; tests: string; free: boolean; since: string } }>(null);
   const [find] = usePageSearch('Search by name, phone or patient ID',tab !== 'history'); // filters every tab
   const [collecting, setCollecting] = useState<any>(null); // the visit whose dues are being taken
+  const [queueOpen, setQueueOpen] = useState(false); const [queueFind, setQueueFind] = useState('');
   const [moving, setMoving] = useState<any>(null); // the waiting visit whose doctor is being changed
   const [slot, setSlot] = useState<HTMLElement | null>(null);
   const [sp, setSp] = useSearchParams();
@@ -189,6 +192,10 @@ export function FrontDesk() {
   const orderOf = (v: any) => v?.details?.reportsEncounterId ? ((reportsQ.data?.orders ?? []) as any[]).find((o) => o.encounterId === v.details.reportsEncounterId) : undefined;
   /** Send in, but a patient back with reports that are not all uploaded gets asked first: upload them, or send in anyway. */
   const sendIn = async (v: any) => {
+    if (!nextIds.has(v.id)) {
+      const current = visitsAll.find((x) => x.status === 'in_consult' && x.practitionerId === v.practitionerId)?.opNumber;
+      if (!(await ask({ title: `Send in token ${v.opNumber}?`, body: [v.patient.fullName, current && `Current token: ${current}`].filter(Boolean).join(' · '), confirmLabel: 'Send in' }))) return;
+    }
     const o = orderOf(v); const missing = (o?.tests ?? []).filter((t: any) => !t.receivedAt);
     if (missing.length) {
       const none = missing.length === o.tests.length;
@@ -201,14 +208,13 @@ export function FrontDesk() {
     }
     sendNow(v);
   };
-  const sendNow = (v: any) => upVisit.mutate({ id: v.id, status: 'in_consult' }, { onSuccess: () => toast(`${v.patient.fullName} (${v.opNumber}) sent in`, 'info', { label: 'Undo', run: () => upVisit.mutate({ id: v.id, status: v.status }) }), onError: (e) => toast(errText(e), 'err') });
+  const sendNow = (v: any) => upVisit.mutate({ id: v.id, status: 'in_consult' }, { onSuccess: () => { setQueueOpen(false); toast(`${v.patient.fullName} (${v.opNumber}) sent in`, 'info', { label: 'Undo', run: () => upVisit.mutate({ id: v.id, status: v.status }) }); }, onError: (e) => toast(errText(e), 'err') });
   const juniors: { id: string; name: string }[] = cfg?.juniors ?? [];
   const toJunior = (v: any, j?: { id: string; name: string }) => upVisit.mutate({ id: v.id, status: 'intake', ...(j ? { details: { screenWith: j.id, screenWithName: j.name } } : {}) }, { onSuccess: () => toast(`${v.patient.fullName} (${v.opNumber}) sent to ${j ? j.name : 'the doctor'} for screening`, 'info', { label: 'Undo', run: () => upVisit.mutate({ id: v.id, status: v.status }) }), onError: (e) => toast(errText(e), 'err') });
   const onSchedule = canDesk && tab !== 'history'; // the desk always has the calendar and the rail; List only swaps the grid for rows
   // One Action panel (v62): what the desk does next, in one card. Send in (one filled button: the first who can go in),
   // this hour's procedures, patients back with reports, tests and procedures advised, money to collect.
   const many = (d?.doctors ?? []).length > 1;
-  const firstNext = waiting.find((v) => nextIds.has(v.id))?.id;
   const procsNow = ((calq.data?.procedures ?? []) as any[]).filter((p) => p.state === 'in_progress' || (p.state === 'confirmed' && Math.abs(toMin(p.startTime) - nowMin()) <= 60))
     .filter((p) => !f || norm(p.patient ?? '').includes(norm(f))).sort((x, y) => x.startTime.localeCompare(y.startTime));
   const head = (t: string, n?: number) => <div className="border-t border-line px-4 pb-1.5 pt-3 text-[12.5px] font-semibold text-muted first:border-t-0">{t}{n ? ` · ${n}` : ''}</div>;
@@ -219,47 +225,54 @@ export function FrontDesk() {
     const a = new Date(mon + 'T00:00:00Z'), b = new Date(addDaysIso(mon, 5) + 'T00:00:00Z'); const fmt = (d: Date, o: Intl.DateTimeFormatOptions) => d.toLocaleDateString('en-IN', { ...o, timeZone: 'UTC' });
     const range = a.getUTCMonth() === b.getUTCMonth() ? `${a.getUTCDate()}–${fmt(b, { day: 'numeric', month: 'short', year: 'numeric' })}` : `${fmt(a, { day: 'numeric', month: 'short', year: 'numeric' })} – ${fmt(b, { day: 'numeric', month: 'short', year: 'numeric' })}`;
     return mon === thisMon ? `From this week · ${range}` : mon === addDaysIso(thisMon, 7) ? `From next week · ${range}` : `From the week of ${range}`; };
+  const waitingRow = (v: any, inQueue = false) => { const s = canSend(v); const jr = v.status === 'intake'; const screened = v.status === 'screened'; const due = dueOf(v); const makeNext = inQueue && !jr && !nextIds.has(v.id) && roomFull(v); return (
+    <div key={v.id} className={`flex items-center gap-2 border-t border-line px-3 py-2.5 ${selV?.id === v.id ? 'bg-surface-2' : ''}`}>
+      <button type="button" className="flex min-w-0 flex-1 items-center gap-2.5 text-left" title="Show the journey" onClick={() => { setQueueOpen(false); setPickV(v.id); }}>
+        <span className="grid h-7 min-w-7 shrink-0 place-items-center rounded-[6px] bg-paper-2 px-1.5 text-[12.5px] font-semibold">{v.opNumber}</span>
+        <span className="min-w-0"><span className="block text-[14px] font-medium">{v.patient.fullName}</span><span className="block text-[12px] text-muted">{meta([many ? v.doctor ?? 'no doctor' : null, jr ? `with ${v.details?.screenWithName ?? 'the junior doctor'}` : screened ? 'screened' : waitText(minsSince(v.arrivedAt)), due ? `${money(due)} due` : null])}</span>{(() => { const o = orderOf(v); return o && <span className="mt-1 flex flex-wrap gap-1"><Chip tone="sky">Back with reports</Chip><Chip tone={o.got === o.tests.length ? 'sage' : 'amber'}>{o.got} of {o.tests.length} in</Chip></span>; })()}</span>
+      </button>
+      {makeNext ? <button type="button" className="btn btn-sm shrink-0" title="Goes in when the room is free" disabled={upVisit.isPending} onClick={() => upVisit.mutate({ id: v.id, afterVisitId: null }, { onSuccess: () => toast(`${v.patient.fullName} (${v.opNumber}) is next`), onError: (e) => toast(errText(e), 'err') })}>Make next</button>
+        : !jr && <button type="button" className={`btn btn-sm shrink-0 ${nextIds.has(v.id) ? 'btn-primary' : ''}`} disabled={!s.ok} title={s.why} onClick={() => void sendIn(v)}>Send in</button>}
+      {!jr && !screened && <MoreMenu items={juniors.length > 1 ? juniors.map((j) => ({ label: `Screening: ${j.name}`, onClick: () => toJunior(v, j) })) : [{ label: 'Send for screening', onClick: () => toJunior(v, juniors[0]) }]} />}
+    </div>); };
+  // the queue drawer's own search: token, name or phone
+  const qq = queueFind.trim().toLowerCase();
+  const queueRows = waiting.filter((v) => !qq || String(v.opNumber).toLowerCase() === qq || (v.patient.fullName ?? '').toLowerCase().includes(qq) || (v.patient.phone ?? '').includes(qq));
+  // post-consultation: finished with the doctor and still owing a step or money
+  const toComplete = visits.filter((v) => v.status === 'done' && match(v.patient, v.opNumber) && (v.due.length > 0 || checkout.includes(v)));
+  // away for reports: only once the desk has finished with them
+  const reportsAway = reportsIn.filter((o: any) => !toComplete.some((v) => v.patient.id === o.patient.id));
+  const reportsArrived = reportsAway.filter((o: any) => o.tests.some((t: any) => t.receivedAt));
+  const checkInReports = (o: any) => reportsBack({ patientId: o.patient.id, name: o.patient.fullName, reports: { encounterId: o.encounterId, tests: o.tests.map((t: any) => t.name).join(', '), free: Math.floor((Date.now() - new Date(o.orderedAt).getTime()) / 86400000) <= freeDays, since: o.orderedAt } });
+  const dueBeforeConsult = withDue.filter((v) => v.status !== 'done');
+  const taskCount = procsNow.length + reportsArrived.length + dueBeforeConsult.length + (toSend.n > 0 ? 1 : 0);
+  const task = (key: string, title: string, note: string, action: React.ReactNode) => (
+    <div key={key} className="flex items-center gap-2 border-t border-line px-3 py-2.5"><span className="min-w-0 flex-1"><span className="block text-[14px] font-medium">{title}</span><span className="block text-[12px] text-muted">{note}</span></span>{action}</div>);
+  const nextUp = waiting.filter((v) => nextIds.has(v.id));
   const waitingPanel = (
     <aside className="flex flex-col gap-4">
       <section className="fd-sheet overflow-hidden">
-        <div className="px-4 pb-1 pt-3.5"><b className="text-[15px]">Actions</b></div>
-        {head('Ready to send in', waiting.length)}
-        {waiting.length === 0 && <div className="px-4 pb-3 text-[13px] text-muted">{f ? 'No waiting patients match the search.' : 'No patients waiting'}</div>}
-        {waiting.map((v) => { const s = canSend(v); const jr = v.status === 'intake'; const screened = v.status === 'screened'; const due = dueOf(v); return (
-          <div key={v.id} className={`flex items-center gap-2 border-t border-line px-3 py-2.5 ${selV?.id === v.id ? 'bg-surface-2' : ''}`}>
-            <button type="button" className="flex min-w-0 flex-1 items-center gap-2.5 text-left" title="Show the journey" onClick={() => setPickV(v.id)}>
-              <span className="grid h-7 min-w-7 shrink-0 place-items-center rounded-[6px] bg-paper-2 px-1.5 text-[12.5px] font-semibold">{v.opNumber}</span>
-              <span className="min-w-0"><span className="block truncate text-[14px] font-medium">{v.patient.fullName}</span><span className="block truncate text-[12px] text-muted">{meta([many ? v.doctor ?? 'no doctor' : null, jr ? `with ${v.details?.screenWithName ?? 'the junior doctor'}` : screened ? 'screened' : waitText(minsSince(v.arrivedAt)), due ? `${money(due)} due` : null])}</span>{(() => { const o = orderOf(v); return o && <span className="mt-1 flex flex-wrap gap-1"><Chip tone="sky">Back with reports</Chip><Chip tone={o.got === o.tests.length ? 'sage' : 'amber'}>{o.got} of {o.tests.length} in</Chip></span>; })()}</span>
-            </button>
-            {!jr && <button className={`btn btn-sm shrink-0 ${v.id === firstNext ? 'btn-primary' : ''}`} disabled={!s.ok} title={s.why} onClick={() => sendIn(v)}>Send in</button>}
-            {!jr && !screened && (juniors.length > 1 ? <MoreMenu text="Screening" label="Send for screening: pick the doctor" items={juniors.map((j) => ({ label: j.name, onClick: () => toJunior(v, j) }))} /> : <button type="button" className="btn btn-sm shrink-0" title="A doctor sees them first for the screening checklist" onClick={() => toJunior(v, juniors[0])}>Screening</button>)}
-          </div>); })}
-        {procsNow.length > 0 && <>{head('Procedures this hour', procsNow.length)}
-          {procsNow.map((p) => (
-            <div key={p.id} className="flex items-center gap-2 border-t border-line px-3 py-2.5" style={{ boxShadow: 'inset 3px 0 0 var(--fd-proc)' }}>
-              <Icon name="syringe" className="fd-proc-ic h-4 w-4 shrink-0" />
-              <span className="min-w-0 flex-1"><span className="block truncate text-[14px] font-medium">{p.patient}</span><span className="block truncate text-[12px] text-muted">{[p.procedure, p.startTime, p.room].filter(Boolean).join(' · ')}</span></span>
-              {p.state === 'in_progress' ? <Chip>in progress</Chip> : <button type="button" className="btn btn-sm shrink-0" title="Open the session: consent, then start" onClick={() => setProcOpen(p.id)}>Start</button>}
-            </div>))}</>}
-        {checkout.length > 0 && <>{head('Tests & procedures advised', checkout.length)}
-          {checkout.map((v) => { const open = (v.recommendations ?? []).filter((r: any) => r.status === 'open'); const t = open.filter((r: any) => r.kind === 'investigation'); const pr = open.filter((r: any) => r.kind === 'procedure'); return (
-            <button key={v.id} type="button" className={`flex w-full items-center gap-2 border-t border-line px-3 py-2.5 text-left hover:bg-surface-2 ${selV?.id === v.id ? 'bg-surface-2' : ''}`} onClick={() => setPickV(v.id)}>
-              <span className="fd-warn">!</span><span className="min-w-0"><span className="block truncate text-[14px] font-medium">{v.patient.fullName}</span>
-                <span className="block truncate text-[12px] text-muted">{[t.length && `Tests: ${t.map((r: any) => r.notes).filter(Boolean).join(', ') || t.length}`, pr.length && `Procedure: ${pr.map((r: any) => r.procedure ?? 'procedure').join(', ')}`, open.some((r: any) => r.kind === 'followup') && 'Review to book'].filter(Boolean).join(' · ')}</span></span></button>); })}</>}
-        {toSend.n > 0 && toSend.week && <>{head('Procedures awaiting doctor approval', toSend.n)}
-          <div className="flex items-center gap-2 border-t border-line px-3 py-2.5">
-            <Icon name="syringe" className="fd-proc-ic h-4 w-4 shrink-0" />
-            <span className="min-w-0 flex-1"><span className="block truncate text-[14px] font-medium">{toSend.n} session{toSend.n === 1 ? '' : 's'} not sent for approval</span><span className="block truncate text-[12px] text-muted">{weekName(toSend.week)}</span></span>
-            <button type="button" className="btn btn-sm shrink-0" onClick={() => nav(`/worklist?tab=week&week=${toSend.week}`)}>Review and send</button></div></>}
-        {withDue.length > 0 && <>{head('To collect', withDue.length)}
-          {withDue.map((v) => (
-            <div key={v.id} className="flex items-center gap-2 border-t border-line px-3 py-2.5"><span className="min-w-0 flex-1 truncate text-[14px] font-medium">{v.patient.fullName}</span>
-              <button type="button" className="btn btn-sm shrink-0" onClick={() => setCollecting(v)}>Collect {money(dueOf(v))}</button></div>))}</>}
-        {reportsIn.length > 0 && <>{head('Awaiting results', reportsIn.length)}
-          {reportsIn.map((o: any) => (
-            <div key={o.encounterId} className="flex items-center gap-2 border-t border-line px-3 py-2.5"><span className="min-w-0 flex-1"><span className="block truncate text-[14px] font-medium">{o.patient.fullName}</span><span className="block truncate text-[12px] text-muted">{o.tests.map((t: any) => `${t.name}${t.receivedAt ? ' (in)' : ''}`).join(', ')}</span></span>
-              <button type="button" className="btn btn-sm shrink-0" disabled={backIn.isPending} title="The patient is back with the reports" onClick={() => reportsBack({ patientId: o.patient.id, name: o.patient.fullName, reports: { encounterId: o.encounterId, tests: o.tests.map((t: any) => t.name).join(', '), free: Math.floor((Date.now() - new Date(o.orderedAt).getTime()) / 86400000) <= freeDays, since: o.orderedAt } })}>Check in</button></div>))}</>}
+        {head('Send in')}
+        {nextUp.length === 0 && <div className="px-4 pb-3 text-[13px] text-muted">{waiting.length === 0 ? (f ? 'No waiting patients match the search.' : 'No patients waiting') : 'Nobody is ready to go in'}</div>}
+        {nextUp.map((v) => waitingRow(v))}
+        {waiting.length > 0 && <button type="button" className="flex w-full items-center justify-between border-t border-line px-4 py-2.5 text-left text-[13px] font-semibold hover:bg-surface-2" onClick={() => { setQueueFind(''); setQueueOpen(true); }}><span>View queue · {waiting.length}</span><Icon name="chevR" className="h-4 w-4 text-muted" /></button>}
+        <PostConsultation visits={toComplete} reports={reportsAway} canPay={can(perms, 'payment.record')} dueOf={dueOf} busy={backIn.isPending}
+          onCollect={(v, tests) => setCollecting({ ...v, tickTests: tests })} onOpen={setPickV} onCheckIn={checkInReports} />
+        <div className="border-t-[6px] border-paper-2">{head('Tasks', taskCount)}</div>
+        {taskCount === 0 && <div className="px-4 pb-3 text-[13px] text-muted">No tasks</div>}
+        {procsNow.map((p) => task(p.id, `${p.patient} · ${p.procedure}`, [p.startTime, p.room].filter(Boolean).join(' · '),
+          p.state === 'in_progress' ? <Chip>in progress</Chip> : <button type="button" className="btn btn-sm shrink-0" title="Open the session: consent, then start" onClick={() => setProcOpen(p.id)}>Start</button>))}
+        {reportsArrived.map((o: any) => task(o.encounterId, `${o.patient.fullName} · report came in`, 'Patient has not arrived',
+          <button type="button" className="btn btn-sm shrink-0" disabled={backIn.isPending} onClick={() => checkInReports(o)}>Check in</button>))}
+        {dueBeforeConsult.map((v) => task(v.id, v.patient.fullName, `Token ${v.opNumber} · payment due`,
+          <button type="button" className="btn btn-sm shrink-0" onClick={() => setCollecting(v)}>Collect {money(dueOf(v))}</button>))}
+        {toSend.n > 0 && toSend.week && task('send', `${toSend.n} session${toSend.n === 1 ? '' : 's'} to send for approval`, weekName(toSend.week),
+          <button type="button" className="btn btn-sm shrink-0" onClick={() => nav(`/worklist?tab=week&week=${toSend.week}`)}>Send</button>)}
       </section>
+      {queueOpen && <Drawer title={`Waiting · ${waiting.length}`} subtitle="In queue order" onClose={() => setQueueOpen(false)} width="max-w-md">
+        <input className="input mb-3 w-full" aria-label="Find a waiting patient" placeholder="Token, name or phone" value={queueFind} onChange={(e) => setQueueFind(e.target.value)} />
+        {queueRows.length === 0 ? <div className="py-4 text-center text-[13px] text-muted">No waiting patient matches</div> : queueRows.map((v) => waitingRow(v, true))}
+      </Drawer>}
       {procOpen && <ProcedureDrawer key={procOpen} id={procOpen} canAct={can(perms, 'worklist.write')} onClose={() => { setProcOpen(null); refresh(); }} />}
     </aside>);
   const render = (r: Row) => {
@@ -270,8 +283,8 @@ export function FrontDesk() {
         sub={meta([v.patient.patientNo, v.patient.phone, `arrived ${hhmm(v.arrivedAt)} · waited ${minsSince(v.arrivedAt)} min`, v.category, v.details?.complaint, v.details?.weight_kg && `${v.details.weight_kg} kg`, v.details?.bp && `BP ${v.details.bp}`])}
         actions={<>
           {isJunior && ['waiting', 'intake', 'screened'].includes(v.status) && <button className={`btn btn-sm ${v.status === 'screened' ? '' : 'btn-primary'}`} onClick={() => openEncounter.mutate(v.id)}>{v.status === 'intake' ? 'Open' : v.status === 'screened' ? 'Edit' : 'Intake'}</button>}
-          {isDoctorUser && (() => { const mine = withJr && v.details?.screenWith === me?.id; return <button className={`btn btn-sm ${mine ? 'btn-primary' : ''}`} disabled={withJr && !mine} title={withJr && !mine ? `With ${v.details?.screenWithName ?? 'another doctor'} for screening` : mine ? 'Screen the patient, then send them back to the queue' : 'Open the consultation yourself; the desk is told'} onClick={() => openEncounter.mutate(v.id)}>{mine ? 'Screen' : 'Open'}</button>; })()}
-          {canDesk && <button className="btn btn-sm btn-primary" disabled={withJr || needsJr || full || upVisit.isPending} title={withJr ? 'With the junior doctor right now' : needsJr ? 'Screening first: the junior doctor sees them before the doctor' : full ? `${inside} already inside: the room takes ${ROOM_MAX}. Send the next one in when someone comes out.` : 'Send the patient in to the doctor'} onClick={() => upVisit.mutate({ id: v.id, status: 'in_consult' })}>{full ? 'Room full' : 'Send in'}</button>}
+          {isDoctorUser && (() => { const mine = withJr && v.details?.screenWith === me?.userId; return <button className={`btn btn-sm ${mine ? 'btn-primary' : ''}`} disabled={withJr && !mine} title={withJr && !mine ? `With ${v.details?.screenWithName ?? 'another doctor'} for screening` : mine ? 'Screen the patient, then send them back to the queue' : 'Open the consultation yourself; the desk is told'} onClick={() => openEncounter.mutate(v.id)}>{mine ? 'Screen' : 'Open'}</button>; })()}
+          {canDesk && <button className="btn btn-sm btn-primary" disabled={withJr || needsJr || full || upVisit.isPending} title={withJr ? 'With the junior doctor right now' : needsJr ? 'Screening first: the junior doctor sees them before the doctor' : full ? `${inside} already inside: the room takes ${ROOM_MAX}. Send the next one in when someone comes out.` : 'Send the patient in to the doctor'} onClick={() => void sendIn(v)}>{full ? 'Room full' : 'Send in'}</button>}
           {canDesk && <MoreMenu items={[{ label: 'Profile', onClick: () => nav(`/patients/${v.patient.id}`) }, { label: 'Move up', hidden: i === 0, onClick: () => upVisit.mutate({ id: v.id, afterVisitId: i >= 2 ? waiting[i - 2].id : null }) }, { label: 'Change doctor', hidden: !(d?.doctors ?? []).length, onClick: () => setMoving(v) }, { label: 'Left without consultation', danger: true, onClick: () => markLeft(v) }]} />}
         </>} />); }
     if (r.type === 'doctor') { const v = r.v; return (
@@ -356,7 +369,7 @@ export function FrontDesk() {
                 {groups.map((g) => g.rows.map(render))}
               </div>)}
           </div>
-          {collecting && <TakePayment patientId={collecting.patientId} patientName={collecting.patient.fullName} onClose={() => { setCollecting(null); refresh(); }} />}
+          {collecting && <TakePayment patientId={collecting.patientId} patientName={collecting.patient.fullName} tickTests={collecting.tickTests} onClose={() => { setCollecting(null); refresh(); }} />}
           {moving && <Modal title="Change doctor" subtitle={`${moving.patient.fullName} · token ${moving.opNumber}`} onClose={() => setMoving(null)} width="max-w-sm">
             <div role="radiogroup" aria-label="Doctor" className="flex flex-col gap-1.5">
               {(d?.doctors ?? []).map((x: any) => { const n = visitsAll.filter((w) => w.practitionerId === x.id && ['waiting', 'intake', 'screened'].includes(w.status)).length; const on = moving.practitionerId === x.id; return (
@@ -765,11 +778,12 @@ function CheckoutList({ visits, canDesk, canForce, part }: { visits: any[]; canD
   // each advised procedure's money and sessions, once the price is agreed
   const pids = [...new Set<string>(visits.filter((v) => (v.recommendations ?? []).some((r: any) => r.kind === 'procedure')).map((v) => v.patient.id))];
   const courses: any[] = useQueries({ queries: pids.map((id) => ({ queryKey: ['courses', id], queryFn: () => get(`/courses?patientId=${id}`) })) }).flatMap((q) => (q.data as any[]) ?? []);
-  const clinic = useConfig().data;
+  const labTests = useLabTests();
   // what each patient has been invoiced for, so a test already billed is not asked for again
   const tpids = [...new Set<string>(visits.filter((v) => testsOf(v).length).map((v) => v.patient.id))];
   const lines = useQueries({ queries: tpids.map((id) => ({ queryKey: ['timeline', id], queryFn: () => get(`/patients/${id}/timeline`), enabled: canPay })) });
   const chargesOf = (id: string): any[] | undefined => (lines[tpids.indexOf(id)]?.data as any)?.charges;
+  const paymentsOf = (id: string): any[] => (lines[tpids.indexOf(id)]?.data as any)?.payments ?? [];
   const upd = useMutation({ mutationFn: ({ id, ...b }: any) => patch(`/worklist/${id}`, b), onSuccess: plansRefresh, onError: (e) => toast(errText(e), 'err') });
   const act = (ids: string[], status: string, outcome: string, note?: string) => Promise.all(ids.map((id) => upd.mutateAsync({ id, status, contact: { outcome, note } })));
   const decline = async (ids: string[], what: string) => { const a = await ask({ title: `Mark ${what} as declined?`, body: 'It leaves the pending list and stays in the patient record.', confirmLabel: 'Mark declined', field: { label: 'Reason', maxLength: 200 } }); if (a) await act(ids, 'cancelled', 'Declined', a.value || undefined); };
@@ -799,10 +813,10 @@ function CheckoutList({ visits, canDesk, canForce, part }: { visits: any[]; canD
           const pending = rs.filter((r) => r.status === 'open'); const ids = pending.map((r) => r.id); const call = tag !== 'tests';
           return pending.length === 0
             ? <div className="flex flex-wrap items-center gap-2 rounded-2xl px-3 py-2 text-sm"><Chip>{rs[0]?.status === 'scheduled' ? 'booked' : 'done'}</Chip><span className="min-w-0 flex-1 text-muted">{title} · {doneLabel(rs[0])}{sub && <span className="block text-[12.5px]">{sub}</span>}</span>{canDesk && extra}{canDesk && action?.startsWith('Collect') && <button className="btn btn-sm btn-primary" onClick={onAction}>{action}</button>}{canDesk && more.length > 0 ? <MoreMenu items={more} /> : <Icon name="check" className="h-4 w-4 text-muted" />}{note}</div>
-            : <div className="flex flex-wrap items-center gap-2 rounded-2xl bg-surface/70 px-3 py-2.5 text-sm"><Chip tone={tone}>{tag}</Chip><span className="min-w-0 flex-1"><b>{title}</b>{sub && <span className="text-muted"> · {sub}</span>}</span>
-              {canDesk && <>{extra}{action && <button className="btn btn-sm btn-primary" disabled={upd.isPending} onClick={onAction}>{action}</button>}
+            : <div className="flex flex-wrap items-center gap-2 rounded-2xl bg-surface/70 px-3 py-2.5 text-sm"><Chip tone={tone}>{tag}</Chip><span className="min-w-0 grow basis-56"><b>{title}</b>{sub && <span className="text-muted"> · {sub}</span>}</span>
+              {canDesk && <span className="ml-auto flex items-center gap-2">{extra}{action && <button className="btn btn-sm btn-primary" disabled={upd.isPending} onClick={onAction}>{action}</button>}
                 <MoreMenu items={[...more, ...(call ? [{ label: 'Not today · call in 3 days', onClick: () => later(pending, v.patient.id, 3) }, { label: 'Not today · call in a week', onClick: () => later(pending, v.patient.id, 7) }, { label: 'Not today · call in a month', onClick: () => later(pending, v.patient.id, 30) }] : [{ label: 'Explain later', onClick: () => later(pending, v.patient.id, 0) }]),
-                  { label: 'Patient declined', danger: true, onClick: () => decline(ids, tag) }]} /></>}{note}</div>;
+                  { label: 'Patient declined', danger: true, onClick: () => decline(ids, tag) }]} /></span>}{note}</div>;
         };
         return (
           <div key={v.id} className={bare ? '' : 'card !p-4'}>
@@ -831,12 +845,15 @@ function CheckoutList({ visits, canDesk, canForce, part }: { visits: any[]; canD
               {show('procedures') && v.rxInjections > 0 && <div className="rounded-2xl bg-surface/70 px-3 py-2 text-sm"><Chip tone="sky">Injection: pay at pharmacy</Chip></div>}
               {show('tests') && tests.length > 0 && (() => {
                 const charges = chargesOf(v.patient.id);
-                const states = orderedTests(tests, { prices: clinic?.tenant?.settings?.labTestPrices, listed: clinic?.labTests, charges });
-                const blocked = blockedTests(states); const sum = charges ? states.reduce((s, x) => s + (x.status === 'ready' ? x.paise! : 0), 0) : 0; // no amount until we know what is billed
+                const states = orderedTests(tests, { tests: labTests, charges });
+                const sum = charges ? states.reduce((s, x) => s + (x.status === 'ready' ? x.paise! : 0), 0) : 0; // no amount until we know what is billed
+                // what is still owed on an invoice already made for these tests (saved without money, or part paid)
+                const owed = (charges ?? []).filter((c) => c.status === 'due' && states.some((s) => s.status === 'billed' && (c.recommendationId ? c.recommendationId === s.orderId : c.testId ? c.testId === s.testId : c.description === `Test: ${s.key}`)))
+                  .reduce((s, c) => s + c.amountPaise - (c.creditedPaise ?? 0) - paymentsOf(v.patient.id).filter((p) => p.chargeId === c.id).reduce((n, p) => n + p.amountPaise, 0), 0);
                 return <Item tag="tests" tone="clay" title={bare ? 'Explain to the patient' : tests.map((r) => r.notes).filter(Boolean).join(', ') || 'Tests'}
                   sub={bare ? undefined : 'Explain to the patient'}
-                  note={blocked && <div className="w-full text-[12.5px] text-amber"><b>{blocked.none ? 'Test payment blocked' : 'Action required'}</b> · {blocked.text}. The owner or admin sets the price in Settings › Lab tests.</div>}
-                  extra={canPay && sum ? <button type="button" className="btn btn-sm" onClick={() => setBilling(v.patient)}>Collect {money(sum)}</button> : null} rs={tests} action="Explained" onAction={() => act(tests.filter((r) => r.status === 'open').map((r) => r.id), 'contacted', 'Explained').then(() => toast('Marked: tests explained', 'info'))} />;
+                  note={canPay && charges ? <BlockedTests states={states} patientName={v.patient.fullName} /> : null}
+                  extra={canPay && sum + owed > 0 ? <button type="button" className="btn btn-sm" onClick={() => setBilling(v.patient)}>Collect {money(sum + owed)}</button> : null} rs={tests} action="Explained" onAction={() => act(tests.filter((r) => r.status === 'open').map((r) => r.id), 'contacted', 'Explained').then(() => toast('Marked: tests explained', 'info'))} />;
               })()}
               {show('rest') && fus.map((r) => <Item key={r.id} tag="follow-up" tone="amber" title={r.dueOn ? `Review around ${fmtDate(r.dueOn)}` : 'Review'} rs={[r]} action="Book visit" onAction={() => nav(`?book=1&patient=${v.patient.id}&pname=${encodeURIComponent(v.patient.fullName)}&rec=${r.id}${r.dueOn ? `&day=${r.dueOn}` : ''}${v.practitionerId ? `&doc=${v.practitionerId}` : ''}`)} />)}
               {!bare && waitingRep && <div className="flex items-center gap-2 rounded-2xl bg-surface/70 px-3 py-2.5 text-sm"><Chip tone="amber">reports</Chip><span className="min-w-0 flex-1"><b>{got} of {tst.length} received</b><span className="text-muted"> · carries on in Awaiting reports, it does not hold up closing</span></span></div>}
