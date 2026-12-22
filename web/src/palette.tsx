@@ -4,7 +4,7 @@ import { useNavigate } from 'react-router';
 import { get } from './api';
 import { Avatar, Icon, useScrollLock } from './ui';
 
-export type Action = { key: string; label: string; icon: string; hint: string; to: string };
+export type Action = { key: string; label: string; icon: string; hint: string; to: string; fkey?: string }; // fkey: shown on the button; deskKeys.ts listens for it
 
 /** What this page creates, its main one first: the header's primary button (named for what it does), the rest in its ▾.
  *  Only the page's own things: Pharmacy offers a sale, never a booking. A page that creates nothing gets no button. */
@@ -14,8 +14,8 @@ export const createActions = (can: (p: string) => boolean, path = ''): Action[] 
   const at = (p: string) => path === p || path.startsWith(`${p}?`) || path.startsWith(`${p}/`);
   const list: (Action | false)[] =
     at('/dashboard') ? [
-      can('visit.write') && { key: 'A', label: 'Check in', icon: 'plus', hint: 'Arrival, vitals and fee', to: '/dashboard?arrive=1' },
-      can('appointment.write') && { key: 'B', label: 'New booking', icon: 'calendar', hint: 'Pick a window', to: '/dashboard?book=1' }]
+      can('visit.write') && { key: 'A', fkey: 'F2', label: 'Check in', icon: 'plus', hint: 'Arrival, vitals and fee', to: '/dashboard?arrive=1' },
+      can('appointment.write') && { key: 'B', fkey: 'F4', label: 'New booking', icon: 'calendar', hint: 'Pick a window', to: '/dashboard?book=1' }]
     : at('/patients') && !/^\/patients\/[^?]/.test(path) ? [ // the list; a patient's own page has its own actions
       can('patient.write') && { key: 'R', label: 'Register patient', icon: 'user', hint: 'New patient', to: '/patients?new=1' },
       can('message.broadcast') && { key: 'M', label: 'Message patients', icon: 'message', hint: 'WhatsApp to many', to: '/patients?add=message' }]

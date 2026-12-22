@@ -245,6 +245,7 @@ h1 { letter-spacing: -0.022em; }
   .row:hover { background: var(--color-surface-2); }
 
   .kbd { @apply inline-block rounded-[5px] bg-paper-2 px-1.5 py-0.5 font-bold text-muted; font-size: 12.5px; }
+  .btn-primary .kbd { background: rgb(255 255 255 / .18); color: inherit; }
 
   /* Tables: 60 px rows, a muted 12 px head, numbers tabular */
   .table { @apply w-full text-[13.5px]; font-variant-numeric: tabular-nums; }
