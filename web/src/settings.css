@@ -21,7 +21,7 @@
 .settings-body .card { padding: 22px 24px; }
 .settings-body .card.space-y-3 > * + * { margin-top: 14px; }
 .settings-body .card-title { font-size: 16px; font-weight: 650; letter-spacing: -.01em; color: var(--color-ink); }
-.settings-body .text-xs.text-muted, .settings-body .text-\[11px\].text-muted { font-size: 13px; line-height: 1.55; }
+.settings-body .text-xs.text-muted { font-size: 13px; line-height: 1.55; }
 .settings-body .label { font-size: 13px; color: var(--color-ink-2); }
 .settings-body .row { min-height: 60px; padding-left: 22px; padding-right: 16px; }
 .settings-body section.card-flat > div:first-child { padding: 16px 22px; }

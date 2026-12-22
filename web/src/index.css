@@ -320,7 +320,7 @@ h1 { letter-spacing: -0.022em; }
   :root :is(.fd-x, .fd-chip button, [role="switch"])::before { content: ''; position: absolute; inset: -12px; }
   /* type: 16 px body and form text (no zoom-on-focus on phones), nothing under 13 px */
   body, .input, .typebar, textarea, select { font-size: 16px; }
-  :root :is(.text-\[10px\], .text-\[10\.5px\], .text-\[11px\], .text-\[11\.5px\], .text-xs, .text-\[12px\], .text-\[12\.5px\]) { font-size: 13px; }
+  :root .text-xs { font-size: 13px; }
   :root :is(.chip, .toggle-opt, .btn-sm, .cnt, .seg-sm > button, .tab-count, .kbd, .label, .opt-add, .pick-chip, .quick-label, .table th,
     .fd-tile .fd-lbl, .fd-tile .fd-sub, .fd-pc, .fd-pc .tk, .fd-pc .tg, .fd-hcap, .fd-hh span, .fd-ht small, .fd-sit span, .fd-ft, .fd-table thead th, .fd-hkey, .fd-sch-free, .fd-cal) { font-size: 13px; }
   :root .tip::after { font-size: 13px; }

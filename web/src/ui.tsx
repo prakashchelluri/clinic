@@ -155,7 +155,7 @@ export function useFitHeight<E extends HTMLElement>() {
       const top = el.scrollTop; el.style.maxHeight = '';
       const page = document.documentElement; let h = '';
       if (window.innerWidth >= 768 && page.scrollHeight > window.innerHeight) {
-        const room = window.innerHeight - (page.scrollHeight - el.offsetHeight);
+        const room = Math.floor(window.innerHeight - (page.scrollHeight - el.getBoundingClientRect().height)) - 1; // part pixels: never leave a 1 px page scroll
         if (el.offsetHeight > 260) h = `${Math.max(260, room)}px`;
       }
       el.style.maxHeight = h; el.scrollTop = top;

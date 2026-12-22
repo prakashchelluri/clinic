@@ -245,7 +245,7 @@ export function App() {
           <button type="button" onClick={(e) => revealTheme(e, theme === 'dark' ? 'light' : 'dark', toggleTheme)} className="grid h-[36px] w-[36px] place-items-center text-muted hover:bg-paper-2 hover:text-ink" aria-label={theme === 'dark' ? 'Switch to light' : 'Switch to dark'} title={theme === 'dark' ? 'Light' : 'Dark'}><Icon name={theme === 'dark' ? 'spark' : 'moon'} className="h-4 w-4" /></button>
           {!onPad && <Link to={`/help?from=${encodeURIComponent(loc.pathname.split('/')[1] ?? '')}`} aria-label="Help: how the clinic runs" title="Help: how the clinic runs" className="grid h-[36px] w-[36px] place-items-center border-l border-line-2 text-muted hover:bg-paper-2 hover:text-ink"><Icon name="help" className="h-4 w-4" /></Link>}
           </span>
-          {!platform && !onPad && (() => { const acts = createActions(c, loc.pathname + loc.search); return acts.length > 0 && (
+          {!platform && !onPad && !blocked && (() => { const acts = createActions(c, loc.pathname + loc.search); return acts.length > 0 && (
             // this page's main action, named for what it does; the page's other creates (if any) under ▾
             <div className="relative flex shrink-0">
               <button onClick={() => { setPlus(false); nav(acts[0].to, { viewTransition: true }); }} title={acts[0].hint || acts[0].label} className={`btn btn-primary !h-[36px] !min-h-[36px] !px-3 justify-center ${acts.length > 1 ? '!rounded-l-md !rounded-r-none' : '!rounded-md'}`}><Icon name="plus" className="h-4 w-4" /><span className="hidden sm:inline">{acts[0].label}</span>{acts[0].fkey && <span className="kbd hidden lg:inline-block">{acts[0].fkey}</span>}<span className="sm:hidden sr-only">{acts[0].label}</span></button>

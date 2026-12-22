@@ -3,7 +3,7 @@ import { useState } from 'react';
 import { useMutation, useQuery } from '@tanstack/react-query';
 import { useNavigate, useSearchParams } from 'react-router';
 import { errText, get, patch, post, qc } from '../api';
-import { Chip, Drawer, Icon, LoadError, SearchInput, Section, Skeleton, ask, money, toast, toPaise, MoneyInput } from '../ui';
+import { Chip, Drawer, Icon, LoadError, SearchInput, TableScroll, Section, Skeleton, ask, money, toast, toPaise, MoneyInput } from '../ui';
 import { Stale } from '../table';
 import { templatesUsing, usedIn } from '../templateFix';
 import { Select } from '../controls';
@@ -41,10 +41,10 @@ export function LabTestsTab() {
           <SearchInput className="min-w-[180px] flex-1" placeholder="Search by name or other name" value={q} onChange={setQ} />
           {([['all', 'All'], ['noprice', 'Missing price'], ['outside', 'Not billed here'], ['inactive', 'Inactive']] as const).map(([k, l]) => <button key={k} type="button" aria-pressed={only === k} className={`toggle-opt ${only === k ? 'on' : ''}`} onClick={() => setOnly(k)}>{l}</button>)}
         </div>
-        {shown.length === 0 ? <div className="p-4 text-sm text-muted">No test matches.</div> : shown.map((x) => <button key={x.id} type="button" className="row w-full text-left" onClick={() => setOpen({ test: x })}>
+        {shown.length === 0 ? <div className="p-4 text-sm text-muted">No test matches.</div> : <TableScroll label="Tests">{shown.map((x) => <button key={x.id} type="button" className="row w-full text-left" onClick={() => setOpen({ test: x })}>
           <span className="min-w-0 flex-1 text-sm">{x.name}{x.aliases.length > 0 && <span className="text-muted"> · also {x.aliases.join(', ')}</span>}</span>
           {!x.active ? <Chip>Inactive</Chip> : !x.billedHere ? <Chip>Not billed here</Chip> : x.pricePaise ? <b className="text-sm tabular-nums">{money(x.pricePaise)}</b> : <Chip tone="amber">Missing price</Chip>}
-        </button>)}
+        </button>)}</TableScroll>}
       </Section>
       {open && <TestDrawer test={open.test} need={open.need} tests={tests} onClose={() => setOpen(null)} />}
     </div>);
