@@ -29,13 +29,25 @@ async function saleLines(tx: Tx, t: string, tz: string, from: string, to: string
     const net = s.grossPaise ? Math.round((l.amountPaise * s.totalPaise) / s.grossPaise) : l.amountPaise;
     const backQty = s.returns.reduce((n, r) => n + (r.lines.find((x) => x.line === i)?.qty ?? 0), 0);
     const backPaise = s.returns.reduce((n, r) => n + (r.lines.find((x) => x.line === i)?.amountPaise ?? 0), 0);
-    const c = l.batchId ? cost.get(l.batchId) : undefined;
+    const c = l.batchId ? cost.get(l.batchId) || undefined : undefined; // a batch entered without a price has no cost on record
     const keptQty = l.qty - backQty; const kept = net - backPaise; const taxable = kept - gstIn(kept, l.gstBp);
     return { s, i, l, day: todayIn(tz, new Date(s.createdAt)), who: s.buyerName ?? name, no, doctor: s.encounterId && l.prescriptionItemId ? doctor ?? '' : '', net, disc: l.amountPaise - net, backQty, kept, keptQty, taxable,
       costPaise: c === undefined ? null : c * keptQty, profit: c === undefined ? null : taxable - c * keptQty };
   }));
   return { sales, lines };
 }
+
+/** The margin of some bill lines, as the margin downloads work it out: sale without GST less cost. Lines with no cost are left out and counted. */
+export function marginOf(lines: { kept: number; keptQty: number; taxable: number; costPaise: number | null }[]) {
+  const m = { salesPaise: 0, costPaise: 0, marginPaise: 0, uncostedLines: 0, uncostedPaise: 0 };
+  for (const l of lines) {
+    if (l.costPaise !== null) { m.salesPaise += l.taxable; m.costPaise += l.costPaise; }
+    else if (l.keptQty > 0) { m.uncostedLines++; m.uncostedPaise += l.kept; }
+  }
+  m.marginPaise = m.salesPaise - m.costPaise;
+  return m;
+}
+export const pharmacySaleLines = async (tx: Tx, t: string, tz: string, from: string, to: string) => (await saleLines(tx, t, tz, from, to)).lines;
 
 /** Margin rows grouped by a key: sale with GST, discount, sale without GST, cost, profit, margin %. Lines with no cost are counted apart. */
 function marginBy<T extends { kept: number; disc: number; taxable: number; costPaise: number | null; profit: number | null; keptQty: number; s: { id: string } }>(lines: T[], key: (l: T) => string) {

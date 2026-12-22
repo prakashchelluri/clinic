@@ -1,15 +1,36 @@
 import type { FastifyInstance } from 'fastify';
 import { and, asc, desc, eq, gte, inArray, isNull, lt, lte, sql } from 'drizzle-orm';
-import { appUser, charge, course, dayClose, expense, patient, payment, pharmacySale, procedureCatalog, stockBatch } from '../db/schema.js';
+import { appUser, charge, course, dayClose, expense, medicine, patient, payment, pharmacySale, procedureCatalog, stockBatch, stockMove } from '../db/schema.js';
+import type { Tx } from '../db/index.js';
 import { route } from '../lib/route.js';
 import { chargeBalance } from '../lib/money.js';
 import { addDays, daysBetween, todayIn } from '../lib/core.js';
 import { HttpError } from '../lib/auth.js';
 import { dayBounds } from './billing.js';
 import { moneyByDay } from './dayclose.js';
+import { marginOf, pharmacySaleLines } from './pharmacyReports.js';
 
 const DAY = /^\d{4}-\d{2}-\d{2}$/;
 const okDay = (d: unknown): d is string => typeof d === 'string' && DAY.test(d) && !Number.isNaN(Date.parse(d + 'T00:00:00Z'));
+
+/**
+ * Stock that left without being sold, at the batch's cost: hand write-offs (expired, damaged, lost, a return not fit to sell) and
+ * count shortages. What counts and corrections added is totalled apart, never netted. A return to the vendor is not a loss.
+ */
+async function stockLoss(tx: Tx, t: string, tz: string, start: string, end: string) {
+  const moves = await tx.select({ x: stockMove, med: medicine.name, batch: stockBatch.batchNo, expiry: stockBatch.expiry, cost: stockBatch.costPaise }).from(stockMove)
+    .innerJoin(medicine, eq(medicine.id, stockMove.medicineId)).innerJoin(stockBatch, eq(stockBatch.id, stockMove.batchId))
+    .where(and(eq(stockMove.tenantId, t), inArray(stockMove.kind, ['adjust', 'count']), gte(stockMove.createdAt, start), lt(stockMove.createdAt, end))).orderBy(desc(stockMove.createdAt));
+  const sum = { expired: 0, returned: 0, other: 0, shortage: 0, added: 0 };
+  const rows = moves.map(({ x, med, batch, expiry, cost }) => {
+    const day = todayIn(tz, new Date(x.createdAt));
+    // 'Written off: returned by the patient' is the note a pharmacy return writes
+    const type: keyof typeof sum = x.change > 0 ? 'added' : x.kind === 'count' ? 'shortage' : x.note?.startsWith('Written off: returned') ? 'returned' : expiry < day || /expir/i.test(x.note ?? '') ? 'expired' : 'other';
+    const qty = Math.abs(x.change); sum[type] += qty * cost;
+    return { id: x.id, day, medicine: med, batchNo: batch, type, qty, reason: x.note ?? x.docNo ?? '', costPaise: cost ? qty * cost : null, by: x.byName };
+  });
+  return { rows, ...sum, totalPaise: sum.expired + sum.returned + sum.other + sum.shortage, uncosted: rows.filter((r) => r.type !== 'added' && r.costPaise === null).length };
+}
 
 /**
  * The owner's Accounts page in one call: what came in by source over any period (the same ledger as End of day),
@@ -44,18 +65,11 @@ export function financeRoutes(app: FastifyInstance) {
       days.push({ day: d, money: m ?? null, alloc: cur.alloc[d] ?? null, expensesPaise: ex, closed: closedOn.get(d) ?? null, today: d === today });
     }
 
-    // pharmacy margin: bills made in the range, against the purchase price of the batch each line came from
+    // pharmacy: what the bills made in the range took (GST included), and the margin the margin downloads show for the same dates
     const { start, end } = { start: dayBounds(from, tz).start, end: dayBounds(to, tz).end };
-    const sales = await tx.select().from(pharmacySale).where(and(eq(pharmacySale.tenantId, t), gte(pharmacySale.createdAt, start), lt(pharmacySale.createdAt, end)));
-    const batchIds = [...new Set(sales.flatMap((s) => s.items.map((l) => l.batchId).filter((x): x is string => !!x)))];
-    const cost = new Map((batchIds.length ? await tx.select({ id: stockBatch.id, c: stockBatch.costPaise }).from(stockBatch).where(and(eq(stockBatch.tenantId, t), inArray(stockBatch.id, batchIds))) : []).map((b) => [b.id, b.c]));
-    let soldPaise = 0, costPaise = 0, uncostedPaise = 0;
-    for (const s of sales) {
-      const back: Record<number, number> = {};
-      for (const r of s.returns ?? []) { soldPaise -= r.refundPaise; for (const l of r.lines) back[l.line] = (back[l.line] ?? 0) + l.qty; }
-      soldPaise += s.totalPaise;
-      s.items.forEach((l, i) => { const qty = l.qty - (back[i] ?? 0); const c = l.batchId ? cost.get(l.batchId) : undefined; if (c) costPaise += qty * c; else if (qty > 0) uncostedPaise += Math.round(l.amountPaise * qty / Math.max(1, l.qty)); });
-    }
+    const sales = await tx.select({ total: pharmacySale.totalPaise, returns: pharmacySale.returns }).from(pharmacySale).where(and(eq(pharmacySale.tenantId, t), gte(pharmacySale.createdAt, start), lt(pharmacySale.createdAt, end)));
+    const soldPaise = sales.reduce((n, s) => n + s.total - (s.returns ?? []).reduce((k, r) => k + r.refundPaise, 0), 0);
+    const margin = marginOf(await pharmacySaleLines(tx, t, tz, from, to));
 
     // not in yet: owed by patients (any date), EMI the lender has not paid, and what went back or was let go in the range
     const dueRows = await tx.select({ c: charge, bal: chargeBalance, name: patient.fullName, phone: patient.phone, no: patient.patientNo }).from(charge).innerJoin(patient, eq(patient.id, charge.patientId))
@@ -92,7 +106,8 @@ export function financeRoutes(app: FastifyInstance) {
       days,
       expenses: { n: exRows.length, byCategory: Object.entries(cats).map(([category, v]) => ({ category, ...v })).sort((a, b) => b.totalPaise - a.totalPaise),
         rows: exRows.map((r) => ({ id: r.e.id, day: r.e.day, description: r.e.description, category: r.e.category, method: r.e.method, amountPaise: r.e.amountPaise, enteredByName: r.by })) },
-      pharmacy: { soldPaise, costPaise, uncostedPaise },
+      pharmacy: { soldPaise, ...margin },
+      stockLoss: await stockLoss(tx, t, tz, start, end),
       owed: { totalPaise: [...owed.values()].reduce((s, o) => s + o.totalPaise, 0), patients: [...owed.values()] },
       emi: { n: emi?.n ?? 0, totalPaise: emi?.total ?? 0 },
       givenBack: [...refunds, ...pharmacyBack, ...waived].sort((a, b) => a.day.localeCompare(b.day)),

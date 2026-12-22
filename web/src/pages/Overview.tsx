@@ -2,6 +2,7 @@ import { useState } from 'react';
 import { useQuery } from '@tanstack/react-query';
 import { useNavigate } from 'react-router';
 import { get } from '../api';
+import { pollEvery } from '../live';
 import { Avatar, Chip, Empty, Icon, Num, PageHeader, Section, Skeleton, Stat, money, fmtDate, fmtTime, Filter } from '../ui';
 
 const minsSince = (iso: string) => Math.max(0, Math.round((Date.now() - new Date(iso).getTime()) / 60000));
@@ -11,7 +12,7 @@ const ago = (iso: string) => { const m = minsSince(iso); return m < 1 ? 'just no
 export function Overview() {
   const nav = useNavigate();
   const q = useQuery({ queryKey: ['overview'], queryFn: () => get('/overview'), refetchInterval: 15000 });
-  const counts = useQuery({ queryKey: ['bookings', 'counts'], queryFn: () => get('/bookings/counts'), refetchInterval: 30000 });
+  const counts = useQuery({ queryKey: ['bookings', 'counts'], queryFn: () => get('/bookings/counts'), refetchInterval: pollEvery(30000) });
   const [range, setRange] = useState<'7' | '30'>('30');
   const [hover, setHover] = useState<number | null>(null);
   const d = q.data;
@@ -35,10 +36,10 @@ export function Overview() {
       </PageHeader>
 
       <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
-        <Stat label="Patients today" value={<Num value={d.today.visits} />} sub={diff ? <span className={diff > 0 ? 'text-sage' : 'text-muted'}>{diff > 0 ? '+' : ''}{diff} vs the same day last week</span> : 'same as last week'} />
-        <Stat label="Collected today" value={<Num value={d.today.collectedPaise} format={money} />} sub={d.today.byMethod.length ? d.today.byMethod.map((m: any) => `${m.method} ${money(m.totalPaise)}`).join(' · ') : 'no payments yet'} delay={40} />
-        <Stat label="Waiting now" value={<Num value={d.today.waiting} />} tone={d.today.longestWaitMin > 30 ? 'clay' : ''} sub={d.today.waiting ? `Longest ${d.today.longestWaitMin} min` : 'No patients waiting'} delay={80} />
-        <Stat label="Procedures today" value={<><Num value={d.rooms.filter((r: any) => r.state === 'completed').length} /><span className="text-[15px] text-muted"> / {d.rooms.length}</span></>} sub={d.rooms.length ? 'done so far' : 'nothing scheduled'} delay={120} />
+        <Stat icon="users" label="Patients today" value={<Num value={d.today.visits} />} sub={diff ? <span className={diff > 0 ? 'text-sage' : 'text-muted'}>{diff > 0 ? '+' : ''}{diff} vs the same day last week</span> : 'same as last week'} />
+        <Stat icon="wallet" label="Collected today" value={<Num value={d.today.collectedPaise} format={money} />} sub={d.today.byMethod.length ? d.today.byMethod.map((m: any) => `${m.method} ${money(m.totalPaise)}`).join(' · ') : 'no payments yet'} delay={40} />
+        <Stat icon="clock" label="Waiting now" value={<Num value={d.today.waiting} />} tone={d.today.longestWaitMin > 30 ? 'clay' : ''} sub={d.today.waiting ? `Longest ${d.today.longestWaitMin} min` : 'No patients waiting'} delay={80} />
+        <Stat icon="syringe" label="Procedures today" value={<><Num value={d.rooms.filter((r: any) => r.state === 'completed').length} /><span className="text-[15px] text-muted"> / {d.rooms.length}</span></>} sub={d.rooms.length ? 'done so far' : 'nothing scheduled'} delay={120} />
       </div>
 
       <Section title="Collections" className="mt-4" delay={160} aside={<><Filter icon="calendar" value={range} onChange={setRange} options={[{ value: '7', label: 'Last 7 days' }, { value: '30', label: 'Last 30 days' }]} /><button className="btn btn-sm" onClick={() => nav('/reports')}>Daily report</button></>}>

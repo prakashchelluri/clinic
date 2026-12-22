@@ -4,7 +4,7 @@ import { useQuery, useMutation } from '@tanstack/react-query';
 import { useOutletContext } from 'react-router';
 import { get, post, patch, del, qc, today, errText } from '../api';
 import { can } from '../App';
-import { Drawer, Chip, Icon, Modal, MoneyInput, PageHeader, Section, Skeleton, Stat, money, toPaise, toast, Filter, useAddFromNew } from '../ui';
+import { Drawer, Chip, Icon, LoadError, Modal, MoneyInput, PageHeader, Section, Skeleton, Stat, Stats, money, toPaise, toast, Filter, useAddFromNew } from '../ui';
 import { DataTable } from '../table';
 
 const addDays = (d: string, n: number) => { const x = new Date(d + 'T00:00:00Z'); x.setUTCDate(x.getUTCDate() + n); return x.toISOString().slice(0, 10); };
@@ -63,15 +63,15 @@ export function Expenses({ period }: { period?: { from: string; to: string } } =
         </Drawer>
       )}
 
-      {!d ? <Skeleton rows={4} /> : (<>
-        {!period && <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3">
-          <Stat label="Total spent" value={money(d.totalPaise)} tone="clay" sub={`${live.length} ${live.length === 1 ? 'entry' : 'entries'}`} />
-          <Stat label="Biggest category" value={top ? money(top.total) : '₹0'} sub={top ? top.category : 'nothing yet'} delay={40} />
-          {d.byMethod.slice(0, 2).map((m: any, i: number) => <Stat key={m.method} label={'Paid by ' + m.method} value={money(m.total)} delay={80 + i * 40} />)}
-        </div>}
+      {!d ? (q.isError ? <div className="card"><LoadError what="the expenses" onRetry={() => q.refetch()} /></div> : <Skeleton rows={4} />) : (<>
+        {!period && <Stats>
+          <Stat icon="wallet" label="Total spent" value={money(d.totalPaise)} tone="clay" sub={`${live.length} ${live.length === 1 ? 'entry' : 'entries'}`} />
+          <Stat icon="chart" label="Biggest category" value={top ? money(top.total) : '₹0'} sub={top ? top.category : 'Nothing yet'} delay={40} />
+          {d.byMethod.slice(0, 2).map((m: any, i: number) => <Stat key={m.method} icon="rupee" label={'Paid by ' + (METHODS.find(([k]) => k === m.method)?.[1] ?? m.method)} value={money(m.total)} delay={80 + i * 40} />)}
+        </Stats>}
         <div className={period ? '' : 'grid grid-cols-1 lg:grid-cols-[minmax(0,1fr)_320px] gap-5 mt-5 items-start'}>
           <DataTable
-            id="expenses" exportName={`expenses-${d.from}-to-${d.to}`} rows={rows} rowKey={(r: any) => r.id} sort={{ key: 'day', dir: -1 }} error={q.error} onRetry={() => q.refetch()}
+            id="expenses" label="Expenses" exportName={`expenses-${d.from}-to-${d.to}`} rows={rows} rowKey={(r: any) => r.id} sort={{ key: 'day', dir: -1 }} error={q.error} onRetry={() => q.refetch()}
             search={{ placeholder: 'Find an expense: what, category or who', text: (r: any) => [r.description, r.category, r.enteredByName, r.note] }}
             empty={{ title: 'No expenses in this period', hint: canWrite ? 'Add one with New at the top.' : undefined }}
             filters={[
