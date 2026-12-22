@@ -7,6 +7,7 @@ import { route } from '../lib/route.js';
 import { emit, nextNumber, todayIn, addDays } from '../lib/core.js';
 import { HttpError, can } from '../lib/auth.js';
 import { putFile, getFile } from '../lib/storage.js';
+import { EXPIRY_SOON_DAYS } from '../lib/stockRules.js';
 
 /** Who is acting, for the stock ledger. */
 export type Actor = { tenantId: string; userId: string; name: string };
@@ -159,9 +160,9 @@ export async function receiveStock(tx: Tx, a: Actor, body: z.infer<typeof Receip
 export function stockRoutes(app: FastifyInstance) {
   const today = (req: any) => todayIn(req.ctx.timezone);
 
-  /** Inventory's Stock tab: what needs attention, deliveries waiting for a decision, and every medicine with its stock. */
-  route(app, 'get', '/stock', 'stock.read', async (req, tx) => {
-    const t = req.ctx.tenantId; const d = today(req); const soon = addDays(d, 90);
+  /** Every medicine with its stock, and the batches that have any. */
+  async function shelf(tx: Tx, t: string, d: string) {
+    const soon = addDays(d, EXPIRY_SOON_DAYS);
     const meds = await tx.select().from(medicine).where(eq(medicine.tenantId, t)).orderBy(asc(medicine.name));
     const batches = await tx.select().from(stockBatch).where(and(eq(stockBatch.tenantId, t), gt(stockBatch.qty, 0)));
     const recent = await tx.select({ lines: stockDoc.lines }).from(stockDoc).where(and(eq(stockDoc.tenantId, t), eq(stockDoc.kind, 'receipt'), gte(stockDoc.createdAt, addDays(d, -90))));
@@ -170,23 +171,69 @@ export function stockRoutes(app: FastifyInstance) {
       const bs = batches.filter((b) => b.medicineId === m.id); const sellable = bs.filter((b) => b.expiry >= d);
       const onHand = sellable.reduce((n, b) => n + b.qty, 0); const nearest = sellable.map((b) => b.expiry).sort()[0] ?? null;
       const status = onHand === 0 ? 'out' : nearest && nearest <= soon ? 'expiring' : onHand < m.reorderLevel ? 'low' : 'ok';
-      return { id: m.id, name: m.name, form: m.form, packSize: m.packSize, mrpPaise: m.mrpPaise, reorderLevel: m.reorderLevel, onHand, expired: bs.filter((b) => b.expiry < d).reduce((n, b) => n + b.qty, 0),
-        batches: sellable.length, nearestExpiry: nearest, vendorId: [...bs].sort((x, y) => +y.createdAt - +x.createdAt)[0]?.vendorId ?? null, costValuePaise: sellable.reduce((n, b) => n + b.qty * b.costPaise, 0), free90: free90(m.id), status };
+      return { id: m.id, name: m.name, barcode: m.barcode, form: m.form, packSize: m.packSize, mrpPaise: m.mrpPaise, reorderLevel: m.reorderLevel, onHand, expired: bs.filter((b) => b.expiry < d).reduce((n, b) => n + b.qty, 0),
+        batches: sellable.length, nearestExpiry: nearest, vendorId: [...bs].sort((x, y) => +y.createdAt - +x.createdAt)[0]?.vendorId ?? null, costValuePaise: sellable.reduce((n, b) => n + b.qty * b.costPaise, 0), free90: free90(m.id), status,
+        // nothing for the allergy check to match on, and nobody has said there is nothing
+        notChecked: !m.generic?.trim() && !m.allergyClass?.trim() && !m.noAllergyGroup };
     });
+    const med = new Map(meds.map((m) => [m.id, m]));
+    const rows = batches.map((b) => ({ id: b.id, medicineId: b.medicineId, name: med.get(b.medicineId)?.name ?? '', batchNo: b.batchNo, expiry: b.expiry, qty: b.qty, costPaise: b.costPaise, vendorId: b.vendorId, at: b.createdAt }))
+      .sort((a, b) => a.expiry.localeCompare(b.expiry));
+    return { soon, med, items, batches: rows };
+  }
+
+  /** What needs attention: the figure cards and deliveries waiting for a decision. */
+  async function figures(tx: Tx, t: string, d: string, { soon, items, batches }: Awaited<ReturnType<typeof shelf>>) {
     const reviews = await tx.select({ d: stockDoc, vendor: vendor.name }).from(stockDoc).leftJoin(vendor, eq(vendor.id, stockDoc.vendorId)).where(and(eq(stockDoc.tenantId, t), eq(stockDoc.kind, 'receipt'), eq(stockDoc.status, 'review'))).orderBy(desc(stockDoc.createdAt));
     const expiring = batches.filter((b) => b.expiry >= d && b.expiry <= soon);
     const count = (await tx.select().from(stockDoc).where(and(eq(stockDoc.tenantId, t), eq(stockDoc.kind, 'count'))).orderBy(desc(stockDoc.createdAt)).limit(1))[0];
     const gaps = count ? count.lines.filter((l: any) => l.state === 'gap') : [];
     const onTheWay = await tx.select({ id: stockDoc.id }).from(stockDoc).where(and(eq(stockDoc.tenantId, t), eq(stockDoc.kind, 'order'), inArray(stockDoc.status, ['open', 'part'])));
-    const name = (id: string) => meds.find((m) => m.id === id)?.name ?? '';
     return {
-      items,
-      batches: batches.map((b) => ({ id: b.id, medicineId: b.medicineId, name: name(b.medicineId), batchNo: b.batchNo, expiry: b.expiry, qty: b.qty, costPaise: b.costPaise, vendorId: b.vendorId, at: b.createdAt })).sort((a, b) => a.expiry.localeCompare(b.expiry)),
       reviews: reviews.map((r) => ({ id: r.d.id, docNo: r.d.docNo, billNo: r.d.billNo, vendor: r.vendor, at: r.d.createdAt, by: r.d.createdByName, lines: r.d.lines.filter((l: any) => l.extraPaise > 0 || l.freeShort > 0),
         extraPaise: r.d.lines.reduce((n: number, l: any) => n + l.extraPaise, 0), freeShort: r.d.lines.reduce((n: number, l: any) => n + l.freeShort, 0) })),
       tiles: { ordersOpen: onTheWay.length, low: items.filter((i) => i.status === 'low' || i.status === 'out').length, expiringBatches: expiring.length, expiringValuePaise: expiring.reduce((n, b) => n + b.qty * b.costPaise, 0),
+        flaggedBatches: batches.filter((b) => b.expiry <= soon).length, // expired and expiring: the number on the Batches tab
         expired: items.reduce((n, i) => n + i.expired, 0), count: count ? { id: count.id, docNo: count.docNo, at: count.createdAt, status: count.status, gapLines: gaps.length, gapUnits: gaps.reduce((n: number, l: any) => n + Math.abs(l.counted - l.system), 0) } : null },
     };
+  }
+
+  /** Everything at once, for screens that need the whole list (order and receive forms, the owner's page). */
+  route(app, 'get', '/stock', 'stock.read', async (req, tx) => {
+    const t = req.ctx.tenantId; const d = today(req); const s = await shelf(tx, t, d);
+    return { items: s.items, batches: s.batches, ...(await figures(tx, t, d, s)) };
+  });
+  /** Inventory's own poll: the figures without the lists. */
+  route(app, 'get', '/stock/figures', 'stock.read', async (req, tx) => {
+    const t = req.ctx.tenantId; const d = today(req);
+    return figures(tx, t, d, await shelf(tx, t, d));
+  });
+
+  // ponytail: filtered and sorted in memory, fine for one clinic's medicine list; move into SQL if it reaches thousands
+  const Page = { q: z.string().trim().max(80).default(''), dir: z.enum(['asc', 'desc']).default('asc'), page: z.coerce.number().int().min(1).default(1), size: z.coerce.number().int().min(1).max(100).default(25), all: z.enum(['1']).optional() };
+  const squash = (s: unknown) => String(s ?? '').toLowerCase().replace(/[\s-]/g, '');
+  const pageRows = <T>(rows: T[], by: (r: T) => string | number, q: { dir: string; page: number; size: number; all?: string }) => {
+    const sorted = [...rows].sort((a, b) => { const x = by(a), y = by(b); return (x < y ? -1 : x > y ? 1 : 0) * (q.dir === 'desc' ? -1 : 1); });
+    const page = Math.min(q.page, Math.max(1, Math.ceil(rows.length / q.size)));
+    return { total: rows.length, rows: q.all ? sorted : sorted.slice((page - 1) * q.size, page * q.size) }; // all: the export
+  };
+  route(app, 'get', '/stock/list', 'stock.read', async (req, tx) => {
+    const q = z.object({ ...Page, show: z.enum(['all', 'low', 'out', 'expiring', 'unchecked']).default('all'), sort: z.enum(['name', 'onhand', 'reorder', 'batches', 'next', 'value']).default('name') }).parse(req.query);
+    const { items } = await shelf(tx, req.ctx.tenantId, today(req)); const term = squash(q.q);
+    const rows = items.filter((i) => (!term || squash(i.name).includes(term) || squash(i.barcode).includes(term))
+      && (q.show === 'all' || (q.show === 'unchecked' ? i.notChecked : i.status === q.show || (q.show === 'low' && i.status === 'out'))));
+    const by = { name: (i: any) => i.name.toLowerCase(), onhand: (i: any) => i.onHand, reorder: (i: any) => i.reorderLevel, batches: (i: any) => i.batches, next: (i: any) => i.nearestExpiry ?? '9999', value: (i: any) => i.costValuePaise }[q.sort];
+    return pageRows(rows, by, q);
+  });
+  route(app, 'get', '/stock/batches', 'stock.read', async (req, tx) => {
+    const q = z.object({ ...Page, show: z.enum(['soon', 'all', 'expired']).default('soon'), sort: z.enum(['name', 'batch', 'expiry', 'qty', 'value']).default('expiry') }).parse(req.query);
+    const d = today(req); const s = await shelf(tx, req.ctx.tenantId, d); const term = squash(q.q);
+    const turn = new Map<string, number>(); // the order each medicine's usable batches leave the shelf
+    const all = s.batches.map((b) => { const n = b.expiry < d ? null : (turn.get(b.medicineId) ?? 0) + 1; if (n) turn.set(b.medicineId, n); return { ...b, order: n, state: b.expiry < d ? 'expired' : b.expiry <= s.soon ? 'soon' : 'ok' }; });
+    const rows = all.filter((b) => (q.show === 'all' || (q.show === 'expired' ? b.state === 'expired' : b.state !== 'ok'))
+      && (!term || squash(b.name).includes(term) || squash(b.batchNo).includes(term) || squash(s.med.get(b.medicineId)?.barcode).includes(term)));
+    const by = { name: (b: any) => b.name.toLowerCase(), batch: (b: any) => b.batchNo, expiry: (b: any) => b.expiry, qty: (b: any) => b.qty, value: (b: any) => b.qty * b.costPaise }[q.sort];
+    return pageRows(rows, by, q);
   });
 
   /** One medicine: batches, cost, margin, and every movement. */

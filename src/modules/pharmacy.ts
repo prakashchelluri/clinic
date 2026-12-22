@@ -4,7 +4,8 @@ import { and, eq, sql, asc, desc, ilike, gte, lte, lt, or, inArray, gt, isNull }
 import { encounter, prescriptionItem, patient, visit, charge, creditLine, creditNote, payment, medicine, pharmacySale, bill, tenant, practitioner, stockBatch, message, procedureSession, procedureCatalog, room, type SaleLine, type SupplyAsk } from '../db/schema.js';
 import type { Tx } from '../db/index.js';
 import { route } from '../lib/route.js';
-import { auditView } from '../lib/audit.js';
+import { auditView, writeAudit } from '../lib/audit.js';
+import { sameMedicine } from '../lib/sameMedicine.js';
 import { emit, todayIn, nextNumber, addDays, OPTED_OUT } from '../lib/core.js';
 import { HttpError, can } from '../lib/auth.js';
 import { MSG, patientLang } from '../lib/patientText.js';
@@ -110,7 +111,7 @@ export function pharmacyRoutes(app: FastifyInstance) {
     const meds = await tx.select().from(medicine).where(eq(medicine.tenantId, t)).orderBy(asc(medicine.name));
     const bs = await tx.select().from(stockBatch).where(and(eq(stockBatch.tenantId, t), gt(stockBatch.qty, 0), gte(stockBatch.expiry, day))).orderBy(asc(stockBatch.expiry), asc(stockBatch.createdAt));
     return meds.map((m) => { const mine = bs.filter((b) => b.medicineId === m.id);
-      return { id: m.id, name: m.name, generic: m.generic, form: m.form, packSize: m.packSize, mrpPaise: m.mrpPaise, gstBp: m.gstBp, scheduleClass: m.scheduleClass, onHand: mine.reduce((n, b) => n + b.qty, 0),
+      return { id: m.id, name: m.name, generic: m.generic, strength: m.strength, barcode: m.barcode, active: m.active, form: m.form, packSize: m.packSize, mrpPaise: m.mrpPaise, gstBp: m.gstBp, scheduleClass: m.scheduleClass, onHand: mine.reduce((n, b) => n + b.qty, 0),
         batches: mine.map((b) => ({ id: b.id, batchNo: b.batchNo, expiry: b.expiry, qty: b.qty, mrpPaise: b.mrpPaise || m.mrpPaise })) }; });
   });
 
@@ -313,7 +314,8 @@ export const SaleIn = z.object({
   encounterId: z.string().uuid().optional(),
   idempotencyKey: z.string().trim().min(8).max(80).optional(), // made once per bill at the counter; a retry returns the same sale
   items: z.array(z.object({ medicineId: z.string().uuid(), qty: z.number().int().min(1).max(999), batchId: z.string().uuid().optional().nullable(), prescriptionItemId: z.string().uuid().optional().nullable(),
-    overReason: z.string().trim().min(3).max(120).optional().nullable() })).min(1).max(40), // why more than prescribed is given
+    overReason: z.string().trim().min(3).max(120).optional().nullable(), // why more than prescribed is given
+    substituteApprovedBy: z.string().trim().min(2).max(100).optional().nullable() })).min(1).max(40), // another brand than prescribed: the doctor who approved it
   notIssued: z.array(z.object({ prescriptionItemId: z.string().uuid(), reason: z.string().trim().max(80).optional().nullable() })).max(40).default([]),
   discountPaise: z.number().int().min(0).default(0),
   payments: z.array(Pay).min(1).max(3).optional(),
@@ -357,11 +359,18 @@ export async function recordSale(tx: Tx, a: Actor, body: z.infer<typeof SaleIn>,
   for (const id of [...body.items.map((i) => i.prescriptionItemId).filter(Boolean), ...body.notIssued.map((n) => n.prescriptionItemId)]) if (!rxItems.some((r) => r.id === id)) throw new HttpError(400, 'NOT_ON_THIS_RX');
 
   if (body.outsideRx && body.outsideRx.date > day) throw new HttpError(400, 'BAD_RX_DATE', { message: 'The prescription date cannot be after today.' });
-  const meds = await tx.select().from(medicine).where(and(eq(medicine.tenantId, t), inArray(medicine.id, body.items.map((i) => i.medicineId))));
+  const prescribedIds = rxItems.map((r) => r.medicineId).filter(Boolean) as string[]; // a swapped brand still counts against the prescribed one
+  const meds = await tx.select().from(medicine).where(and(eq(medicine.tenantId, t), inArray(medicine.id, [...body.items.map((i) => i.medicineId), ...prescribedIds])));
+  const swaps: { medicineId: string; prescriptionItemId: string; prescribed: string; given: string; approvedBy: string }[] = [];
   for (const i of body.items) {
     const m = meds.find((x) => x.id === i.medicineId); if (!m) throw new HttpError(400, 'UNKNOWN_MEDICINE');
     const rxLine = i.prescriptionItemId ? rxItems.find((r) => r.id === i.prescriptionItemId) : undefined;
-    if (rxLine && rxLine.medicineId && rxLine.medicineId !== m.id) throw new HttpError(400, 'NOT_ON_THIS_RX', { name: m.name });
+    if (rxLine && rxLine.medicineId && rxLine.medicineId !== m.id) {
+      const was = meds.find((x) => x.id === rxLine.medicineId);
+      if (!was || !sameMedicine(was, m)) throw new HttpError(400, 'NOT_ON_THIS_RX', { name: m.name });
+      if (!i.substituteApprovedBy) throw new HttpError(400, 'SUBSTITUTE_NOT_APPROVED', { name: m.name, message: `${m.name} is another brand than prescribed. The doctor must approve the change.` });
+      swaps.push({ medicineId: m.id, prescriptionItemId: rxLine.id, prescribed: was.name, given: m.name, approvedBy: i.substituteApprovedBy });
+    }
     // Schedule H / H1 / X: per line, only against our doctor's prescription line for this medicine, or an outside doctor's prescription with its details
     if (SCHEDULED.includes(m.scheduleClass ?? '') && !rxLine && !body.outsideRx) throw new HttpError(400, 'NEEDS_PRESCRIPTION', { name: m.name, message: `${m.name} needs a doctor's prescription.` });
   }
@@ -372,16 +381,17 @@ export async function recordSale(tx: Tx, a: Actor, body: z.infer<typeof SaleIn>,
     const left = Math.max(0, prescribedQty(it, m) - it.issuedQty); const want = mine.reduce((n, i) => n + i.qty, 0);
     if (want > left && !mine.some((i) => i.overReason)) throw new HttpError(400, 'MORE_THAN_PRESCRIBED', { name: it.name, left, message: `${it.name}: only ${left} left on the prescription. Say why more is given.` });
   }
-  const lines: SaleLine[] = []; const takes: { line: number; batchId: string; qty: number }[] = [];
+  const lines: (SaleLine & { substitute?: { prescribed: string; approvedBy: string } })[] = []; const takes: { line: number; batchId: string; qty: number }[] = [];
   for (const i of body.items) {
     const m = meds.find((x) => x.id === i.medicineId)!;
+    const swap = swaps.find((x) => x.medicineId === m.id && x.prescriptionItemId === i.prescriptionItemId);
     let parts;
     try { parts = await allocate(tx, t, m.id, i.qty, day, i.batchId); }
     catch (e: any) { if (e instanceof HttpError && e.message === 'NOT_ENOUGH_STOCK') throw new HttpError(409, 'NOT_ENOUGH_STOCK', { name: m.name, onHand: e.extra?.onHand }); throw e; }
     for (const p of parts) {
       const mrp = p.batch.mrpPaise || m.mrpPaise; if (mrp <= 0) throw new HttpError(400, 'NO_PRICE', { name: m.name });
       takes.push({ line: lines.length, batchId: p.batch.id, qty: p.qty });
-      lines.push({ medicineId: m.id, name: m.name, hsn: m.hsn, qty: p.qty, mrpPaise: mrp, gstBp: m.gstBp, amountPaise: p.qty * mrp, batchId: p.batch.id, batchNo: p.batch.batchNo, expiry: p.batch.expiry, prescriptionItemId: i.prescriptionItemId ?? null, ...(i.overReason ? { overReason: i.overReason } : {}),
+      lines.push({ medicineId: m.id, name: m.name, hsn: m.hsn, qty: p.qty, mrpPaise: mrp, gstBp: m.gstBp, amountPaise: p.qty * mrp, batchId: p.batch.id, batchNo: p.batch.batchNo, expiry: p.batch.expiry, prescriptionItemId: i.prescriptionItemId ?? null, ...(i.overReason ? { overReason: i.overReason } : {}), ...(swap ? { substitute: { prescribed: swap.prescribed, approvedBy: swap.approvedBy } } : {}),
         ...(body.outsideRx && !i.prescriptionItemId && SCHEDULED.includes(m.scheduleClass ?? '') ? { outsideRx: body.outsideRx } : {}) });
     }
   }
@@ -431,6 +441,7 @@ export async function recordSale(tx: Tx, a: Actor, body: z.infer<typeof SaleIn>,
       body: [`${w.pharmacyBill} ${invoiceNo}`, ...lines.map((l) => `${l.name} × ${l.qty} · ₹${(l.amountPaise / 100).toFixed(2)}`), `${w.total} ₹${(total / 100).toFixed(2)} ${w.gstIncluded}`].join('\n'),
       status: optedOut ? 'skipped' : 'pending', error: optedOut ? OPTED_OUT : null });
   }
+  if (opt.ctx) for (const x of swaps) await writeAudit(tx, opt.ctx as any, { kind: 'change', action: 'pharmacy.substituted', summary: `${invoiceNo}: gave ${x.given} for ${x.prescribed}, approved by ${x.approvedBy}`, entity: 'pharmacy_sale', entityId: sale.id, patientId: pid, before: { medicine: x.prescribed }, after: { medicine: x.given, approvedBy: x.approvedBy } });
   if (opt.ctx) await emit(tx, opt.ctx as any, 'pharmacy.sold', 'pharmacy_sale', sale.id, { invoiceNo, totalPaise: total, method });
   return optedOut ? { ...sale, whatsapp: 'opted_out' as const } : sale;
 }
