@@ -9,7 +9,7 @@ import { addDays } from '../lib/core.js';
  * procedure (Laser hair reduction and Chemical peel in full) and opening stock for the pharmacy.
  */
 
-type Med = { name: string; generic?: string; allergyClass?: string; mrpPaise: number; gstBp: number; form: string; scheduleClass: string; packSize: number; reorderLevel: number;
+type Med = { name: string; generic?: string; allergyClass?: string; noAllergyGroup?: boolean; mrpPaise: number; gstBp: number; form: string; scheduleClass: string; packSize: number; reorderLevel: number;
   defaults: { dose?: string; route?: string; frequency?: string; durationDays?: number; instructions?: string } };
 const tab = (name: string, mrpPaise: number, defaults: Med['defaults'], x: Partial<Med> = {}): Med => ({ name, mrpPaise, gstBp: 1200, form: 'tab', scheduleClass: 'H', packSize: 10, reorderLevel: 10, defaults: { dose: '1 tab', route: 'oral', ...defaults }, ...x });
 const top = (name: string, form: string, mrpPaise: number, defaults: Med['defaults'], x: Partial<Med> = {}): Med => ({ name, mrpPaise, gstBp: 1200, form, scheduleClass: 'H', packSize: 1, reorderLevel: 5, defaults: { route: 'topical', ...defaults }, ...x });
@@ -24,10 +24,10 @@ export const EXTRA_MEDICINES: Med[] = [
   tab('Itraconazole 100 mg', 32000, { dose: '2 cap', frequency: '1-0-0', durationDays: 21, instructions: 'after food' }, { generic: 'itraconazole', form: 'cap', packSize: 4 }),
   tab('Azithromycin 500 mg', 12000, { frequency: '1-0-0', durationDays: 3 }, { generic: 'azithromycin', allergyClass: 'macrolide', packSize: 3 }),
   tab('Minocycline 50 mg', 21000, { frequency: '1-0-1', durationDays: 30, instructions: 'after food' }, { generic: 'minocycline', allergyClass: 'tetracycline' }),
-  tab('Biotin 10 mg', 25000, { frequency: '1-0-0', durationDays: 90 }, { scheduleClass: 'OTC', gstBp: 1800 }),
-  tab('Multivitamin with zinc', 14000, { frequency: '1-0-0', durationDays: 30 }, { scheduleClass: 'OTC', gstBp: 1800 }),
-  tab('Ferrous ascorbate + folic acid', 16000, { frequency: '0-1-0', durationDays: 90, instructions: 'after lunch' }, { scheduleClass: 'OTC' }),
-  tab('Vitamin D3 60,000 IU', 3500, { dose: '1 sachet', frequency: 'once a week', durationDays: 56 }, { form: 'sachet', packSize: 1, scheduleClass: 'OTC' }),
+  tab('Biotin 10 mg', 25000, { frequency: '1-0-0', durationDays: 90 }, { generic: 'biotin', scheduleClass: 'OTC', gstBp: 1800 }),
+  tab('Multivitamin with zinc', 14000, { frequency: '1-0-0', durationDays: 30 }, { generic: 'multivitamin + zinc', scheduleClass: 'OTC', gstBp: 1800 }),
+  tab('Ferrous ascorbate + folic acid', 16000, { frequency: '0-1-0', durationDays: 90, instructions: 'after lunch' }, { generic: 'ferrous ascorbate + folic acid', scheduleClass: 'OTC' }),
+  tab('Vitamin D3 60,000 IU', 3500, { dose: '1 sachet', frequency: 'once a week', durationDays: 56 }, { generic: 'cholecalciferol', form: 'sachet', packSize: 1, scheduleClass: 'OTC' }),
   tab('Prednisolone 10 mg', 2500, { frequency: '1-0-0', durationDays: 5, instructions: 'after food' }, { generic: 'prednisolone' }),
   tab('Tranexamic acid 250 mg', 22000, { frequency: '1-0-1', durationDays: 60 }, { generic: 'tranexamic acid' }),
   top('Clobetasol 0.05% cream', 'cream', 9000, { frequency: 'once daily', durationDays: 14, instructions: 'thin layer, not on the face' }, { generic: 'clobetasol' }),
@@ -41,16 +41,16 @@ export const EXTRA_MEDICINES: Med[] = [
   top('Benzoyl peroxide 2.5% gel', 'gel', 15000, { frequency: 'at night', durationDays: 30 }, { generic: 'benzoyl peroxide' }),
   top('Azelaic acid 20% cream', 'cream', 38000, { frequency: 'twice daily', durationDays: 60 }, { generic: 'azelaic acid' }),
   top('Metronidazole 0.75% gel', 'gel', 19000, { frequency: 'twice daily', durationDays: 60 }, { generic: 'metronidazole' }),
-  top('Kojic acid cream', 'cream', 34000, { frequency: 'at night', durationDays: 60 }, { scheduleClass: 'OTC', gstBp: 1800 }),
+  top('Kojic acid cream', 'cream', 34000, { frequency: 'at night', durationDays: 60 }, { generic: 'kojic acid', scheduleClass: 'OTC', gstBp: 1800 }),
   top('Salicylic acid wart paint', 'solution', 11000, { frequency: 'at night', durationDays: 30, instructions: 'only on the wart; file the top first' }, { generic: 'salicylic acid' }),
-  top('Calamine lotion', 'lotion', 9500, { frequency: 'three times daily', durationDays: 14 }, { scheduleClass: 'OTC' }),
-  top('Sunscreen gel SPF 50 (oil-free)', 'gel', 52000, { frequency: 'morning, reapply 3-hourly', durationDays: 90 }, { scheduleClass: 'OTC', gstBp: 1800 }),
+  top('Calamine lotion', 'lotion', 9500, { frequency: 'three times daily', durationDays: 14 }, { generic: 'calamine', scheduleClass: 'OTC' }),
+  top('Sunscreen gel SPF 50 (oil-free)', 'gel', 52000, { frequency: 'morning, reapply 3-hourly', durationDays: 90 }, { noAllergyGroup: true, scheduleClass: 'OTC', gstBp: 1800 }),
   // used during procedures (issued by the pharmacy against the session, no bill)
-  top('Glycolic acid peel 35%', 'solution', 180000, { durationDays: 1 }, { gstBp: 1800, reorderLevel: 2 }),
-  top('Salicylic acid peel 30%', 'solution', 160000, { durationDays: 1 }, { gstBp: 1800, reorderLevel: 2 }),
-  top('Peel neutraliser', 'solution', 90000, { durationDays: 1 }, { gstBp: 1800, reorderLevel: 2 }),
-  top('Aloe vera cooling gel', 'gel', 32000, { frequency: 'twice daily', durationDays: 5 }, { scheduleClass: 'OTC', gstBp: 1800 }),
-  top('Lidocaine-prilocaine 5% cream', 'cream', 46000, { frequency: '45 minutes before', durationDays: 1, instructions: 'under cling film' }, { generic: 'lidocaine' }),
+  top('Glycolic acid peel 35%', 'solution', 180000, { durationDays: 1 }, { generic: 'glycolic acid', gstBp: 1800, reorderLevel: 2 }),
+  top('Salicylic acid peel 30%', 'solution', 160000, { durationDays: 1 }, { generic: 'salicylic acid', gstBp: 1800, reorderLevel: 2 }),
+  top('Peel neutraliser', 'solution', 90000, { durationDays: 1 }, { noAllergyGroup: true, gstBp: 1800, reorderLevel: 2 }),
+  top('Aloe vera cooling gel', 'gel', 32000, { frequency: 'twice daily', durationDays: 5 }, { noAllergyGroup: true, scheduleClass: 'OTC', gstBp: 1800 }),
+  top('Lidocaine-prilocaine 5% cream', 'cream', 46000, { frequency: '45 minutes before', durationDays: 1, instructions: 'under cling film' }, { generic: 'lidocaine + prilocaine' }),
   top('Triamcinolone 10 mg/ml injection', 'inj', 9000, { route: 'intralesional', durationDays: 1 }, { generic: 'triamcinolone', reorderLevel: 3 }),
 ];
 

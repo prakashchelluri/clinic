@@ -327,11 +327,19 @@ export function adminRoutes(app: FastifyInstance) {
   // --- medicines: kept in Inventory (stock.write) or by whoever runs Settings (config.write) ---
   const stockOrConfig = (req: any): undefined => { if (!can(req.perms, 'stock.write') && !can(req.perms, 'config.write')) throw new HttpError(403, 'FORBIDDEN:stock.write'); return undefined; };
   const DosingIn = z.object({ mg: z.number().positive().max(100000), per: z.number().positive().max(1000).optional(), mgPerKg: z.number().positive().max(1000), basis: z.enum(['dose', 'day']), maxMg: z.number().positive().max(100000).optional() });
-  const MedIn = z.object({ name: Name, form: z.string().optional().nullable(), packSize: z.number().int().min(1).max(1000).optional(), reorderLevel: z.number().int().min(0).max(100000).optional(), strength: z.string().optional().nullable(), scheduleClass: z.string().optional().nullable(), mrpPaise: z.number().int().min(0).max(100000000).optional(), gstBp: z.number().int().min(0).max(2800).optional(), hsn: z.string().max(10).optional().nullable(), leafletUrl: z.string().trim().url().max(500).optional().nullable(), active: z.boolean().optional(), reason: z.string().trim().max(200).optional(), generic: z.string().trim().max(120).optional().nullable(), allergyClass: z.string().trim().max(60).optional().nullable(), defaults: z.object({ dose: z.string().optional(), route: z.string().optional(), frequency: z.string().optional(), durationDays: z.number().int().optional(), instructions: z.string().optional(), bottleMl: z.number().positive().max(5000).optional(), dosing: DosingIn.optional().nullable() }).optional().nullable() });
+  const MedIn = z.object({ name: Name, form: z.string().optional().nullable(), packSize: z.number().int().min(1).max(1000).optional(), reorderLevel: z.number().int().min(0).max(100000).optional(), strength: z.string().optional().nullable(), scheduleClass: z.string().optional().nullable(), mrpPaise: z.number().int().min(0).max(100000000).optional(), gstBp: z.number().int().min(0).max(2800).optional(), hsn: z.string().max(10).optional().nullable(), leafletUrl: z.string().trim().url().max(500).optional().nullable(), active: z.boolean().optional(), reason: z.string().trim().max(200).optional(), generic: z.string().trim().max(120).optional().nullable(), allergyClass: z.string().trim().max(60).optional().nullable(), noAllergyGroup: z.boolean().optional(), barcode: z.string().trim().max(64).nullable().optional().transform((v) => (v === undefined ? undefined : v || null)), defaults: z.object({ dose: z.string().optional(), route: z.string().optional(), frequency: z.string().optional(), durationDays: z.number().int().optional(), instructions: z.string().optional(), bottleMl: z.number().positive().max(5000).optional(), dosing: DosingIn.optional().nullable() }).optional().nullable() });
+  /** The allergy check needs to know what is in it: a generic, a drug group, or a person saying there is no drug to check. */
+  const needsGeneric = (m: { generic?: string | null; allergyClass?: string | null; noAllergyGroup?: boolean | null }) => { if (!m.generic?.trim() && !m.allergyClass?.trim() && !m.noAllergyGroup) throw new HttpError(400, 'NEEDS_GENERIC'); };
+  const freeBarcode = async (tx: any, t: string, barcode: string | null | undefined, self?: string) => {
+    if (!barcode) return;
+    const other = (await tx.select({ id: medicine.id, name: medicine.name }).from(medicine).where(and(eq(medicine.tenantId, t), eq(medicine.barcode, barcode)))).find((m: any) => m.id !== self);
+    if (other) throw new HttpError(409, 'DUPLICATE_BARCODE', { name: other.name });
+  };
   route(app, 'post', '/admin/medicines', null, async (req, tx) => { stockOrConfig(req);
     const b = MedIn.parse(req.body);
     const dup = await tx.select({ id: medicine.id }).from(medicine).where(and(eq(medicine.tenantId, req.ctx.tenantId), sql`lower(${medicine.name}) = ${b.name.toLowerCase()}`, sql`coalesce(${medicine.strength},'') = ${b.strength ?? ''}`)).limit(1);
     if (dup.length) throw new HttpError(409, 'DUPLICATE', { what: 'medicine' });
+    needsGeneric(b); await freeBarcode(tx, req.ctx.tenantId, b.barcode);
     return (await tx.insert(medicine).values({ ...b, tenantId: req.ctx.tenantId }).returning())[0];
   });
   // the doctor sets the dosing from the pad, without the right to change stock or prices
@@ -354,6 +362,10 @@ export function adminRoutes(app: FastifyInstance) {
     const { reason, ...set } = sent(MedIn.partial().parse(req.body), req.body);
     const t = req.ctx.tenantId; const id = (req.params as any).id;
     const cur = await tx.select().from(medicine).where(and(eq(medicine.id, id), eq(medicine.tenantId, t))).then((r) => r[0]);
+    // asked only when what the check reads is being changed: an old record with a gap can still be repriced or marked inactive
+    const changed = (k: 'name' | 'generic' | 'allergyClass' | 'noAllergyGroup') => set[k] !== undefined && String(set[k] || '').trim().toLowerCase() !== String((cur as any)?.[k] || '').trim().toLowerCase();
+    if (cur && (['name', 'generic', 'allergyClass', 'noAllergyGroup'] as const).some(changed)) needsGeneric({ ...cur, ...set });
+    if (cur && set.barcode !== cur.barcode) await freeBarcode(tx, t, set.barcode, id);
     if (cur && await medicineUsed(tx, t, id)) {
       const n = (x: string | null | undefined) => (x ?? '').trim().toLowerCase();
       // strength is often part of the name ("Doxycycline 100 mg"): a changed number or unit there is a strength change

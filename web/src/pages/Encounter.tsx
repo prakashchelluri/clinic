@@ -1,19 +1,19 @@
-import { DateInput } from '../controls';
-import { Fragment, lazy, Suspense, useEffect, useRef, useState, type ReactNode } from 'react';
+import { DateInput, Select } from '../controls';
+import { Fragment, lazy, Suspense, useEffect, useId, useRef, useState, type ReactNode } from 'react';
 import { createPortal } from 'react-dom';
 import { useQuery, useMutation } from '@tanstack/react-query';
 import { useNavigate, useParams, useOutletContext, useSearchParams } from 'react-router';
 import { get, patch, post, qc, ApiError, errText } from '../api';
 import { can } from '../App';
 import { LayoutTemplate, Save, Eraser, History as HistoryIcon, CalendarDays, Calculator, HeartPulse, ClipboardList, Activity, Stethoscope, ScanSearch, Pill, MessageSquareText, FlaskConical, TestTubes, CalendarClock, Syringe, NotebookPen, ArrowRightLeft, Camera, FolderOpen, PenLine, FileText, type LucideIcon } from 'lucide-react';
-import { BackButton, Chip, Drawer, Empty, Floating, fmtTime, Icon, Modal, MoreMenu, Skeleton, Tabs, fmtDate, money, toast, NumInput, ask } from '../ui';
+import { BackButton, Chip, Drawer, Empty, Floating, fmtTime, Icon, Modal, MoreMenu, Skeleton, Tabs, fmtDate, money, toast, NumInput, ask, LoadError } from '../ui';
 import { type Pkg, fullPrice } from '../packages';
 import { openPrint } from '../printPreview';
 import { EncounterModal, UploadButton, asList, joinList } from '../encounterDetail';
 import { usePhotos, PhotoCapture, PhotoCompare, RemovePhoto } from '../photos';
 import { DoseDrawer } from '../dosing';
 import { parseRxLine, qtyFor, autoDose, doseFor, ageText, parseDuration, parseAfter, afterText } from '../rxLine';
-import { allergyHit, rxProblems, needsReason, pregnancyFlag, firstName, type Override } from '../rxSafety';
+import { allergyHit, rxProblems, rxMeds, needsReason, pregnancyFlag, firstName, type Override } from '../rxSafety';
 import { PrintRx } from './PrintRx';
 import { FlagChips, CarefulBanner } from '../flags';
 import { useTemplates, suggests, norm, uniq, type Tmpl, type TmplKind } from '../templates';
@@ -124,10 +124,11 @@ function SearchLine({ placeholder, options = [], onAdd, invalid, autoFocus, sets
     ...common.slice(0, Math.max(0, SUG - sets.length)).map((o) => ({ key: `c:${o}`, label: o, group: commonTitle, run: () => { onAdd(o); done(); } })),
   ];
   const items = q ? hits : sug;
+  const listId = useId(); const shown = items.length > 0 && !shut;
   return (
     <div ref={box} className="relative mt-2" data-invalid={invalid || undefined}>
       <Icon name="search" className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-muted" />
-      <input aria-label={placeholder} autoFocus={autoFocus} className={`input w-full !rounded-[8px] !py-2 !pl-9 ${invalid ? '!outline-2 !outline-rose/70' : ''}`} placeholder={placeholder} value={v} data-search role="combobox" aria-expanded={items.length > 0 && !shut}
+      <input aria-label={placeholder} autoFocus={autoFocus} className={`input w-full !rounded-[8px] !py-2 !pl-9 ${invalid ? '!outline-2 !outline-rose/70' : ''}`} placeholder={placeholder} value={v} data-search role="combobox" aria-expanded={shown} aria-autocomplete="list" aria-controls={shown ? listId : undefined} aria-activedescendant={shown && sel >= 0 ? `${listId}-${sel}` : undefined}
         onClick={() => { setOpen(true); setShut(false); }} onBlur={() => setOpen(false)}
         onChange={(e) => { setV(e.target.value); setShut(false); setSel(-1); }}
         onKeyDown={(e) => { if (e.altKey || e.ctrlKey || e.metaKey) return; /* the pad's shortcuts */
@@ -136,9 +137,9 @@ function SearchLine({ placeholder, options = [], onAdd, invalid, autoFocus, sets
           else if (e.key === 'Enter') { e.preventDefault(); if (sel >= 0 && items[sel]) items[sel].run(); else if (q) add(hits[0] && hits[0].label.toLowerCase().startsWith(q) ? hits[0].label : v); }
           else if (e.key === 'Escape') { if (v || open) e.preventDefault(); setV(''); setSel(-1); setOpen(false); } }} />
       <Floating anchor={box} open={items.length > 0 && !shut} onClose={() => { setShut(true); setOpen(false); }} width={box.current?.offsetWidth ?? 320} align="left">
-        <div className="p-1" role="listbox" aria-label={placeholder}>{items.map((o, k) => <Fragment key={o.key}>
+        <div className="p-1" role="listbox" id={listId} aria-label={placeholder}>{items.map((o, k) => <Fragment key={o.key}>
           {o.group && o.group !== items[k - 1]?.group && <div className="px-2.5 pb-1 pt-2 text-[11px] font-semibold uppercase tracking-wider text-muted first:pt-1">{o.group}</div>}
-          <button type="button" role="option" aria-selected={k === sel} className={`flex w-full items-center gap-2 rounded-[4px] px-2.5 py-2 text-left text-[13px] font-medium hover:bg-paper-2 ${k === sel ? 'bg-paper-2' : ''}`} onMouseDown={(e) => e.preventDefault()} onClick={o.run}>
+          <button type="button" role="option" id={`${listId}-${k}`} aria-selected={k === sel} className={`flex w-full items-center gap-2 rounded-[4px] px-2.5 py-2 text-left text-[13px] font-medium hover:bg-paper-2 ${k === sel ? 'bg-paper-2' : ''}`} onMouseDown={(e) => e.preventDefault()} onClick={o.run}>
             <span className="min-w-0 flex-1 truncate">{o.label}</span>{o.hint && <span className="shrink-0 text-[11.5px] font-normal text-muted">{o.hint}</span>}</button></Fragment>)}</div>
       </Floating>
     </div>
@@ -207,16 +208,17 @@ function Combo({ value, options, onChange, placeholder, label, className, disabl
   const q = value.trim().toLowerCase();
   const list = (typed && q ? options.filter((o) => o.toLowerCase().includes(q)) : options).slice(0, 40);
   const pick = (o: string) => { onChange(o); setOpen(false); setTyped(false); setSel(-1); };
+  const listId = useId(); const shown = open && !disabled && list.length > 0;
   return (
     <div ref={box} className="min-w-0">
-      <input id={id} aria-label={label} role="combobox" aria-expanded={open && list.length > 0} autoComplete="off" className={className} placeholder={placeholder} value={value} disabled={disabled}
+      <input id={id} aria-label={label} role="combobox" aria-expanded={shown} aria-autocomplete="list" aria-controls={shown ? listId : undefined} aria-activedescendant={shown && sel >= 0 ? `${listId}-${sel}` : undefined} autoComplete="off" className={className} placeholder={placeholder} value={value} disabled={disabled}
         onFocus={() => { setOpen(true); setTyped(false); setSel(-1); }} onClick={() => setOpen(true)} onBlur={() => setTimeout(() => setOpen(false), 150)}
         onChange={(e) => { onChange(e.target.value); setTyped(true); setOpen(true); setSel(-1); }}
         onKeyDown={(e) => { if (e.altKey || e.ctrlKey || e.metaKey) return; if (e.key === 'ArrowDown') { e.preventDefault(); setOpen(true); setSel((s) => Math.min(list.length - 1, s + 1)); } else if (e.key === 'ArrowUp') { e.preventDefault(); setSel((s) => Math.max(-1, s - 1)); } else if (e.key === 'Enter' && open && sel >= 0 && list[sel]) { e.preventDefault(); pick(list[sel]); } else if (e.key === 'Escape' || e.key === 'Tab') setOpen(false); }} />
       {/* above the page, not inside the card: a card's glass would hide a list that runs past its foot */}
       <Floating anchor={box} open={open && !disabled && list.length > 0} onClose={() => setOpen(false)} width={Math.max(220, box.current?.offsetWidth ?? 0)} align="left">
-        <div className="max-h-64 overflow-y-auto p-1" role="listbox" aria-label={label}>
-          {list.map((o, k) => <button key={o} type="button" role="option" aria-selected={o === value} className={`flex w-full items-center gap-2 rounded-[4px] px-2.5 py-1.5 text-left text-[13px] hover:bg-paper-2 ${k === sel ? 'bg-paper-2' : ''} ${o === value ? 'font-bold' : 'font-medium'}`} onMouseDown={(e) => e.preventDefault()} onClick={() => pick(o)}><span className="min-w-0 flex-1 truncate">{o}</span>{detail?.(o) && <span className="shrink-0 text-[11px] text-muted">{detail(o)}</span>}</button>)}
+        <div className="max-h-64 overflow-y-auto p-1" role="listbox" id={listId} aria-label={label}>
+          {list.map((o, k) => <button key={o} type="button" role="option" id={`${listId}-${k}`} aria-selected={o === value} className={`flex w-full items-center gap-2 rounded-[4px] px-2.5 py-1.5 text-left text-[13px] hover:bg-paper-2 ${k === sel ? 'bg-paper-2' : ''} ${o === value ? 'font-bold' : 'font-medium'}`} onMouseDown={(e) => e.preventDefault()} onClick={() => pick(o)}><span className="min-w-0 flex-1 truncate">{o}</span>{detail?.(o) && <span className="shrink-0 text-[11px] text-muted">{detail(o)}</span>}</button>)}
         </div>
       </Floating>
     </div>
@@ -236,15 +238,16 @@ function AdvicePicker({ options, have, onToggle, sets = [] }: { options: string[
   const [q, setQ] = useState(''); const [open, setOpen] = useState(false); const box = useRef<HTMLDivElement>(null);
   const list = options.filter((o) => !q.trim() || o.toLowerCase().includes(q.trim().toLowerCase()));
   const add = (x: string) => { if (!have.includes(x)) onToggle(x); setQ(''); };
+  const listId = useId();
   const custom = q.trim() && !options.some((o) => o.toLowerCase() === q.trim().toLowerCase()) && !have.includes(q.trim()) ? q.trim() : null;
   return (
     <div ref={box} className="relative mt-2">
       <Icon name="search" className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-muted" />
-      <input aria-label="Search advices" data-search className={`input w-full !rounded-[8px] !py-2 !pl-9 ${PH}`} placeholder="Search advices" value={q} role="combobox" aria-expanded={open}
+      <input aria-label="Search advices" data-search className={`input w-full !rounded-[8px] !py-2 !pl-9 ${PH}`} placeholder="Search advices" value={q} role="combobox" aria-expanded={open} aria-haspopup="dialog" aria-controls={open ? listId : undefined}
         onFocus={() => setOpen(true)} onClick={() => setOpen(true)} onChange={(e) => { setQ(e.target.value); setOpen(true); }}
         onKeyDown={(e) => { if (e.altKey || e.ctrlKey || e.metaKey) return; if (e.key === 'Enter') { e.preventDefault(); const x = custom ?? list.find((o) => !have.includes(o)); if (x) add(x); } else if (e.key === 'Escape') { setOpen(false); } }} />
       <Floating anchor={box} open={open && (list.length > 0 || !!custom || (!q && sets.length > 0))} onClose={() => { setOpen(false); setQ(''); }} width={box.current?.offsetWidth ?? 360} align="left">
-        <div className="p-1.5">
+        <div className="p-1.5" role="dialog" id={listId} aria-label="Advices">
           {!q && sets.length > 0 && <><div className="px-2 pb-1 pt-0.5 text-[11px] font-semibold uppercase tracking-wider text-muted">Suggested for this patient</div>
             {sets.map((x) => <button key={x.label} type="button" className="flex w-full items-center gap-2 rounded-[4px] px-2.5 py-1.5 text-left text-[13px] font-medium hover:bg-paper-2" onMouseDown={(e) => e.preventDefault()} onClick={x.pick}><span className="min-w-0 flex-1 truncate">{x.label}</span>{x.hint && <span className="text-[11.5px] font-normal text-muted">{x.hint}</span>}</button>)}</>}
           <div className="px-2 pb-1 pt-0.5 text-[11px] font-semibold uppercase tracking-wider text-muted">{q ? 'Search results' : 'Advices'}</div>
@@ -500,7 +503,9 @@ export function Encounter() {
   };
   const saveTpl = useMutation({ mutationFn: (name: string) => post('/rx-templates', { name, data, prescription: cleanRx(), recommendations: recs }), onSuccess: (r: any) => { qc.invalidateQueries({ queryKey: ['rx-templates'] }); toast(`Saved as template “${r.name}”`); }, onError: (e) => toast(errText(e), 'err') });
 
-  if (enc.isError) return <div className="card anim-fade-in mx-auto mt-10 max-w-lg"><Empty icon="search" title="This consultation can't be opened" hint="It may not exist, or it belongs to another clinic. Open it again from Today or the patient's record." /></div>;
+  if (!enc.data && enc.error instanceof ApiError && [400, 403, 404].includes(enc.error.status)) return <div className="card anim-fade-in mx-auto mt-10 max-w-lg"><Empty icon="search" title="This consultation can't be opened" hint="It may not exist, or it belongs to another clinic. Open it again from Today or the patient's record." /></div>;
+  const failed = [enc, timeline].filter((x) => x.isError && !x.data);
+  if (failed.length) return <div className="card anim-fade-in mx-auto mt-10 max-w-lg"><LoadError what="this consultation" onRetry={() => failed.forEach((x) => void x.refetch())} /></div>;
   if (!enc.data || !timeline.data) return <div className="card"><Skeleton rows={5} /></div>;
   const e = enc.data; const p = e.patient; const held = e.status === 'awaiting_reports'; const readOnly = e.status === 'completed' || (held && !canFinish);
   const testRecs: any[] = e.recommendations.filter((r: any) => r.kind === 'investigation' && r.status !== 'cancelled'); const testsIn = testRecs.filter((r: any) => r.status === 'done').length; const testsOpen = testRecs.length > testsIn;
@@ -556,11 +561,12 @@ export function Encounter() {
   };
   // the medicine name plus its generic when the catalogue has one, so a brand is caught by what it is
   const medOf = (i: RxItem) => meds.find((m: any) => m.id && m.id === i.medicineId);
-  const medText = (i: RxItem) => `${i.name} ${medOf(i)?.generic ?? ''} ${medOf(i)?.allergyClass ?? ''}`;
+  const checked = (xs: RxItem[]) => rxMeds(xs, meds, e.prescription); // exactly what the server reads at Finish
+  const medText = (i: RxItem) => { const m = checked([i])[0]; return `${m.name} ${m.generic ?? ''} ${m.allergyClass ?? ''}`; };
   const allergyWarnings = rx.filter((i) => i.name).map((i) => [i.name, allergyHit(p.allergies, medText(i))] as const).filter(([, w]) => w);
   const pregnant = pregnancyFlag(p.history);
   // allergy, same medicine twice, pregnancy, interactions; the serious ones stop Finish until the doctor gives a reason (the server checks the same)
-  const problems = isDoctor ? rxProblems(rx.filter((i) => i.name).map((i) => ({ name: i.name, generic: medOf(i)?.generic, allergyClass: medOf(i)?.allergyClass })), { name: firstName(p.fullName), allergies: p.allergies, pregnant }) : [];
+  const problems = isDoctor ? rxProblems(checked(rx.filter((i) => i.name)), { name: firstName(p.fullName), allergies: p.allergies, pregnant }) : [];
   const warnings = problems.map((x) => x.text);
   const allOverrides: Override[] = Array.isArray(data.overrides) ? data.overrides : [];
   const unanswered = needsReason(problems, allOverrides);
@@ -700,7 +706,7 @@ export function Encounter() {
         {syms.map((s, i) => <Row key={s.name + i} label={s.name} onRemove={readOnly ? null : () => setSyms(syms.filter((_, j) => j !== i))}>
           <b className="rx-name">{s.name}</b>
           <input aria-label={`${s.name}: since`} className={`cell-in !w-28 ${PH}`} placeholder="Since" maxLength={30} value={s.since ?? ''} disabled={readOnly} onChange={(ev) => setSyms(syms.map((x, j) => (j === i ? { ...x, since: ev.target.value } : x)))} />
-          <select aria-label={`${s.name}: severity`} className="cell-in !w-32" value={s.severity ?? ''} disabled={readOnly} onChange={(ev) => setSyms(syms.map((x, j) => (j === i ? { ...x, severity: ev.target.value || undefined } : x)))}><option value="">Severity</option>{SEVERITIES.map((sv) => <option key={sv}>{sv}</option>)}</select>
+          <Select aria-label={`${s.name}: severity`} className="cell-in !w-32" value={s.severity ?? ''} disabled={readOnly} onChange={(ev) => setSyms(syms.map((x, j) => (j === i ? { ...x, severity: ev.target.value || undefined } : x)))}><option value="">Severity</option>{SEVERITIES.map((sv) => <option key={sv}>{sv}</option>)}</Select>
           <input aria-label={`${s.name}: note`} className={`cell-in !flex-[2_1_140px] ${PH}`} placeholder="Note" maxLength={120} value={s.note ?? ''} disabled={readOnly} onChange={(ev) => setSyms(syms.map((x, j) => (j === i ? { ...x, note: ev.target.value } : x)))} />
         </Row>)}
         {!readOnly && <SearchLine autoFocus={!matchMedia('(pointer: coarse)').matches} placeholder="Start typing a symptom · “itching 2 weeks”" options={symField?.options ?? []} invalid={!!err('complaint', 'chief_complaint')} onAdd={(t) => smartAdd(t, 'symptom')} sets={setsFor('symptom')} common={notHave(symField?.options ?? [], syms.map((x) => x.name))} />}
@@ -711,7 +717,7 @@ export function Encounter() {
         {dxs.map((d, i) => <Row key={d.name} label={d.name} onRemove={readOnly ? null : () => setDxs(dxs.filter((_, j) => j !== i))}>
           <b className="rx-name">{d.name}</b>
           <input aria-label={`${d.name}: since`} className={`cell-in !w-28 ${PH}`} placeholder="Since" maxLength={30} value={d.since ?? ''} disabled={readOnly} onChange={(ev) => setDxs(dxs.map((x, j) => (j === i ? { ...x, since: ev.target.value || undefined } : x)))} />
-          <select aria-label={`${d.name}: status`} className="cell-in !w-36" value={d.status ?? ''} disabled={readOnly} onChange={(ev) => setDxs(dxs.map((x, j) => (j === i ? { ...x, status: ev.target.value || undefined } : x)))}><option value="">Status</option>{[...DX_STATUS, ...(d.status && !DX_STATUS.includes(d.status) ? [d.status] : [])].map((st) => <option key={st}>{st}</option>)}</select>
+          <Select aria-label={`${d.name}: status`} className="cell-in !w-36" value={d.status ?? ''} disabled={readOnly} onChange={(ev) => setDxs(dxs.map((x, j) => (j === i ? { ...x, status: ev.target.value || undefined } : x)))}><option value="">Status</option>{[...DX_STATUS, ...(d.status && !DX_STATUS.includes(d.status) ? [d.status] : [])].map((st) => <option key={st}>{st}</option>)}</Select>
           <input aria-label={`${d.name}: notes`} className={`cell-in !flex-[2_1_140px] ${PH}`} placeholder="Notes" maxLength={120} value={d.note ?? ''} disabled={readOnly} onChange={(ev) => setDxs(dxs.map((x, j) => (j === i ? { ...x, note: ev.target.value || undefined } : x)))} />
         </Row>)}
         {!readOnly && <SearchLine placeholder="Search diagnosis" options={uniq([...(dxField?.options ?? []), ...DX_OPTIONS])} invalid={!!err('assessment', 'diagnosis')} onAdd={(t) => smartAdd(t, 'diagnosis')} sets={setsFor('diagnosis')} common={notHave([...(dxField?.options ?? []), ...DX_OPTIONS], dxs.map((x) => x.name))} />}
@@ -758,6 +764,7 @@ export function Encounter() {
         </table>
       </div>}
       {!readOnly && <SearchLine placeholder='Search medicines by name · or type the line “itra 100 1-0-1 7d after food”' options={offered.map((m: any) => m.name)} invalid={bad('medicines')} onAdd={(t) => smartAdd(t, 'medicine')} sets={setsFor('medicine')} common={notHave((freqRx.data ?? []).map((x) => x.name), rx.map((x) => x.name))} commonTitle="Often prescribed" />}
+      <div className="mt-2 text-xs text-muted">Checks common allergies and interactions only. It is not a full drug database.</div>
       {leaflets.length > 0 && <div className="mt-2 flex flex-wrap items-center gap-1.5 text-xs text-muted"><span>{p.noWhatsapp ? 'Not sent: the patient asked for no WhatsApp — print it instead:' : 'Sent with the Rx on WhatsApp:'}</span>{leaflets.map((m: any) => <Chip key={m.id} tone="sage">{m.name}: how to use</Chip>)}</div>}
     </Card> : null,
     advice: isDoctor ? <Card key="advice" id="advice" title="Advices" meta="standard lines print in Telugu too" actions={cardActs('advice')}>
@@ -966,7 +973,7 @@ export function Encounter() {
       {testRecs.length > 0 && <div className="mb-2 text-[13px] font-semibold text-muted">Tests from this visit</div>}
       <LabResultsCard ordered={testRecs.map((r: any) => ({ id: r.id, name: r.notes ?? 'Test', done: r.status === 'done', note: data.plan?.testNotes?.[r.notes] }))} patientId={p.id} encounterId={id!} recIds={recIds} params={cfg?.labParams ?? []} readOnly={readOnly} printOut={printOut} onPrintOut={(v) => set('labs', 'printOutOfRangeOnly', v)} docs={myDocs} />
       <div className="mb-2 mt-5 flex items-center gap-2 border-t border-line pt-4"><span className="text-[13px] font-semibold text-muted">Other files</span><span className="text-[12.5px] text-muted">scans, letters, older reports</span><span className="ml-auto" />{can(perms, 'document.write') && <UploadButton patientId={p.id} encounterId={id} label="Upload" onDone={() => qc.invalidateQueries({ queryKey: ['documents', p.id] })} />}</div>
-      {otherFiles.length ? <ReportList docs={otherFiles} patientId={p.id} encounterId={readOnly ? undefined : id} who={p.fullName} /> : <div className="text-[13px] text-muted">No other files.</div>}
+      {docs.isError && !docs.data ? <LoadError what="the files" onRetry={() => void docs.refetch()} /> : otherFiles.length ? <ReportList docs={otherFiles} patientId={p.id} encounterId={readOnly ? undefined : id} who={p.fullName} /> : <div className="text-[13px] text-muted">No other files.</div>}
       <div className="modal-foot"><span className="mr-auto text-[13px] text-muted">Values, reports and files save straight away</span><button type="button" className="btn btn-primary" onClick={() => setSide(null)}>Done</button></div></> },
     canvas: { title: 'Canvas', brief: canvases.length ? canvases.map((c) => c.name).join(', ') : null, width: 'max-w-2xl', body: () => <><Suspense fallback={<Skeleton rows={3} />}><CanvasDrawer canvases={canvases} onChange={(xs) => setData((d) => ({ ...d, canvases: xs }))} patientId={p.id} encounterId={id!} readOnly={readOnly} /></Suspense><div className="modal-foot"><span className="mr-auto text-[13px] text-muted">Saves with the pad</span><button type="button" className="btn btn-primary" onClick={() => setSide(null)}>Done</button></div></> },
   };
@@ -1053,6 +1060,9 @@ export function Encounter() {
         {setNote && !readOnly && (setNote.includes('Not added:')
           ? createPortal(<div className="fixed inset-x-0 bottom-20 z-50 mx-auto w-fit max-w-[90vw] rounded-[12px] border border-line bg-amber-soft px-4 py-2.5 text-[12.5px] text-amber shadow-lg" role="status">{setNote}</div>, document.body)
           : <div className="rounded-[12px] bg-amber-soft px-4 py-2.5 text-[12.5px] text-amber anim-fade-in" role="status">{setNote}</div>)}
+        {/* a list that did not load must not read as "none yet" */}
+        {[sets, tpls].some((x) => x.isError && !x.data) && <LoadError what="the templates" onRetry={() => { void sets.refetch(); void tpls.refetch(); }} />}
+        {[enc, timeline].some((x) => x.isError) && <div className="rounded-[12px] bg-amber-soft px-4 py-2.5 text-[12.5px] text-amber" role="status">Couldn't refresh this consultation. What you see may be out of date. <button type="button" className="font-semibold underline" onClick={() => { void enc.refetch(); void timeline.refetch(); }}>Retry</button></div>}
         {/* allergy, pregnancy and interaction: above the pad in every layout, not only beside the medicines table */}
         {warnings.length > 0 && !readOnly && <div className="rounded-[12px] bg-rose-soft px-4 py-2.5 text-[12.5px] text-rose anim-fade-in" role="alert"><b>Check the prescription.</b> {warnings.join(' ')} {unanswered.length ? 'Finish asks for a reason.' : problems.some((x) => x.serious) ? 'Reason given.' : ''}</div>}
         {restore && !readOnly && <div className="flex flex-wrap items-center gap-x-3 gap-y-1.5 rounded-[12px] bg-amber-soft px-4 py-2.5 text-[12.5px] text-amber anim-fade-in" role="alert"><span><b>This computer has a newer copy of this pad</b> that did not reach the server.</span>
@@ -1117,7 +1127,7 @@ export function Encounter() {
       {tab === 'photos' && <div className="card anim-fade-up">
         {thenNow && <button className="mb-2 grid w-full max-w-md grid-cols-2 gap-1.5" onClick={() => setCompare(thenNow)} aria-label="Compare first and latest photo">{thenNow.map((x, k) => <span key={x.id} className="relative block aspect-square overflow-hidden rounded-lg bg-paper-2"><img src={`/api/documents/${x.id}/file`} alt={`${k ? 'Latest' : 'First'} ${x.area ?? ''}`} className="h-full w-full object-cover" /><span className="absolute bottom-1 left-1 rounded-md bg-black/55 px-1.5 text-[10px] font-semibold text-white">{fmtDate(x.takenAt)}</span></span>)}</button>}
         {ph.length > 0 && <div className="mb-2 grid grid-cols-4 gap-1.5 sm:grid-cols-6">{ph.slice(0, 12).map((x) => <div key={x.id} className="relative"><img src={`/api/documents/${x.id}/file`} alt={x.area ?? 'photo'} className="aspect-square w-full rounded-lg object-cover" />{can(perms, 'document.write') && <RemovePhoto photo={x} patientId={p.id} className="absolute right-1.5 top-1.5" />}</div>)}</div>}
-        {ph.length === 0 && <div className="mb-2 text-xs text-muted">No photos yet.</div>}
+        {photos.isError && !photos.data ? <LoadError what="the photos" onRetry={() => void photos.refetch()} /> : ph.length === 0 && <div className="mb-2 text-xs text-muted">No photos yet.</div>}
         {can(perms, 'document.write') && !readOnly && <button className="btn btn-sm" onClick={() => setCapture(true)}><Icon name="spark" className="h-3.5 w-3.5" />Take photo</button>}
       </div>}
 
