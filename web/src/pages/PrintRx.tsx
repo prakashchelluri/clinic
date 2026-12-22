@@ -4,6 +4,7 @@ import { useParams } from 'react-router';
 import { get } from '../api';
 import { joinList } from '../encounterDetail';
 import { ageText } from '../rxLine';
+import { Paper, rxPaper } from '../paper';
 
 const CELL = 'border border-gray-700 px-1.5 py-1 align-top';
 /** "Label: value" on its own line. */
@@ -14,14 +15,14 @@ const List = ({ label, items, local }: { label: string; items: string[]; local?:
 
 /** A5 prescription. Fields follow the Telemedicine Practice Guidelines minimum: doctor, reg no, patient, date, items.
  *  What prints is the clinic's Print settings (sections on or off, language, out-of-range results only), not what shows on the pad. */
-export function PrintRx({ id: idProp, embed = false, mode: modeProp }: { id?: string; embed?: boolean; mode?: 'results' } = {}) {
+export function PrintRx({ id: idProp, embed = false, mode: modeProp, data, page = !embed }: { id?: string; embed?: boolean; mode?: 'results'; data?: any; page?: boolean } = {}) {
   const params = useParams(); const id = idProp ?? params.id;
   // results: the short sheet after the reports are in (results, diagnosis, anything added), not the whole prescription again
   const results = (modeProp ?? (new URLSearchParams(location.search).get('mode') as any)) === 'results';
-  const q = useQuery({ queryKey: ['print', id], queryFn: () => get(`/encounters/${id}/print`) });
+  const q = useQuery({ queryKey: ['print', id], queryFn: () => get(`/encounters/${id}/print`), enabled: !data }); // data: the sample in Settings › Printing
   useEffect(() => { if (!embed && q.data && new URLSearchParams(location.search).get('auto') !== '0') setTimeout(() => window.print(), 400); }, [q.data]);
-  if (!q.data) return <div className="p-8">Loading…</div>;
-  const e = q.data; const p = e.patient; const d = e.data ?? {};
+  const e = data ?? q.data;
+  if (!e) return <div className="p-8">Loading…</div>; const p = e.patient; const d = e.data ?? {};
   const pr = e.printRx ?? { lang: 'te+en', outOfRangeOnly: true, vitals: ['weight_kg', 'bp'] };
   const padOn = (k: string) => (e.pad ?? []).find((s: any) => s.key === k)?.print ?? true;
   const on = (k: string) => (results ? !['symptoms', 'exam', 'history', 'vitals', 'tests'].includes(k) : true) && padOn(k);
@@ -60,18 +61,21 @@ export function PrintRx({ id: idProp, embed = false, mode: modeProp }: { id?: st
   if (!allergies.length && p.allergies) allergies.push(p.allergies);
   const followups = plans.filter((r: any) => r.kind === 'followup' && on('followup'));
   const procs = plans.filter((r: any) => r.kind !== 'followup' && on('procedures'));
+  const paper = rxPaper(e.clinic); const own = paper.head !== 'app';
+  // the doctor's name and registration come off only when the letterhead already carries them
+  const doctorOn = e.doctor && (!own || paper.show.doctor);
+  const doctorBlock = doctorOn && <><div className="font-semibold">{e.doctor.name}</div><div>{e.doctor.qualification}</div><div>Reg. No. {e.doctor.regNo}</div></>;
   return (
-    <div className="relative mx-auto bg-white text-black p-8 print:p-6" style={{ width: '148mm', minHeight: '210mm', fontSize: '12px', fontFamily: 'Inter, sans-serif' }}>
+    <Paper paper={paper} page={page}>
       {draft && <div aria-label="Draft, not signed" className="pointer-events-none absolute inset-0 flex items-center justify-center overflow-hidden"><div className="whitespace-nowrap font-bold uppercase" style={{ transform: 'rotate(-35deg)', fontSize: '44px', color: 'rgba(200,0,0,0.18)', border: '4px solid rgba(200,0,0,0.18)', padding: '4px 16px' }}>Draft — not signed</div></div>}
-      {!embed && <style>{`@page { size: A5; margin: 8mm } html, body { background: white !important; }`}</style>}
-      <div className="flex justify-between border-b-2 border-black pb-2">
+      {own ? (doctorBlock && <div className="pb-1">{doctorBlock}</div>) : <div className="flex justify-between border-b-2 border-black pb-2">
         <div className="flex items-start gap-3">{e.clinic.logoUrl && <img src={e.clinic.logoUrl} alt="" className="h-14 max-w-[120px] object-contain" />}<div><div className="text-xl font-bold" style={{ fontFamily: '"Source Serif 4", Georgia, serif' }}>{e.clinic.name}</div><div>{e.clinic.address}</div>{e.clinic.phone && <div>Ph: {e.clinic.phone}</div>}</div></div>
-        <div className="text-right">{e.doctor && <><div className="font-semibold">{e.doctor.name}</div><div>{e.doctor.qualification}</div><div>Reg. No. {e.doctor.regNo}</div></>}</div>
-      </div>
+        <div className="text-right">{doctorBlock}</div>
+      </div>}
       {/* who and when: label and value, two columns, ruled above and below (Tatva's layout) */}
       <div className="grid grid-cols-2 gap-x-6 py-2.5 border-b border-black" style={{ lineHeight: 1.6 }}>
-        <div><div><b>Patient name &amp; ID:</b> {p.fullName}, {p.patientNo}</div><div><b>Age / Gender:</b> {[age, p.sex].filter(Boolean).join(', ') || '—'}</div>{p.locality && <div><b>Address:</b> {p.locality}</div>}</div>
-        <div><div><b>Date &amp; time:</b> {date}{!results && time ? ` ${time}` : ''}</div><div><b>Mobile no.:</b> {p.phone ?? '—'}</div><div>{results ? <><b>Results review</b> of the Rx dated {new Date(e.completedAt ?? e.createdAt).toLocaleDateString('en-IN', { day: '2-digit', month: 'short', year: 'numeric' })}</> : <><b>OP no.:</b> {e.visit?.opNumber ?? '—'}</>}</div></div>
+        <div><div><b>Patient name &amp; ID:</b> {p.fullName}, {p.patientNo}</div><div><b>Age / Gender:</b> {[age, p.sex].filter(Boolean).join(', ') || '—'}</div>{paper.show.address && p.locality && <div><b>Address:</b> {p.locality}</div>}</div>
+        <div><div><b>Date &amp; time:</b> {date}{!results && time ? ` ${time}` : ''}</div>{paper.show.contact && <div><b>Mobile no.:</b> {p.phone ?? '—'}</div>}<div>{results ? <><b>Results review</b> of the Rx dated {new Date(e.completedAt ?? e.createdAt).toLocaleDateString('en-IN', { day: '2-digit', month: 'short', year: 'numeric' })}</> : paper.show.contact && <><b>OP no.:</b> {e.visit?.opNumber ?? '—'}</>}</div></div>
       </div>
       <div className="pt-1">
         {on('vitals') && vitals.length > 0 && <Field label="Vitals">{vitals.map(([k, v]: [string, any]) => `${vLabel[k]?.[0] ?? k} ${v}${vLabel[k]?.[1] ?? ''}`).join(' · ')}</Field>}
@@ -108,8 +112,8 @@ export function PrintRx({ id: idProp, embed = false, mode: modeProp }: { id?: st
       {on('referral') && d.referral?.to && <Field label="Referred to">{line([d.referral.to, d.referral.speciality])}{d.referral.reason ? ` — ${d.referral.reason}` : ''}</Field>}
       {followups.length > 0 && <div className="mt-3 inline-block rounded border border-gray-500 px-3 py-1.5">{followups.map((r: any) => <div key={r.id}><b>Follow-up:</b> {r.dueOn ? new Date(`${r.dueOn}T00:00:00`).toLocaleDateString('en-IN', { weekday: 'short', day: 'numeric', month: 'short', year: 'numeric' }) : 'as advised'}{d.plan?.followupNote ? ` — ${d.plan.followupNote}` : ''}</div>)}</div>}
       {(e.amendments ?? []).length > 0 && <div className="mt-3 border-t border-black pt-1 text-[11px]">{e.amendments.map((a: any, k: number) => <div key={k}><b>Amended on {new Date(a.at).toLocaleDateString('en-IN', { day: '2-digit', month: 'short', year: 'numeric' })}:</b> {a.reason}</div>)}</div>}
-      <div className="mt-16 flex justify-between items-end"><div className="text-[10px] text-gray-600">{e.clinic.footer}</div>{draft ? <div className="text-[11px] font-semibold text-red-700">Draft — not signed</div> : <div className="w-48 text-center">{e.doctor?.signatureUrl && <img src={e.doctor.signatureUrl} alt="Doctor's signature" className="mx-auto mb-1 h-12 max-w-full object-contain" />}<div className="border-t border-black pt-1">Signature</div></div>}</div>
+      <div className="mt-16 flex justify-between items-end"><div className="text-[10px] text-gray-600">{e.clinic.footer}</div>{draft ? <div className="text-[11px] font-semibold text-red-700">Draft — not signed</div> : paper.show.signature && <div className="w-48 text-center">{e.doctor?.signatureUrl && <img src={e.doctor.signatureUrl} alt="Doctor's signature" className="mx-auto mb-1 h-12 max-w-full object-contain" />}<div className="border-t border-black pt-1">Signature</div></div>}</div>
       {!embed && <button className="no-print btn mt-6" onClick={() => window.print()}>Print</button>}
-    </div>
+    </Paper>
   );
 }

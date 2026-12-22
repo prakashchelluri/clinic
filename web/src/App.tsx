@@ -4,6 +4,7 @@ import { useQuery } from '@tanstack/react-query';
 import { useMe, useConfig, post, get, patch, qc, ApiError, clearOfflineCache } from './api';
 import { useOffline } from './offline';
 import { Avatar, Icon, NoAccess, ToastHost, useScrollLock, useOnline, PageSearchCtx, revealTheme } from './ui';
+import { PaidHost } from './paid';
 import { CommandPalette, createActions } from './palette';
 import { ScheduleProcedure } from './pages/Worklist';
 import { NewBooking } from './pages/Booking';
@@ -265,6 +266,7 @@ export function App() {
       {params.get('book') === '1' && c('appointment.write') && cfg.data && <NewBooking cfg={cfg.data} me={me.data} initialPatient={params.get('patient') ? { id: params.get('patient')!, name: params.get('pname') ?? 'this patient' } : undefined} initialDay={params.get('day') ?? undefined} initialDoc={params.get('doc') ?? undefined} onClose={closeBook} onDone={() => { refreshBookings(); const rec = params.get('rec'); if (rec) patch(`/worklist/${rec}`, { status: 'scheduled' }).then(() => qc.invalidateQueries({ queryKey: ['worklist'] }), () => {}); closeBook(); }} />}
       <CommandPalette open={palette} onClose={() => setPalette(false)} can={c} />
       <ToastHost />
+      <PaidHost />
     </div>
   );
 }

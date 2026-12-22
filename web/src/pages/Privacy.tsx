@@ -1,3 +1,4 @@
+import { Select } from '../controls';
 import { useState } from 'react';
 import { useMutation, useQuery } from '@tanstack/react-query';
 import { useNavigate, useOutletContext } from 'react-router';
@@ -153,7 +154,7 @@ export function AuditLog() {
         {canDownload && <button className="btn" disabled={!rows.length} onClick={download}><Icon name="download" className="h-4 w-4" />Download</button>}</div>
       <div className="flex flex-wrap items-center gap-2">
         <Filter icon="calendar" value={days} onChange={setDays} options={[{ value: '1', label: 'Today' }, { value: '7', label: 'Last 7 days' }, { value: '30', label: 'Last 30 days' }, { value: '365', label: 'Last year' }]} />
-        <select aria-label="Staff" className="input !w-auto !py-2" value={userId} onChange={(e) => setUserId(e.target.value)}><option value="">All staff</option>{(users.data ?? []).map((u: any) => <option key={u.id} value={u.id}>{u.name}</option>)}</select>
+        <Select aria-label="Staff" className="input !w-auto !py-2" value={userId} onChange={(e) => setUserId(e.target.value)}><option value="">All staff</option>{(users.data ?? []).map((u: any) => <option key={u.id} value={u.id}>{u.name}</option>)}</Select>
         <div className="relative">
           {patient ? <span className="toggle-opt on">{patient.fullName}<button aria-label="Clear patient" className="ml-1" onClick={() => { setPatient(null); setPq(''); }}><Icon name="x" className="inline h-3 w-3" /></button></span>
             : null}

@@ -1,5 +1,6 @@
 // The pharmacy side of a procedure session: its asks show on the Counter as cards marked "Procedure · No bill";
 // opening one issues the items off stock (the batch that expires first, or the one picked). No bill, no payment.
+import { Select } from './controls';
 import { useEffect, useState } from 'react';
 import { useMutation, useQuery } from '@tanstack/react-query';
 import { get, post, qc, errText } from './api';
@@ -50,9 +51,9 @@ export function IssueSupplies({ sessionId, canIssue, onClose }: { sessionId: str
                     return (
                       <div key={l.medicineId} className="grid grid-cols-1 items-center gap-2 px-4 py-2.5 text-[13.5px] sm:grid-cols-[minmax(0,1fr)_210px_60px_80px]">
                         <span><b className="font-semibold">{l.name}</b><span className="block text-[12px] text-muted">{st?.onHand ?? 0} in stock</span></span>
-                        {a.status === 'asked' ? <select className="input" aria-label={`${l.name} batch`} value={x?.batchId ?? ''} disabled={!canIssue} onChange={(e) => setPick((p) => ({ ...p, [k]: { ...p[k], batchId: e.target.value } }))}>
+                        {a.status === 'asked' ? <Select className="input" aria-label={`${l.name} batch`} value={x?.batchId ?? ''} disabled={!canIssue} onChange={(e) => setPick((p) => ({ ...p, [k]: { ...p[k], batchId: e.target.value } }))}>
                           {(st?.batches ?? []).length === 0 && <option value="">No stock</option>}
-                          {(st?.batches ?? []).map((b: any) => <option key={b.id} value={b.id}>{b.batchNo} · exp {new Date(b.expiry + 'T00:00:00').toLocaleDateString('en-IN', { month: 'short', year: 'numeric' })} · {b.qty}</option>)}</select> : <span />}
+                          {(st?.batches ?? []).map((b: any) => <option key={b.id} value={b.id}>{b.batchNo} · exp {new Date(b.expiry + 'T00:00:00').toLocaleDateString('en-IN', { month: 'short', year: 'numeric' })} · {b.qty}</option>)}</Select> : <span />}
                         <span className="text-muted">Asked {l.qty}</span>
                         {a.status === 'asked' ? <input className="input" aria-label={`${l.name} quantity to issue`} inputMode="numeric" disabled={!canIssue} value={x?.qty ?? ''} onChange={(e) => setPick((p) => ({ ...p, [k]: { ...p[k], qty: e.target.value.replace(/\D/g, '') } }))} /> : <span />}
                       </div>); })}

@@ -1,3 +1,4 @@
+import { DateInput } from './controls';
 import { useState } from 'react';
 import { useMutation, useQuery } from '@tanstack/react-query';
 import { del, errText, get, post, qc, today } from './api';
@@ -70,7 +71,7 @@ export function ChangeMyDay({ practitionerId, name, initialKind = 'late', initia
         {todayOnly ? <div className="text-[13.5px]"><span className="text-muted">Today</span> · {dayLabel(day)}{ws.length ? <span className="text-muted"> · hours {fmtTime(first!)}–{fmtTime(last!)}</span> : null}</div>
           : <div className="flex flex-wrap items-center gap-2 text-[13.5px]">
             <label className="text-muted" htmlFor="dc-day">{kind === 'away' ? 'Which day?' : 'Day'}</label>
-            <input id="dc-day" type="date" min={today()} className="input !w-auto !py-1.5" value={day} onChange={(e) => e.target.value >= today() && setDay(e.target.value)} />
+            <DateInput id="dc-day" min={today()} className="input !w-auto !py-1.5" value={day} onChange={(e) => e.target.value >= today() && setDay(e.target.value)} />
             <span className="text-muted">{cal.isLoading ? '…' : ws.length ? `hours ${fmtTime(first!)}–${fmtTime(last!)}` : 'not working'}</span>
           </div>}
 

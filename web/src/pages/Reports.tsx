@@ -1,3 +1,4 @@
+import { DateInput, Select } from '../controls';
 import { useEffect, useState, type ReactNode } from 'react';
 import { keepPreviousData, useQuery } from '@tanstack/react-query';
 import { Link, useOutletContext, useSearchParams } from 'react-router';
@@ -98,7 +99,7 @@ export function Reports() {
         <PageHeader title="Reports" subtitle={subtitle}>
           {d?.doctors && d.doctors.length > 1 && <Filter<string> icon="users" value={doctor} onChange={(v) => set({ doctor: v })} options={[{ value: '', label: 'All doctors' }, ...d.doctors.map((x: any) => ({ value: x.id, label: x.name }))]} />}
           <Filter<Range> icon="calendar" value={range} onChange={(v) => set({ r: v === '30d' ? null : v, ...(v === 'pick' ? { from, to } : { from: null, to: null }) })} options={RANGES} />
-          {range === 'pick' && <span className="flex items-center gap-1.5"><input type="date" aria-label="From" className="input !w-auto !py-1.5" value={from} max={to} onChange={(e) => e.target.value && set({ from: e.target.value })} /><span className="text-muted">to</span><input type="date" aria-label="To" className="input !w-auto !py-1.5" value={to} min={from} max={today()} onChange={(e) => e.target.value && set({ to: e.target.value })} /></span>}
+          {range === 'pick' && <span className="flex items-center gap-1.5"><DateInput aria-label="From" className="input !w-auto !py-1.5" value={from} max={to} onChange={(e) => e.target.value && set({ from: e.target.value })} /><span className="text-muted">to</span><DateInput aria-label="To" className="input !w-auto !py-1.5" value={to} min={from} max={today()} onChange={(e) => e.target.value && set({ to: e.target.value })} /></span>}
           {me?.privacy?.canExport && d && <button className="btn" onClick={() => csvFor[tab]?.()}><Icon name="download" className="h-4 w-4" />Download</button>}
         </PageHeader>
         {q.isError ? <LoadError onRetry={() => q.refetch()} /> : !d ? <Skeleton rows={4} /> : (
@@ -206,7 +207,7 @@ function DailyReport() {
       <PageHeader title="Daily report" subtitle={dayLabel}>
         <div className="flex items-center gap-1 card !p-1 no-print">
           <button className="btn btn-ghost btn-icon" aria-label="Previous day" onClick={() => d && setDay(d.prevDay)}><Icon name="chevL" /></button>
-          <input type="date" className="input !w-auto !border-0 !shadow-none !py-1.5 text-center" value={day} onChange={(e) => setDay(e.target.value)} />
+          <DateInput className="input !w-auto !border-0 !shadow-none !py-1.5 text-center" value={day} onChange={(e) => setDay(e.target.value)} />
           <button className="btn btn-ghost btn-icon" aria-label="Next day" onClick={() => d && setDay(d.nextDay)}><Icon name="chevR" /></button>
         </div>
         {can(perms, 'fees.see') && can(perms, 'report.daily') && <Segmented<'daily' | 'eod'> value={view} onChange={setView} options={[{ value: 'daily', label: 'Daily report' }, { value: 'eod', label: 'End of day' }]} />}
@@ -308,15 +309,15 @@ function ReportDrawer({ r, c, onClose }: { r: (typeof REPORTS)[number]; c: Catal
   };
   const label = (s: string) => <div className="mb-1.5 text-xs font-semibold uppercase tracking-wide text-muted">{s}</div>;
   const select = (value: string, set: (v: string) => void, opts: { value: string; label: string }[], name: string) =>
-    <select aria-label={name} className="input" value={value} onChange={(e) => set(e.target.value)}>{opts.map((o) => <option key={o.value} value={o.value}>{o.label}</option>)}</select>;
+    <Select aria-label={name} className="input" value={value} onChange={(e) => set(e.target.value)}>{opts.map((o) => <option key={o.value} value={o.value}>{o.label}</option>)}</Select>;
   return (
     <Drawer title={r.title} subtitle={`${r.group} report`} width="max-w-md" onClose={onClose}>
       <div className="space-y-5">
         {r.types && <div>{label('Report type')}<Segmented value={type} onChange={setType} options={r.types} /></div>}
-        {r.kind === 'daily' ? <div>{label('Date')}<input type="date" aria-label="Date" className="input" value={day} max={today()} onChange={(e) => e.target.value && setDay(e.target.value)} /></div> : (
+        {r.kind === 'daily' ? <div>{label('Date')}<DateInput aria-label="Date" className="input" value={day} max={today()} onChange={(e) => e.target.value && setDay(e.target.value)} /></div> : (
           <div>{label('Period')}
             {select(range, (v) => setRange(v as Range), RANGES, 'Period')}
-            {range === 'pick' && <div className="mt-2 flex items-center gap-2"><input type="date" aria-label="From" className="input" value={pick.from} max={pick.to} onChange={(e) => e.target.value && setPick({ ...pick, from: e.target.value })} /><span className="text-muted">to</span><input type="date" aria-label="To" className="input" value={pick.to} min={pick.from} max={today()} onChange={(e) => e.target.value && setPick({ ...pick, to: e.target.value })} /></div>}
+            {range === 'pick' && <div className="mt-2 flex items-center gap-2"><DateInput aria-label="From" className="input" value={pick.from} max={pick.to} onChange={(e) => e.target.value && setPick({ ...pick, from: e.target.value })} /><span className="text-muted">to</span><DateInput aria-label="To" className="input" value={pick.to} min={pick.from} max={today()} onChange={(e) => e.target.value && setPick({ ...pick, to: e.target.value })} /></div>}
             <div className="mt-1.5 text-xs text-muted">{fmtDate(from)}{from !== to ? ` to ${fmtDate(to)}` : ''}</div>
           </div>)}
         {r.doctor && c.doctors.length > 1 && <div>{label('Doctor')}{select(doctor, setDoctor, [{ value: '', label: 'All doctors' }, ...c.doctors.map((d) => ({ value: d.id, label: d.name }))], 'Doctor')}</div>}

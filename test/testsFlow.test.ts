@@ -72,7 +72,7 @@ test('reports: sent to the doctor, reviewed in the consultation (Keep open / Com
   const b = await consult('Flow In Consult', ['CBC', 'LFT']);
   [o] = await orders(b.pid);
   await values(b.pid, b.enc, o.tests.find((t: any) => t.name === 'CBC'), 'Hb 9.1');
-  const pad = async (extra: object) => { const e = (await doc('GET', `/encounters/${b.enc}`)).body; return doc('PATCH', `/encounters/${b.enc}`, { data: e.data, prescription: e.prescription, recommendations: e.recommendations.filter((r: any) => r.kind !== 'investigation'), ...extra }); };
+  const pad = async (extra: object) => { const e = (await doc('GET', `/encounters/${b.enc}`)).body; return doc('PATCH', `/encounters/${b.enc}`, { data: e.data, prescription: e.prescription, recommendations: e.recommendations, ...extra }); }; // as the pad does: open tests are sent back with their ids
   assert.equal((await pad({ reviewed: true })).status, 200, 'Keep open for the rest');
   [o] = await orders(b.pid);
   assert.equal(o.state, 'partial', 'LFT still to come');
@@ -100,4 +100,26 @@ test('reports: sent to the doctor, reviewed in the consultation (Keep open / Com
 
   // 4. nothing about reports on Calls
   assert.ok(!(await desk('GET', '/followups')).body.rows.some((r: any) => r.kind === 'report'));
+});
+
+test('a test added after the reports keeps the consultation open, once, and it is not marked as seen', async () => {
+  const doc = await as('owner@demo.clinic'); const desk = await as('reception@demo.clinic');
+  const cfg = (await doc('GET', '/config')).body; const cat = cfg.feeCategories.find((c: any) => c.code === 'GEN') ?? cfg.feeCategories[0];
+  const pid = (await desk('POST', '/patients?force=1', { fullName: 'Flow More Tests', phone: '9000010013' })).body.id;
+  const v = await desk('POST', '/visits', { patientId: pid, feeCategoryCode: cat.code, details: {}, idempotencyKey: `more-${Date.now()}`, payment: cat.amountPaise > 0 ? { method: 'cash', amountPaise: cat.amountPaise } : undefined });
+  const enc = (await doc('POST', `/visits/${v.body.id}/encounter`)).body.id;
+  await doc('PATCH', `/encounters/${enc}`, { data: { complaint: { chief_complaint: 'hair fall', site: ['Scalp'] }, assessment: { diagnosis: 'Telogen effluvium', severity: 'Mild' } }, recommendations: [{ kind: 'investigation', notes: 'CBC' }], complete: true });
+  const e = (await doc('GET', `/encounters/${enc}`)).body;
+  const save = (complete: boolean) => doc('PATCH', `/encounters/${enc}`, { data: e.data, prescription: e.prescription, recommendations: [...e.recommendations, { kind: 'investigation', notes: 'Serum ferritin', orderNo: 1 }], complete });
+  await save(false); // the pad autosaves, still without an id for the new line
+  const r = await save(true);
+  assert.equal(r.body.status, 'awaiting_reports');
+  assert.equal(r.body.recommendations.filter((x: any) => x.kind === 'investigation').length, 2, 'not doubled');
+  const orders = (await desk('GET', '/orders')).body.orders.filter((o: any) => o.patient.id === pid);
+  const added = orders.find((o: any) => o.tests[0].name === 'Serum ferritin');
+  assert.equal(added.state, 'pending'); assert.equal(added.tests[0].reviewedAt, null); assert.ok(added.held);
+  // next time round nothing is new: Complete closes it
+  const again = (await doc('GET', `/encounters/${enc}`)).body;
+  const done = await doc('PATCH', `/encounters/${enc}`, { data: again.data, prescription: again.prescription, recommendations: again.recommendations, complete: true });
+  assert.equal(done.body.status, 'completed');
 });

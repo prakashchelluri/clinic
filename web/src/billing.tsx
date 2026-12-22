@@ -1,3 +1,4 @@
+import { DateInput, Select } from './controls';
 import { Fragment, useEffect, useState } from 'react';
 import { useMutation, useQuery } from '@tanstack/react-query';
 import { useOutletContext } from 'react-router';
@@ -5,6 +6,8 @@ import { get, post, qc, errText } from './api';
 import { can } from './App';
 import { Chip, Empty, Icon, Modal, MoneyInput, MoreMenu, Section, Stat, Tabs, ask, fmtDate, money, toPaise, toast } from './ui';
 import { printReceipt, printWindow } from './invoices';
+import { docPaper, headHtml, pageHtml, signHtml } from './paperHtml';
+import { showPaid } from './paid';
 import { TakePayment, BILL_KEYS, moneyErr } from './takePayment';
 
 const esc = (s: unknown) => String(s ?? '').replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]!));
@@ -19,7 +22,6 @@ const DOC_CSS = `body{font:13px system-ui,-apple-system,Segoe UI,sans-serif;marg
   .who{display:flex;justify-content:space-between;gap:16px;border-bottom:1px solid #ccc;padding-bottom:8px;font-size:12.5px;line-height:1.6}
   table{width:100%;border-collapse:collapse;margin-top:10px}th{background:#F3F1EC;text-align:left;font-size:11px;letter-spacing:.04em;text-transform:uppercase;padding:7px 6px}td{padding:7px 6px;border-bottom:1px solid #eee}.r{text-align:right}
   .sum{margin-left:auto;width:340px;margin-top:10px}.sum div{display:flex;justify-content:space-between;padding:4px 0}.b{font-weight:700;border-top:1px solid #ccc;padding-top:7px!important}.g{color:#2E6B4F}.red{color:#A02A17}.x{text-decoration:line-through;color:#8A8D88}`;
-const head = (c: any) => `<div>${c.print?.logoUrl ? `<img src="${esc(c.print?.logoUrl)}" alt="" style="display:block;height:44px;max-width:150px;object-fit:contain;margin-bottom:6px">` : ''}<h1>${esc(c.name)}</h1><div class="s">${esc(c.print?.address ?? '')}${c.print?.phone ? ' · ' + esc(c.print.phone) : ''}${c.gstin ? ' · GSTIN ' + esc(c.gstin) : ''}</div></div>`;
 export const refreshBills = () => [...BILL_KEYS, 'bills', 'advance'].forEach((k) => qc.invalidateQueries({ queryKey: [k] }));
 const when = (at: string) => new Date(at).toLocaleString('en-IN', { day: 'numeric', month: 'short', year: 'numeric', hour: 'numeric', minute: '2-digit' });
 
@@ -33,10 +35,11 @@ export function invoiceHtml(v: any) {
   const kept = Math.max(0, moved - (v.refunds ?? []).reduce((s: number, r: any) => s + r.amountPaise, 0));
   const line = (p: any) => p.kind === 'advance' ? `Paid from advance · ${esc(fmtDate(p.at))}` : p.kind === 'moved' ? `Kept as advance · ${esc(fmtDate(p.at))}`
     : `Paid ${esc(MODE[p.method] ?? p.method)}${p.reference ? ' · ' + esc(p.reference) : ''}${p.receiptNo ? ' · ' + esc(p.receiptNo) : ''} · ${esc(fmtDate(p.at))}`;
-  return `<!doctype html><meta charset="utf-8"><title>${esc(v.invoiceNo)}</title><style>${DOC_CSS}</style>
-  <div class="hd">${head(v.clinic)}</div>
+  const paper = docPaper(v.clinic.print, 'invoice');
+  return pageHtml(paper, v.invoiceNo, DOC_CSS, `
+  <div class="hd">${headHtml(paper, v.clinic.name, v.clinic.print, [g && 'GSTIN ' + v.clinic.gstin])}</div>
   <div class="t">${g ? 'Tax Invoice' : 'Bill of Supply'}</div>
-  <div class="who"><div>Patient: <b>${esc(v.patient.fullName)}</b><br>Patient ID: ${esc(v.patient.patientNo)}<br>${v.patient.ageYears || v.patient.sex ? `Age / sex: ${esc([v.patient.ageYears ? v.patient.ageYears + 'y' : '', v.patient.sex ?? ''].filter(Boolean).join(', '))}<br>` : ''}${v.patient.phone ? 'Mobile: ' + esc(v.patient.phone) : ''}</div>
+  <div class="who"><div>Patient: <b>${esc(v.patient.fullName)}</b><br>Patient ID: ${esc(v.patient.patientNo)}<br>${paper.show.patient && (v.patient.ageYears || v.patient.sex) ? `Age / sex: ${esc([v.patient.ageYears ? v.patient.ageYears + 'y' : '', v.patient.sex ?? ''].filter(Boolean).join(', '))}<br>` : ''}${paper.show.patient && v.patient.phone ? 'Mobile: ' + esc(v.patient.phone) : ''}</div>
   <div class="r">Invoice no: <b>${esc(v.invoiceNo)}</b><br>Date: ${esc(when(v.createdAt))}<br>Status: <b>${esc(st)}</b></div></div>
   <table><tr><th>#</th><th>Item</th><th class="r">Price</th><th class="r">Discount</th>${g ? '<th class="r">GST</th>' : ''}<th class="r">Amount</th></tr>
   ${v.rows.map((r: any, i: number) => { const off = ['cancelled', 'waived'].includes(r.status); return `<tr><td>${i + 1}</td><td>${esc(r.description)}${off ? ` <span class="s">(${esc(r.status)}${r.reason ? ': ' + esc(r.reason) : ''})</span>` : ''}${r.discountPaise && r.discountReason ? `<div class="s">Discount: ${esc(r.discountReason)}</div>` : ''}</td><td class="r${off ? ' x' : ''}">${esc(money(r.listPaise))}</td><td class="r">${r.discountPaise ? '−' + esc(money(r.discountPaise)) : '—'}</td>${g ? `<td class="r">${pctOf(r.taxRateBp)}</td>` : ''}<td class="r${off ? ' x' : ''}">${esc(money(r.amountPaise))}</td></tr>`; }).join('')}</table>
@@ -51,7 +54,7 @@ export function invoiceHtml(v: any) {
   ${kept ? `<div class="s"><span>Kept as advance for the next visit</span><span>−${esc(money(kept))}</span></div>` : ''}
   <div class="b g"><span>Paid on this invoice</span><span>${esc(money(v.paidPaise))}</span></div>
   ${v.duePaise ? `<div class="b red"><span>Due</span><span>${esc(money(v.duePaise))}</span></div>` : ''}${v.waitingOffPaise ? `<div class="s"><span>Of which a discount awaiting approval</span><span>${esc(money(v.waitingOffPaise))}</span></div>` : ''}</div>`}
-  <p class="s" style="margin-top:22px">${g ? 'Prices include GST.' : 'Not registered for GST, so no tax is charged on this bill.'} ${esc(v.clinic.print?.footer ?? '')}</p>`;
+  <p class="s" style="margin-top:22px">${g ? 'Prices include GST.' : 'Not registered for GST, so no tax is charged on this bill.'} ${esc(paper.footer || (v.clinic.print?.footer ?? ''))}</p>${signHtml(paper, v.clinic.name)}`);
 }
 
 /** The refund slip as it prints (under GST it is the credit note, and says so in one line): the invoice it comes off, each item and amount at
@@ -63,15 +66,16 @@ export function creditNoteHtml(n: any) {
     n.toAdvancePaise ? `<div class="s"><span>Kept as advance for the next visit</span><span>${esc(money(n.toAdvancePaise))}</span></div>` : '',
     !n.refundNo && !n.toAdvancePaise ? `<div class="s"><span>No longer due</span><span>${esc(money(n.totalPaise))}</span></div>` : ''].join('');
   const title = n.refundNo || n.toAdvancePaise ? 'Refund' : 'Bill adjustment';
-  return `<!doctype html><meta charset="utf-8"><title>${esc(n.creditNo)}</title><style>${DOC_CSS}</style>
-  <div class="hd">${head(n.clinic)}</div><div class="t">${title}${g ? '<div class="s" style="font-weight:400">Credit note under GST</div>' : ''}</div>
-  <div class="who"><div>Patient: <b>${esc(n.patient.fullName)}</b><br>Patient ID: ${esc(n.patient.patientNo)}${n.patient.phone ? '<br>Mobile: ' + esc(n.patient.phone) : ''}</div>
+  const paper = docPaper(n.clinic.print, 'invoice');
+  return pageHtml(paper, n.creditNo, DOC_CSS, `
+  <div class="hd">${headHtml(paper, n.clinic.name, n.clinic.print, [g && 'GSTIN ' + n.clinic.gstin])}</div><div class="t">${title}${g ? '<div class="s" style="font-weight:400">Credit note under GST</div>' : ''}</div>
+  <div class="who"><div>Patient: <b>${esc(n.patient.fullName)}</b><br>Patient ID: ${esc(n.patient.patientNo)}${paper.show.patient && n.patient.phone ? '<br>Mobile: ' + esc(n.patient.phone) : ''}</div>
   <div class="r">${g ? 'GST ref' : 'Ref'}: <b>${esc(n.creditNo)}</b><br>Date: ${esc(when(n.createdAt))}<br>Against ${g ? 'Tax Invoice' : 'invoice'}: <b>${esc(n.invoiceNo)}</b> of ${esc(fmtDate(n.invoiceAt))}</div></div>
   <table><tr><th>#</th><th>Item</th>${g ? '<th class="r">GST</th>' : ''}<th class="r">Amount</th></tr>${n.lines.map((l: any, i: number) => `<tr><td>${i + 1}</td><td>${esc(l.what)}</td>${g ? `<td class="r">${pctOf(l.taxRateBp)}</td>` : ''}<td class="r">${esc(money(l.amountPaise))}</td></tr>`).join('')}</table>
   <div class="sum"><div class="b"><span>Off the bill</span><span>${esc(money(n.totalPaise))}</span></div>
   ${g ? n.gst.rates.map((x: any) => x.rateBp ? `<div class="s"><span>Taxable value reversed at ${pctOf(x.rateBp)} ${esc(money(x.taxablePaise))} · CGST ${x.rateBp / 200}%</span><span>${esc(money(x.cgstPaise))}</span></div><div class="s"><span>SGST ${x.rateBp / 200}%</span><span>${esc(money(x.sgstPaise))}</span></div>` : `<div class="s"><span>Exempt</span><span>${esc(money(x.taxablePaise))}</span></div>`).join('') : ''}
   ${money_}</div>
-  <p class="s" style="margin-top:18px">${esc(plainReason(n.reason))}${g ? '. Prices include GST.' : ''}</p>`;
+  <p class="s" style="margin-top:18px">${esc(plainReason(n.reason))}${g ? '. Prices include GST.' : ''}</p>${signHtml(paper, n.clinic.name)}`);
 }
 
 /** Print an invoice, or a refund slip, in its own window. */
@@ -226,7 +230,7 @@ function RefundForm({ b, closed, onClose }: { b: any; closed: boolean; onClose: 
           {closed && <div className="rounded-lg bg-rose-soft px-3 py-2 text-[13px] text-rose">Today has been closed: no money can be given back today. Keep it as advance, or give it back tomorrow.</div>}
           <div className="space-y-2">{parts.map((p, i) => <div key={i} className="space-y-1.5">
             <div className="grid grid-cols-[110px_minmax(0,1fr)_28px] items-center gap-1.5">
-              <select className="input !px-2" aria-label={`Refund by, line ${i + 1}`} value={p.method} onChange={(e) => set(i, { method: e.target.value as RPart['method'] })}>{(['cash', 'upi', 'card', 'bank'] as const).map((m) => <option key={m} value={m}>{MODE[m]}</option>)}</select>
+              <Select className="input !px-2" aria-label={`Refund by, line ${i + 1}`} value={p.method} onChange={(e) => set(i, { method: e.target.value as RPart['method'] })}>{(['cash', 'upi', 'card', 'bank'] as const).map((m) => <option key={m} value={m}>{MODE[m]}</option>)}</Select>
               <MoneyInput value={p.amount} label={`Refund by ${MODE[p.method]}`} onChange={(v) => set(i, { amount: v })} />
               {parts.length > 1 ? <button type="button" className="btn btn-ghost btn-sm !px-1.5" aria-label="Remove this refund line" onClick={() => setParts(parts.filter((_, j) => j !== i))}><Icon name="x" className="h-3.5 w-3.5" /></button> : <span />}
             </div>
@@ -281,7 +285,7 @@ export function RecordPayment({ patientId, patientName, dues, dayClosed, onClose
     go.mutate();
   };
   const go = useMutation({ mutationFn: () => post(`/patients/${patientId}/payments`, { amountPaise: paise, method: mode, reference: mode !== 'cash' ? ref.trim() || undefined : undefined, lender: mode === 'emi' ? lender.trim() || undefined : undefined, idempotencyKey: key }),
-    onSuccess: (r: any) => { refreshBills(); toast(`${money(paise)} ${MODE[mode]} from ${patientName.split(' ')[0]}${r.keptAsAdvancePaise ? ` · ${money(r.keptAsAdvancePaise)} to the advance` : ''}`, 'ok', r.receiptNo ? { label: 'Receipt', run: () => printReceipt(r.receiptNo) } : undefined); onClose(); },
+    onSuccess: (r: any) => { refreshBills(); showPaid({ receiptNo: r.receiptNo, note: r.keptAsAdvancePaise ? `${money(r.keptAsAdvancePaise)} to the advance` : '' }); onClose(); },
     onError: (e) => toast(moneyErr(e), 'err') });
   return (
     <Modal title="Pay what is due or keep on account" subtitle={`${patientName} · money not for one item`} onClose={onClose} width="max-w-md">
@@ -333,13 +337,13 @@ export function BillingHistory({ patientId, patientName }: { patientId: string; 
   const q = useQuery({ queryKey: ['bills', 'account', patientId], queryFn: () => get(`/patients/${patientId}/account`) });
   const [viewing, setViewing] = useState<string | null>(null); const [refundingBill, setRefundingBill] = useState<any>(null); const [collecting, setCollecting] = useState<any>(null);
   const [open, setOpen] = useState<null | 'invoice' | 'payment' | 'refund'>(null);
-  const t = q.data?.totals; const rows: Act[] = q.data?.activity ?? [];
+  const t = q.data?.totals; const rows: Act[] = (q.data?.activity ?? []).filter((r: Act) => r.type !== 'credit'); // a credit note shows on its invoice, as the amount and its discount line
   const dues = rows.filter((r) => r.type === 'invoice' && r.collectablePaise > 0).sort((a, b) => String(a.at).localeCompare(String(b.at))).map((r) => ({ invoiceNo: r.invoiceNo, duePaise: r.collectablePaise }));
   const Fig = ({ label, value, tone = '' }: { label: string; value: string; tone?: string }) => <div><div className="text-[12.5px] text-muted">{label}</div><b className={`text-[18px] tabular-nums ${tone}`}>{value}</b></div>;
   const balance = t ? <>{(t.duePaise > 0 || !t.advancePaise) && <div><div className="text-[12.5px] text-muted">Due</div><b className={`text-[18px] tabular-nums ${t.duePaise ? 'text-amber' : ''}`}>{money(t.duePaise)}</b>{t.waitingOffPaise > 0 && <div className="text-xs text-muted">{money(t.waitingOffPaise)} of it is a discount awaiting approval</div>}</div>}
     {(t.advancePaise > 0 || !t.duePaise) && <Fig label="Advance" value={money(t.advancePaise)} tone={t.advancePaise ? 'text-sage' : ''} />}</> : null;
   const payHow = (p: any) => `${p.modes.map((m: any) => `${MODE[m.method] ?? m.method}${m.reference ? ` ${m.reference}` : ''}`).join(' + ')}${p.receiptNo ? ` · ${p.receiptNo}` : ''}`;
-  const detail = (r: Act) => r.type === 'invoice' ? <><div className="font-semibold">{r.invoiceNo} · {r.items.join(', ')}</div><div className="text-xs text-muted">{[r.status === 'cancelled' ? 'Cancelled' : !r.amountPaise ? 'No charge' : r.paidPaise ? `${money(r.paidPaise)} paid${r.payments?.length === 1 ? ` · ${payHow(r.payments[0])}` : ''}` : 'nothing paid yet', r.fromAdvancePaise ? `${money(r.fromAdvancePaise)} of it from the advance` : '', r.creditedPaise ? `${money(r.creditedPaise)} refunded or removed` : '', r.waitingOffPaise ? `${money(r.waitingOffPaise)} discount awaiting approval` : ''].filter(Boolean).join(' · ')}</div></>
+  const detail = (r: Act) => r.type === 'invoice' ? <><div className="font-semibold">{r.invoiceNo} · {r.items.join(', ')}</div><div className="text-xs text-muted">{[r.status === 'cancelled' ? 'Cancelled' : !r.amountPaise ? 'No charge' : r.paidPaise ? `${money(r.paidPaise)} paid${r.payments?.length === 1 ? ` · ${payHow(r.payments[0])}` : ''}` : 'nothing paid yet', r.fromAdvancePaise ? `${money(r.fromAdvancePaise)} of it from the advance` : '', r.waitingOffPaise ? `${money(r.waitingOffPaise)} discount awaiting approval` : ''].filter(Boolean).join(' · ')}</div></>
     : r.type === 'payment' ? <><div>{r.receiptNo ?? 'Payment'} · {r.modes.map((m: any) => `${MODE[m.method] ?? m.method}${m.reference ? ` ${m.reference}` : ''}`).join(' + ')}</div><div className="text-xs text-muted">{[r.invoices.length ? `Paid ${r.invoices.join(', ')}` : '', r.toAdvancePaise ? `${money(r.toAdvancePaise)} to the advance` : ''].filter(Boolean).join(' · ')}</div></>
     : r.type === 'refund' ? <><div>{r.receiptNo ?? 'Refund'} · {MODE[r.methods[0]] ?? r.methods[0]}{/^(.+?) · Refund:/.exec(String(r.note ?? ''))?.[1] ? ` ${/^(.+?) · Refund:/.exec(String(r.note))![1]}` : ''}{r.invoiceNo ? ` · on ${r.invoiceNo}` : ' · from the advance'}</div><div className="text-xs text-muted">{String(r.note ?? '').replace(/^.*Refund:?\s*(INV-\S+\s*·\s*)?/, '')}</div></>
     : r.type === 'discount' ? <><div>Discount of {money(r.amountPaise)} not given</div><div className="text-xs text-muted">{r.note}</div></>
@@ -361,13 +365,13 @@ export function BillingHistory({ patientId, patientName }: { patientId: string; 
             <td className="pl-4 whitespace-nowrap text-sm">{fmtDate(r.at)}</td>
             <td><Chip tone={TYPE[r.type][1] as any}>{TYPE[r.type][0]}</Chip></td>
             <td className="max-w-[420px] text-sm">{detail(r)}</td>
-            <td className="text-right font-semibold tabular-nums">{r.type === 'invoice' && r.status === 'cancelled' ? <s className="font-normal text-muted">{money(r.issuedPaise)}</s> : r.type === 'discount' ? <s className="font-normal text-muted">{money(r.amountPaise)}</s> : <>{r.type === 'refund' || r.type === 'credit' ? '−' : ''}{money(r.amountPaise)}</>}</td>
+            <td className="text-right font-semibold tabular-nums">{r.type === 'invoice' && r.status === 'cancelled' ? <s className="font-normal text-muted">{money(r.issuedPaise)}</s> : r.type === 'invoice' ? <>{money(r.paidPaise)}{r.creditedPaise > 0 && <div className="text-xs font-normal text-muted">List {money(r.issuedPaise)} · {money(r.creditedPaise)} off</div>}</> : r.type === 'discount' ? <s className="font-normal text-muted">{money(r.amountPaise)}</s> : <>{r.type === 'refund' || r.type === 'credit' ? '−' : ''}{money(r.amountPaise)}</>}</td>
             <td className="text-sm">{r.type === 'invoice' ? (r.status === 'waiting' ? <b className="text-amber">Discount awaiting approval</b> : r.duePaise ? <b className="text-amber">{money(r.duePaise)} due</b> : <span className="text-muted">{STATUS[r.status]?.[0] ?? r.status}</span>) : <span className="text-muted">{r.type === 'payment' && r.toAdvancePaise === r.amountPaise ? 'To the advance' : r.type === 'discount' ? 'Not given' : 'Done'}</span>}</td>
-            <td className="pr-4" onClick={(e) => e.stopPropagation()}><span className="flex justify-end">{r.type === 'invoice' ? <MoreMenu items={[
-              { label: 'Print', onClick: () => printInvoice(r.id) }, { label: 'Print receipt', hidden: !(r.payments?.length === 1 && r.payments[0].receiptNo), onClick: () => printReceipt(r.payments[0].receiptNo) },
+            <td className="pr-4" onClick={(e) => e.stopPropagation()}><span className="flex items-center justify-end gap-2">{r.type === 'invoice' ? <><button type="button" className="btn btn-sm" onClick={() => printInvoice(r.id)}><Icon name="print" className="h-4 w-4" />Invoice</button><MoreMenu items={[
+              { label: 'Print receipt', hidden: !(r.payments?.length === 1 && r.payments[0].receiptNo), onClick: () => printReceipt(r.payments[0].receiptNo) },
               { label: r.paidPaise > 0 ? 'Refund' : 'Remove item', hidden: !(can(perms, 'payment.refund') && r.status !== 'cancelled' && (r.amountPaise - r.creditedPaise > 0 || r.paidPaise > 0)), danger: true, onClick: () => get(`/bills/${r.id}`).then(setRefundingBill, (e) => toast(errText(e), 'err')) },
               { label: 'Cancel invoice', hidden: !(can(perms, 'payment.refund') && r.status === 'unpaid' && !r.creditedPaise), danger: true, onClick: () => cancelInvoice(r.id, r.invoiceNo) },
-            ]} /> : r.type === 'credit' ? <button type="button" className="btn btn-ghost btn-sm !px-2" aria-label={`Print refund slip of ${fmtDate(r.at)}`} onClick={() => printCreditNote(r.id)}><Icon name="print" className="h-4 w-4" /></button> : r.receiptNo ? <button type="button" className="btn btn-ghost btn-sm !px-2" aria-label={`Print receipt ${r.receiptNo}`} onClick={() => printReceipt(r.receiptNo)}><Icon name="print" className="h-4 w-4" /></button> : null}</span></td>
+            ]} /></> : r.type === 'credit' ? <button type="button" className="btn btn-ghost btn-sm !px-2" aria-label={`Print refund slip of ${fmtDate(r.at)}`} onClick={() => printCreditNote(r.id)}><Icon name="print" className="h-4 w-4" /></button> : r.receiptNo ? <button type="button" className="btn btn-ghost btn-sm !px-2" aria-label={`Print receipt ${r.receiptNo}`} onClick={() => printReceipt(r.receiptNo)}><Icon name="print" className="h-4 w-4" /></button> : null}</span></td>
           </tr>{r.type === 'invoice' && r.payments?.length > 1 && r.payments.map((p: any, i: number) => <tr key={i} className="bg-surface-2/40">
             <td className="pl-4 whitespace-nowrap text-xs text-muted">{fmtDate(p.at)}</td><td />
             <td className="pl-6 text-sm"><span className="text-muted">Part payment</span> · {payHow(p)}</td>
@@ -400,8 +404,8 @@ export function Billing() {
         <span className="mr-auto" />
         <div className="relative"><Icon name="search" className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-muted" /><input className="input !w-64 !pl-9" aria-label="Search invoices" placeholder="Patient, phone or invoice no" maxLength={60} value={term} onChange={(e) => setTerm(e.target.value)} /></div>
         <div className="flex gap-1.5">{[['Today', today, today], ['This month', monthStart, today]].map(([l, f, t]) => <button key={l} type="button" aria-pressed={from === f && to === t} className={`toggle-opt ${from === f && to === t ? 'on' : ''}`} onClick={() => preset(f, t)}>{l}</button>)}</div>
-        <label className="text-xs text-muted">From<input type="date" className="input !w-auto" value={from} max={to} onChange={(e) => e.target.value && setFrom(e.target.value)} /></label>
-        <label className="text-xs text-muted">To<input type="date" className="input !w-auto" value={to} min={from} max={today} onChange={(e) => e.target.value && setTo(e.target.value)} /></label>
+        <label className="text-xs text-muted">From<DateInput className="input !w-auto" value={from} max={to} onChange={(e) => e.target.value && setFrom(e.target.value)} /></label>
+        <label className="text-xs text-muted">To<DateInput className="input !w-auto" value={to} min={from} max={today} onChange={(e) => e.target.value && setTo(e.target.value)} /></label>
       </div>
       {!d ? <div className="text-sm text-muted">Loading…</div> : <>
         <Totals t={d.totals} />

@@ -1,3 +1,4 @@
+import { DateInput } from '../controls';
 import { useState } from 'react';
 import { today } from '../api';
 import { Icon } from '../ui';
@@ -61,7 +62,7 @@ export function BasicDetails({ value, onChange, idPrefix = 'bd', addressHint, re
   const id = (k: string) => `${idPrefix}-${k}`;
   return <>
     <div className="grid items-end gap-3.5 sm:grid-cols-[170px_minmax(0,1fr)]">
-      <div><label htmlFor={id('dob')} className="label">Date of birth</label><input id={id('dob')} type="date" className="input" min="1900-01-01" max={today()} value={value.dob}
+      <div><label htmlFor={id('dob')} className="label">Date of birth</label><DateInput startYear id={id('dob')} className="input" min="1900-01-01" max={today()} value={value.dob}
         onChange={(e) => { const d = e.target.value; onChange(d && d <= today() ? { dob: d, ...ageParts(d) } : { dob: d }); }} /></div>
       <div><Label htmlFor={id('age')} required={required}>Age</Label>
         <div className="flex items-center gap-2">

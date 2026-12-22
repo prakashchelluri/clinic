@@ -1,3 +1,4 @@
+import { DateInput, Select } from '../controls';
 import { useEffect, useState } from 'react';
 import { useQuery, useMutation } from '@tanstack/react-query';
 import { get, post, patch, today, uuid, ApiError, errText, useConfig } from '../api';
@@ -44,10 +45,10 @@ export function NewBooking({ cfg, me, initialPatient, initialDay, initialDoc, on
     <Drawer title="New booking" subtitle={initialPatient ? `For ${initialPatient.name}` : 'Pick a time, then the patient'} onClose={onClose} width="max-w-xl">
       <div className="space-y-4">
         <div className="flex flex-wrap items-center gap-2">
-          {docs.length > 1 && <select aria-label="Doctor" className="input !w-auto" value={doc} onChange={(e) => { setDoc(e.target.value); setWin(null); }}>{docs.map((p) => <option key={p.id} value={p.id}>{p.name}</option>)}</select>}
+          {docs.length > 1 && <Select aria-label="Doctor" className="input !w-auto" value={doc} onChange={(e) => { setDoc(e.target.value); setWin(null); }}>{docs.map((p) => <option key={p.id} value={p.id}>{p.name}</option>)}</Select>}
           <div className="flex items-center gap-1 card !p-1 !rounded-full">
             <button className="btn btn-ghost btn-icon" aria-label="Previous day" disabled={day <= today()} onClick={() => pickDay(shift(day, -1))}><Icon name="chevL" /></button>
-            <input type="date" aria-label="Day" min={today()} className="input !w-auto !border-0 !shadow-none !py-1.5 text-center" value={day} onChange={(e) => pickDay(e.target.value)} />
+            <DateInput aria-label="Day" min={today()} className="input !w-auto !border-0 !shadow-none !py-1.5 text-center" value={day} onChange={(e) => pickDay(e.target.value)} />
             <button className="btn btn-ghost btn-icon" aria-label="Next day" onClick={() => pickDay(shift(day, 1))}><Icon name="chevR" /></button>
           </div>
           <span className="text-sm text-muted">{dayLabel(day)}</span>
@@ -84,9 +85,9 @@ export function ProcedureCheck({ day, procedures, docs }: { day: string; procedu
     <details className="rounded-xl border border-line px-3.5 py-2.5" onToggle={(e) => setOpen((e.target as HTMLDetailsElement).open)}>
       <summary className="cursor-pointer text-sm font-medium">Patient also wants a procedure</summary>
       <div className="mt-3 space-y-2.5">
-        <select aria-label="Procedure" className="input" value={pid} onChange={(e) => setPid(e.target.value)}>
+        <Select aria-label="Procedure" className="input" value={pid} onChange={(e) => setPid(e.target.value)}>
           <option value="">Choose a procedure</option>{procedures.map((p) => <option key={p.id} value={p.id}>{p.name}</option>)}
-        </select>
+        </Select>
         {pid && av.isLoading && <Skeleton rows={1} />}
         {pid && av.isError && <div className="text-sm text-rose">Couldn’t check availability. Try again.</div>}
         {a && (a.note ? <div className="text-sm text-muted">{a.note}</div> : a.free.length ? (
@@ -180,8 +181,8 @@ export function BookForm({ session, arriveEarly, onDone, initialPatient, noCheck
       )}
       <div className="relative"><Icon name="search" className="h-4 w-4 absolute left-3.5 top-1/2 -translate-y-1/2 text-muted" /><input autoFocus aria-label="Phone number or name" className="input !pl-10" maxLength={60} placeholder="Phone number or name" value={q} onChange={(e) => { setQ(e.target.value); setPatientId(undefined); setNewOk(false); setErr(null); setAnother(false); }} /></div>
       {searchErr && <div className="rounded-xl bg-rose-soft px-3 py-2 text-sm text-rose" role="alert">{SEARCH_FAILED}</div>}
-      {!patientId && qn.length >= 3 && !searchErr && <div className="card-flat overflow-hidden max-h-44 overflow-y-auto anim-fade-up">{hits.length > 0 && <div className="px-4 pb-1 pt-2 text-xs font-semibold text-muted">Existing patients ({hits.length})</div>}{hits.map((p: any) => <button key={p.id} className="row w-full text-left" onClick={() => pickP(p)}><Avatar name={p.fullName} size="h-7 w-7 text-[10px]" /><span className="flex-1 text-sm">{whoLine(p)} <FlagChips flags={p.flags} /> <span className="text-muted text-xs">{[p.phone, p.patientNo].filter(Boolean).join(' · ')}</span></span><Icon name="chevR" className="text-muted h-4 w-4" /></button>)}
-        <button type="button" aria-pressed={newOk} className={`row w-full text-left text-sm font-semibold ${newOk ? 'bg-sage-soft text-sage' : ''}`} onClick={() => setNewOk(true)}><Icon name="plus" className="h-4 w-4" />{typedPhone ? 'Register someone new on this number' : `Register new patient “${q.trim()}”`}</button></div>}
+      {!patientId && qn.length >= 3 && !searchErr && hits.length > 0 && <div className="card-flat overflow-hidden max-h-44 overflow-y-auto anim-fade-up">{hits.length > 0 && <div className="px-4 pb-1 pt-2 text-xs font-semibold text-muted">Existing patients ({hits.length})</div>}{hits.map((p: any) => <button key={p.id} className="row w-full text-left" onClick={() => pickP(p)}><Avatar name={p.fullName} size="h-7 w-7 text-[10px]" /><span className="flex-1 text-sm">{whoLine(p)} <FlagChips flags={p.flags} /> <span className="text-muted text-xs">{[p.phone, p.patientNo].filter(Boolean).join(' · ')}</span></span><Icon name="chevR" className="text-muted h-4 w-4" /></button>)}
+        <button type="button" aria-pressed={newOk} className={`row w-full text-left text-sm font-semibold ${newOk ? 'bg-sage-soft text-sage' : ''}`} onClick={() => setNewOk(true)}><Icon name="plus" className="h-4 w-4" />{typedPhone ? 'Someone new on this number' : `Register new patient “${q.trim()}”`}</button></div>}
       {patientId ? <div className="flex items-center gap-2 text-sm bg-sage-soft text-sage rounded-xl px-3 py-2 anim-fade-in"><Icon name="check" className="h-4 w-4" />Booking for <b>{name}</b><FlagChips flags={pFlags} /><button className="btn btn-ghost btn-sm ml-auto" onClick={() => { setPatientId(undefined); setErr(null); setAnother(false); }}>Change</button></div>
         : !searchErr && <div className="grid gap-2 sm:grid-cols-[1fr_160px]">
             {typedName ? <div className="input !bg-paper text-muted">New patient: {typedName}</div>
@@ -194,7 +195,7 @@ export function BookForm({ session, arriveEarly, onDone, initialPatient, noCheck
       <input aria-label="Note" className="input" maxLength={500} placeholder="Note (optional)" value={note} onChange={(e) => setNote(e.target.value)} />
       <div className="flex flex-wrap items-center gap-x-4 gap-y-2 text-sm">
         <label className="flex items-center gap-2"><input type="checkbox" checked={repeat} onChange={(e) => setRepeat(e.target.checked)} /><Icon name="repeat" className="h-3.5 w-3.5" />Repeat</label>
-        {repeat && <span className="flex items-center gap-1.5 anim-fade-in">every<select aria-label="Repeat every" className="input !w-auto !py-1.5" value={everyWeeks} onChange={(e) => setEveryWeeks(Number(e.target.value))}>{[1, 2, 3, 4, 6, 8, 12].map((w) => <option key={w} value={w}>{w === 1 ? 'week' : `${w} weeks`}</option>)}</select>×<NumInput aria-label="Number of visits" max={26} className={`input !w-16 !py-1.5 ${repeatBad ? '!border-rose' : ''}`} value={count} onChange={(e) => setCount(e.target.value)} />visits</span>}
+        {repeat && <span className="flex items-center gap-1.5 anim-fade-in">every<Select aria-label="Repeat every" className="input !w-auto !py-1.5" value={everyWeeks} onChange={(e) => setEveryWeeks(Number(e.target.value))}>{[1, 2, 3, 4, 6, 8, 12].map((w) => <option key={w} value={w}>{w === 1 ? 'week' : `${w} weeks`}</option>)}</Select>×<NumInput aria-label="Number of visits" max={26} className={`input !w-16 !py-1.5 ${repeatBad ? '!border-rose' : ''}`} value={count} onChange={(e) => setCount(e.target.value)} />visits</span>}
         <label className="flex items-center gap-2"><input type="checkbox" checked={notify} onChange={(e) => setNotify(e.target.checked)} />Send confirmation</label>
       </div>
       {repeatBad && <div className="text-xs text-rose -mt-1">Repeat between 2 and 26 visits.</div>}

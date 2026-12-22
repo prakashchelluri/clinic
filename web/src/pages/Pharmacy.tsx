@@ -1,9 +1,11 @@
+import { DateInput, Select } from '../controls';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { useQuery, useMutation } from '@tanstack/react-query';
 import { Link, Navigate, useOutletContext, useSearchParams } from 'react-router';
 import { get, post, qc, today, fmtTime, errText, NO_WHATSAPP } from '../api';
 import { can } from '../App';
 import { openPrint } from '../printPreview';
+import { docPaper, headHtml, pageHtml, signHtml } from '../paperHtml';
 import { Chip, Drawer, Icon, Modal, Tabs, Skeleton, money, toast, MoneyInput, toPaise, NumInput, ask, fmtDate, usePageSearch } from '../ui';
 import { Inventory, type InvTab } from './pharmacyStock';
 import { RegisterTab } from './pharmacyRegister';
@@ -265,7 +267,7 @@ function Counter({ sel, pick }: { sel: string | null; pick: (rx: string | null) 
               <div className="grid gap-2 sm:grid-cols-[1.4fr_1fr_170px]">
                 <label><span className="label">Doctor's name *</span><input autoFocus className="input" maxLength={100} aria-required value={orx.doctor} onChange={(e) => setOrx({ ...orx, doctor: e.target.value })} /></label>
                 <label><span className="label">Registration number *</span><input className="input" maxLength={40} aria-required value={orx.regNo} onChange={(e) => setOrx({ ...orx, regNo: e.target.value })} /></label>
-                <label><span className="label">Prescription date *</span><input type="date" className={`input ${orx.date > today() ? '!border-rose' : ''}`} max={today()} aria-required value={orx.date} onChange={(e) => setOrx({ ...orx, date: e.target.value })} /></label>
+                <label><span className="label">Prescription date *</span><DateInput className={`input ${orx.date > today() ? '!border-rose' : ''}`} max={today()} aria-required value={orx.date} onChange={(e) => setOrx({ ...orx, date: e.target.value })} /></label>
               </div>
               <div className="mt-1.5 text-[12px] text-[#6E4D10]">These go on the bill and in the Register.</div>
             </div>}
@@ -303,7 +305,7 @@ function Counter({ sel, pick }: { sel: string | null; pick: (rx: string | null) 
                   <span className="mx-auto mb-3 grid h-10 w-10 place-items-center rounded-full bg-clay text-white"><Icon name="check" className="h-5 w-5" /></span>
                   <div className="text-[16px] font-semibold">Saved {last.invoiceNo} · {money(last.totalPaise)}</div>
                   <div className="mt-1 text-[13px] text-muted">{last.change > 0 ? <>Give change <b className="text-ink">{money(last.change)}</b>. </> : null}Ready for the next customer.</div>
-                  <div className="mt-4 flex justify-center gap-2"><button type="button" className="btn btn-sm" onClick={() => printSale(last.id)}><Icon name="print" className="h-3.5 w-3.5" />Print again<kbd className="kbd ml-1">Ctrl P</kbd></button>
+                  <div className="mt-4 flex justify-center gap-2"><button type="button" className="btn btn-sm" onClick={() => printSale(last.id)}><Icon name="print" className="h-3.5 w-3.5" />Print invoice<kbd className="kbd ml-1">Ctrl P</kbd></button>
                     {last.method !== 'split' && <button type="button" className="btn btn-sm btn-ghost" title="Wrong patient or item? Within 10 minutes: stock goes back and the money is refunded" onClick={() => setUndo(true)}><Icon name="undo" className="h-3.5 w-3.5" />Undo this bill</button>}</div>
                 </div> : <div><div className="text-[15px] font-semibold">{rx ? 'Nothing on this prescription' : 'Ready for the next customer'}</div><div className="mx-auto mt-1 max-w-[340px] text-[13px] text-muted">Pick a prescription from the queue, or type a medicine name to start a walk-in sale.</div></div>}
               </div>
@@ -329,9 +331,9 @@ function Counter({ sel, pick }: { sel: string | null; pick: (rx: string | null) 
                     <input aria-label={`Why more ${l.name} than prescribed`} className={`input !min-h-0 !w-auto flex-1 !py-1 !text-xs ${(l.overReason ?? '').trim().length < 3 ? '!border-amber' : ''}`} maxLength={120} placeholder="e.g. doctor phoned, course extended" value={l.overReason ?? ''} onChange={(e) => set(l.key, { overReason: e.target.value })} />
                   </div>}
                   {(l.batches.length > 1 && n > 0) || (l.rxItemId && !done && short > 0) ? <div className="mt-2 flex flex-wrap items-center gap-2">
-                    {l.batches.length > 1 && n > 0 && <select aria-label={`Batch for ${l.name}`} className="input !min-h-0 !w-auto !py-1 !text-xs" value={l.batchId} onChange={(e) => set(l.key, { batchId: e.target.value })}>{l.batches.map((x) => <option key={x.id} value={x.id}>{x.batchNo} · exp {exp(x.expiry)}{nearExpiry(x.expiry) ? ' (soon)' : ''} · {x.qty} left</option>)}</select>}
+                    {l.batches.length > 1 && n > 0 && <Select aria-label={`Batch for ${l.name}`} className="input !min-h-0 !w-auto !py-1 !text-xs" value={l.batchId} onChange={(e) => set(l.key, { batchId: e.target.value })}>{l.batches.map((x) => <option key={x.id} value={x.id}>{x.batchNo} · exp {exp(x.expiry)}{nearExpiry(x.expiry) ? ' (soon)' : ''} · {x.qty} left</option>)}</Select>}
                     {l.rxItemId && !done && short > 0 && <><span className="text-[12px] text-muted">{n === 0 ? 'Not given' : `${short} not given`}</span>
-                      <select aria-label={`Reason for ${l.name}`} className="input !min-h-0 !w-auto !py-1 !text-xs" value={l.reason} onChange={(e) => set(l.key, { reason: e.target.value })}><option value="">Reason (optional)</option>{REASONS.map((r) => <option key={r}>{r}</option>)}</select></>}
+                      <Select aria-label={`Reason for ${l.name}`} className="input !min-h-0 !w-auto !py-1 !text-xs" value={l.reason} onChange={(e) => set(l.key, { reason: e.target.value })}><option value="">Reason (optional)</option>{REASONS.map((r) => <option key={r}>{r}</option>)}</Select></>}
                   </div> : null}
                 </div>);
             })}
@@ -531,8 +533,8 @@ function Bills({ sel, pick, onIssue }: { sel: string | null; pick: (id: string |
             search={{ placeholder: 'Find a bill: number, patient or phone' }} filters={[RANGE, PAID]}
             empty={{ title: bad ? 'Check the dates' : 'No bills in this range', hint: bad ? '“From” is after “to”.' : undefined }}
             toolbar={range === 'custom' && <span className="inline-flex items-center gap-1.5 text-[12.5px] text-muted">
-              <input type="date" aria-label="From" className={`dt-select ${bad ? '!border-rose' : ''}`} value={from} onChange={(e) => setDate('from', e.target.value)} />to
-              <input type="date" aria-label="To" className={`dt-select ${bad ? '!border-rose' : ''}`} value={to} onChange={(e) => setDate('to', e.target.value)} /></span>} />
+              <DateInput aria-label="From" className={`dt-select ${bad ? '!border-rose' : ''}`} value={from} onChange={(e) => setDate('from', e.target.value)} />to
+              <DateInput aria-label="To" className={`dt-select ${bad ? '!border-rose' : ''}`} value={to} onChange={(e) => setDate('to', e.target.value)} /></span>} />
       {sel && <BillDetail key={sel} id={sel} onClose={() => pick(null)} onIssue={onIssue} />}
     </div>
   );
@@ -578,11 +580,11 @@ function BillDetail({ id, onClose, onIssue }: { id: string; onClose: () => void;
           <tbody>{s.items.map((l: any, i: number) => back[i] > 0 && (
             <tr key={i}><td className="!pl-0"><div className="font-medium">{l.name}</div><div className="text-xs text-muted">{l.batchNo ?? '—'}{l.expiry ? ` · ${exp(l.expiry)}` : ''}</div></td><td className="text-right">{back[i]}{back[i] < l.qty ? <span className="text-xs text-muted"> of {l.qty}</span> : ''}</td>
               <td className="text-right"><NumInput aria-label={`Return ${l.name}`} className={`input !w-16 !px-2 text-right ${Number(qty[i]) > back[i] ? '!border-rose' : ''}`} max={999} value={qty[i] ?? ''} placeholder="0" onChange={(e) => setQty({ ...qty, [i]: e.target.value })} /></td>
-              <td><select aria-label={`Sealed, can ${l.name} be sold again?`} className="input !min-h-0 !w-auto !py-1 !text-xs" value={sealed[i] ? 'yes' : 'no'} onChange={(e) => setSealed({ ...sealed, [i]: e.target.value === 'yes' })}><option value="no">No, write it off</option><option value="yes">Yes, sealed: back on the shelf</option></select></td>
+              <td><Select aria-label={`Sealed, can ${l.name} be sold again?`} className="input !min-h-0 !w-auto !py-1 !text-xs" value={sealed[i] ? 'yes' : 'no'} onChange={(e) => setSealed({ ...sealed, [i]: e.target.value === 'yes' })}><option value="no">No, write it off</option><option value="yes">Yes, sealed: back on the shelf</option></Select></td>
               <td className="text-right !pr-0">{Number(qty[i]) > 0 ? money(Math.round((l.amountPaise * Number(qty[i]) * s.totalPaise) / (l.qty * s.grossPaise))) : '—'}</td></tr>))}</tbody></table>
         <div className="grid gap-2 sm:grid-cols-2">
           <label><span className="label">Reason</span><input className="input" list="ret-reasons" value={reason} onChange={(e) => setReason(e.target.value)} placeholder="e.g. unopened, patient had one" maxLength={200} /><datalist id="ret-reasons"><option>Unopened, patient already had one</option><option>Wrong item given</option><option>Doctor changed the prescription</option></datalist></label>
-          <label><span className="label">Refund by</span><select className="input" value={m} onChange={(e) => setMethod(e.target.value)}><option value="cash">Cash</option><option value="upi">UPI back to the patient</option><option value="card">Back to the card</option></select>
+          <label><span className="label">Refund by</span><Select className="input" value={m} onChange={(e) => setMethod(e.target.value)}><option value="cash">Cash</option><option value="upi">UPI back to the patient</option><option value="card">Back to the card</option></Select>
             {m !== paidBy && <span className="mt-1 block text-[11.5px] text-amber">The bill was paid by {paidBy.toUpperCase()}. Refund the same way unless the patient asks.</span>}</label>
           {m !== 'cash' && <label className="sm:col-span-2"><span className="label">Refund reference (new, from this refund)</span><input className="input" value={ref} onChange={(e) => setRef(e.target.value)} /></label>}
         </div>
@@ -598,9 +600,8 @@ function BillDetail({ id, onClose, onIssue }: { id: string; onClose: () => void;
 }
 
 /** Pharmacy receipt in the print popup: batch and expiry on every line, doctor, GST split, payments, and what was not issued. */
-export async function printSale(id: string) {
-  try {
-    const x = await get(`/pharmacy/sale/${id}`);
+export function saleHtml(x: any) {
+    const paper = docPaper(x.clinic.print, 'bill');
     // GST: a clinic with a GSTIN issues a Tax Invoice with CGST/SGST per rate; without one it may not charge GST and issues a Bill of Supply
     const gstin = !!x.clinic.gstin; const title = gstin ? 'Tax Invoice' : 'Bill of Supply'; const orx = x.items.find((l: any) => l.outsideRx)?.outsideRx;
     const byRate = new Map<number, { value: number; tax: number }>();
@@ -610,17 +611,22 @@ export async function printSale(id: string) {
     }
     const rates = [...byRate].sort((a, b) => a[0] - b[0]);
     const taxRows = gstin ? `<table><tr><th>GST rate</th><th>Taxable value</th><th>CGST</th><th>SGST</th></tr>${rates.map(([bp, r]) => { const h = Math.floor(r.tax / 2); return `<tr><td>${bp / 100}%</td><td>${rupees2(r.value)}</td><td>${rupees2(h)}</td><td>${rupees2(r.tax - h)}</td></tr>`; }).join('')}</table>` : '';
-    const html = `<!doctype html><title>${esc(x.invoiceNo)}</title><style>body{font:13px system-ui,sans-serif;margin:18px;color:#111;max-width:420px}h1{font-size:16px;margin:0}table{width:100%;border-collapse:collapse;margin:8px 0}th,td{padding:3px 2px;text-align:right;vertical-align:top}th:first-child,td:first-child{text-align:left}th{border-bottom:1px dashed #999;font-weight:600}.m{color:#555;font-size:11.5px}.t td{padding:1px 2px}.b{font-weight:700;font-size:15px}hr{border:0;border-top:1px dashed #999}</style>
-${x.clinic.logoUrl ? `<img src="${esc(x.clinic.logoUrl)}" alt="" style="display:block;height:44px;max-width:150px;object-fit:contain;margin-bottom:6px">` : ''}<h1>${esc(x.clinic.name)} · Pharmacy</h1><div class="m">${esc(x.clinic.address ?? '')}${x.clinic.gstin ? ' · GSTIN ' + esc(x.clinic.gstin) : ''}${x.clinic.drugLicence ? ' · DL ' + esc(x.clinic.drugLicence) : ''}</div><hr>
+    return pageHtml(paper, x.invoiceNo, 'body{font:13px system-ui,sans-serif;margin:18px;color:#111;max-width:420px}h1{font-size:16px;margin:0}table{width:100%;border-collapse:collapse;margin:8px 0}th,td{padding:3px 2px;text-align:right;vertical-align:top}th:first-child,td:first-child{text-align:left}th{border-bottom:1px dashed #999;font-weight:600}.m{color:#555;font-size:11.5px}.t td{padding:1px 2px}.b{font-weight:700;font-size:15px}hr{border:0;border-top:1px dashed #999}', `
+${headHtml(paper, x.clinic.name, x.clinic.print, [x.clinic.gstin && 'GSTIN ' + x.clinic.gstin, x.clinic.drugLicence && 'DL ' + x.clinic.drugLicence], paper.pharmacyTitle || 'Pharmacy')}<hr>
 <div style="text-align:center;font-weight:700;margin-bottom:4px">${title}</div><div><b>Bill ${esc(x.invoiceNo)}</b> · <span class="m">${new Date(x.createdAt).toLocaleString('en-IN', { dateStyle: 'medium', timeStyle: 'short', timeZone: 'Asia/Kolkata' })}</span></div>
-<div class="m">${x.walkIn ? 'Customer' : 'Patient'}: ${esc(x.patient.fullName)}${x.patient.patientNo ? ` (${esc(x.patient.patientNo)})` : ''}${x.patient.ageYears ? ', ' + esc(x.patient.ageYears) + ' ' + esc(x.patient.sex ?? '') : ''}${x.walkIn && x.patient.phone ? ', ' + esc(x.patient.phone) : ''}${x.doctor ? '<br>Doctor: ' + esc(x.doctor) : ''}${orx ? '<br>Prescription from: ' + esc(orx.doctor) + ', Reg. no. ' + esc(orx.regNo) + ', dated ' + esc(fmtDate(orx.date)) : ''}</div><hr>
+<div class="m">${x.walkIn ? 'Customer' : 'Patient'}: ${esc(x.patient.fullName)}${paper.show.patient && x.patient.patientNo ? ` (${esc(x.patient.patientNo)})` : ''}${paper.show.patient && x.patient.ageYears ? ', ' + esc(x.patient.ageYears) + ' ' + esc(x.patient.sex ?? '') : ''}${x.walkIn && x.patient.phone ? ', ' + esc(x.patient.phone) : ''}${x.doctor ? '<br>Doctor: ' + esc(x.doctor) : ''}${orx ? '<br>Prescription from: ' + esc(orx.doctor) + ', Reg. no. ' + esc(orx.regNo) + ', dated ' + esc(fmtDate(orx.date)) : ''}</div><hr>
 <table><tr><th>Item · batch · exp</th><th>Qty</th><th>MRP</th><th>Amt</th></tr>${x.items.map((l: any) => `<tr><td>${esc(l.name)}<div class="m">${l.batchNo ? esc(l.batchNo) + ' · ' + exp(l.expiry) + ' · ' : ''}${gstin ? `GST ${l.gstBp / 100}%` : ''}${l.hsn ? ' · HSN ' + esc(l.hsn) : ''}</div></td><td>${l.qty}</td><td>${rupees2(l.mrpPaise)}</td><td>${rupees2(l.amountPaise)}</td></tr>`).join('')}</table><hr>
 ${taxRows}
 <table class="t"><tr><td>Items total</td><td>${rupees2(x.grossPaise)}</td></tr>${x.discountPaise ? `<tr><td>Discount</td><td>-${rupees2(x.discountPaise)}</td></tr>` : ''}${gstin ? `<tr><td>GST included</td><td>${rupees2(rates.reduce((n, [, r]) => n + r.tax, 0))}</td></tr>` : ''}<tr class="b"><td>TOTAL</td><td>₹${rupees2(x.totalPaise)}</td></tr>
 ${x.payments.map((p: any) => `<tr><td>${esc(p.method.toUpperCase())}${p.reference ? ' ' + esc(p.reference) : ''}${p.method === 'cash' && x.receivedPaise > p.amountPaise ? ` · received ${rupees2(x.receivedPaise)}, change ${rupees2(x.receivedPaise - p.amountPaise)}` : ''}</td><td>${rupees2(p.amountPaise)}</td></tr>`).join('')}
 ${x.returns.map((r: any) => `<tr><td>Refund ${esc(r.creditNoteNo)} (${esc(r.method.toUpperCase())})</td><td>-${rupees2(r.refundPaise)}</td></tr>`).join('')}</table>
-${x.notIssued?.length ? `<hr><div class="m">Not taken today: ${x.notIssued.map((n: any) => `${esc(n.name)} (${n.left})`).join(', ')}. Available here for 30 days if needed.</div>` : ''}
-<div class="m" style="margin-top:8px">${gstin ? 'Prices include GST.' : 'Not registered for GST, so no tax is shown on this bill.'} Thank you.</div>`;
-    openPrint({ title: `Receipt ${x.invoiceNo}`, html });
+${paper.show.notTaken && x.notIssued?.length ? `<hr><div class="m">Not taken today: ${x.notIssued.map((n: any) => `${esc(n.name)} (${n.left})`).join(', ')}. Available here for 30 days if needed.</div>` : ''}
+<div class="m" style="margin-top:8px">${gstin ? 'Prices include GST.' : 'Not registered for GST, so no tax is shown on this bill.'} ${esc(paper.pharmacyFooter || 'Thank you.')}</div>${signHtml(paper, x.clinic.name)}`);
+}
+
+export async function printSale(id: string) {
+  try {
+    const x = await get(`/pharmacy/sale/${id}`);
+    openPrint({ title: `Receipt ${x.invoiceNo}`, html: saleHtml(x) });
   } catch (e: any) { toast(errText(e), 'err'); }
 }

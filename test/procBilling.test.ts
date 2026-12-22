@@ -153,3 +153,15 @@ test('a refund on an invoice lowers it by the same amount: what is due stays, an
   assert.equal(t.duePaise, peel.pricePaise, 'what is due stays'); assert.equal(t.billedPaise, peel.pricePaise * 2 - 100000, 'the invoice goes down');
   assert.equal(t.billedPaise - t.receivedPaise + t.refundedPaise, t.duePaise - t.advancePaise, 'billed − received + refunded = due − advance');
 });
+
+test('the treatment names its invoice, and a discount given later is told apart from a refund', async () => {
+  const owner = await as('owner@demo.clinic'); const reception = await as('reception@demo.clinic');
+  const { p, rec } = await plan(owner, reception, 'Billing Wording', '9848055699', 2);
+  const inv = (await owner('POST', '/bills', { patientId: p.id, idempotencyKey: 'wording-1', lines: [{ recommendationId: rec.id }] })).json();
+  const id = (await treatmentCharges(owner, p.id))[0].id;
+  assert.equal((await owner('POST', '/bills', { patientId: p.id, idempotencyKey: 'wording-2', reason: 'staff family', lines: [{ chargeId: id, discountPaise: 50000 }] })).statusCode, 200);
+  assert.equal((await owner('POST', '/bills', { patientId: p.id, idempotencyKey: 'wording-3', lines: [{ chargeId: id }], parts: [{ method: 'cash', amountPaise: 450000 }] })).statusCode, 200);
+  assert.equal((await owner('POST', `/bills/${inv.bills[0].id}/refund`, { lower: true, idempotencyKey: 'wording-4', reason: 'Patient changed mind', parts: [{ method: 'cash', amountPaise: 20000 }], lines: [{ chargeId: id, amountPaise: 20000, offPaise: 20000 }] })).statusCode, 200);
+  const c = (await owner('GET', `/courses?patientId=${p.id}`)).json()[0];
+  assert.deepEqual([c.invoices.map((x: any) => x.invoiceNo), c.discountCreditPaise, c.refundedOffPaise, c.removedPaise, c.paidPaise, c.stillToPayPaise], [[inv.bills[0].invoiceNo], 50000, 20000, 0, 430000, 0]);
+});

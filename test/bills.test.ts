@@ -156,3 +156,17 @@ test('advance: taken with no bill, kept from an overpayment, used on a bill with
   assert.equal((await owner('POST', `/patients/${p.id}/advance/refund`, { amountPaise: left, method: 'cash', reason: 'moving away' })).body.balancePaise, 0);
   assert.equal(await day(), mid - left, 'the refund is money out today');
 });
+
+test('after money is taken, the receipt and the treatment name the invoice, and a discount is told apart from a refund', async () => {
+  const owner = await as('owner@demo.clinic');
+  const p = (await owner('POST', '/patients', { fullName: 'Invoice Link', phone: '9848077799' })).body;
+  const cfg = (await owner('GET', '/config')).body; const peel = cfg.procedures.find((x: any) => x.name === 'Chemical peel');
+  const r = (await owner('POST', '/bills', { patientId: p.id, idempotencyKey: key(), lines: [{ procedureId: peel.id }], parts: [{ method: 'cash', amountPaise: 100000 }] })).body;
+  assert.equal(r.bills.length, 1);
+  const receipt = (await owner('GET', `/receipts/${r.receiptNo}`)).body;
+  assert.deepEqual(receipt.bills, r.bills);
+  const adv = (await owner('POST', `/patients/${p.id}/payments`, { amountPaise: 200000, method: 'cash', idempotencyKey: key() })).body; // 1,500 clears the due, 500 to the advance
+  assert.deepEqual((await owner('GET', `/receipts/${adv.receiptNo}`)).body.bills, r.bills);
+  const only = (await owner('POST', `/patients/${p.id}/payments`, { amountPaise: 30000, method: 'cash', idempotencyKey: key() })).body;
+  assert.deepEqual((await owner('GET', `/receipts/${only.receiptNo}`)).body.bills, [], 'money on account has no invoice');
+});

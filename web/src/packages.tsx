@@ -1,3 +1,4 @@
+import { Select } from './controls';
 import { useState } from 'react';
 import { useMutation } from '@tanstack/react-query';
 import { patch, errText } from './api';
@@ -81,8 +82,8 @@ function PackageDrawer({ value, all, procs, onClose, onDone }: { value: Pkg; all
               <span className="text-right text-ink-2">{money(stdTotal(p, Number(it.sittings) || 0))}</span>
               <button type="button" className="btn btn-ghost btn-icon !h-7 !w-7" aria-label={`Remove ${p?.name}`} onClick={() => setF((x) => ({ ...x, items: x.items.filter((_, j) => j !== i) }))}><Icon name="x" className="h-3.5 w-3.5" /></button>
             </div>); })}
-          {avail.length > 0 && f.items.length < 10 && <select aria-label="Add a procedure" className="input mt-2 !border-dashed" value="" onChange={(e) => { const p = procs.find((x) => x.id === e.target.value); if (p) setF((x) => ({ ...x, items: [...x.items, { procedureId: p.id, sittings: String(p.typicalSittings || 1), intervalDays: '30' }] })); }}>
-            <option value="">+ Add a procedure…</option>{avail.map((p) => <option key={p.id} value={p.id}>{p.name}{p.pricePaise ? ` · ${money(p.pricePaise)}` : ''}</option>)}</select>}
+          {avail.length > 0 && f.items.length < 10 && <Select aria-label="Add a procedure" className="input mt-2 !border-dashed" value="" onChange={(e) => { const p = procs.find((x) => x.id === e.target.value); if (p) setF((x) => ({ ...x, items: [...x.items, { procedureId: p.id, sittings: String(p.typicalSittings || 1), intervalDays: '30' }] })); }}>
+            <option value="">+ Add a procedure…</option>{avail.map((p) => <option key={p.id} value={p.id}>{p.name}{p.pricePaise ? ` · ${money(p.pricePaise)}` : ''}</option>)}</Select>}
         </div>
         <div className="grid grid-cols-2 items-end gap-3">
           <div><span className="label">Full price</span><div className="flex h-10 items-center text-[15px] text-muted">{full ? <s>{money(full)}</s> : '—'}</div></div>

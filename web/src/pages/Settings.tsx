@@ -9,6 +9,7 @@ import { vitalFields, DEFAULT_VITALS, BUILTIN_VITALS, type VitalField } from '..
 import { PrivacyTab } from './Privacy';
 import { TemplatesTab } from './SettingsTemplates';
 import { PadTab } from './SettingsPad';
+import { PrintingTab } from './SettingsPrinting';
 import { PackagesTab, CalendarLookCard } from '../packages';
 import { ProcedureForm, sessionsOf, pricingText, validText } from '../procedureSettings';
 import { AvailabilityTab, BookingRulesTab, MessagesTab, PhotoAreasTab } from './SettingsScheduling';
@@ -25,13 +26,14 @@ function validGstin(g: string) {
 }
 import '../settings.css';
 
-type Tab = 'clinic' | 'billing' | 'desk' | 'people' | 'roles' | 'types' | 'procedures' | 'rooms' | 'photos' | 'rules' | 'messages' | 'pad' | 'templates' | 'vitals' | 'labtests' | 'privacy' | 'testdata' | 'hours';
+type Tab = 'clinic' | 'billing' | 'desk' | 'people' | 'roles' | 'types' | 'procedures' | 'rooms' | 'photos' | 'rules' | 'messages' | 'pad' | 'printing' | 'templates' | 'vitals' | 'labtests' | 'privacy' | 'testdata' | 'hours';
 /** key, name, what it is for (one plain sentence), extra words the search finds it by */
 type TabDef = [Tab, string, string, string];
 /** The left menu: six groups, one screen per topic. */
 const GROUPS: [string, TabDef[]][] = [
   ['Clinic', [
     ['clinic', 'Clinic profile', 'Printed at the top of every prescription and bill, and shown on the patient link.', 'name address phone footer language telugu hindi print'],
+    ['printing', 'Printing', 'The paper each printout goes on: letterhead, size and what it shows.', 'print letterhead paper size margin a4 a5 preprinted prescription header invoice bill receipt thermal roll 80mm 58mm footer terms'],
     ['billing', 'Billing & payments', 'Tax on bills, the payment QR at the counter, and what expenses are for.', 'gst gstin upi qr tax invoice bill of supply expense category'],
     ['desk', 'Front desk & queue', 'Token numbers, junior screening, free return with reports, missed visits, the waiting-room screen.', 'token number screening junior free reports no-show missed waiting room tv display'],
   ]],
@@ -129,6 +131,7 @@ export function Settings() {
           {tab === 'rules' && <><BookingRulesTab cfg={cfg} onSaved={refresh} /><CalendarLookCard cfg={cfg} onSaved={refresh} /></>}
           {tab === 'messages' && <MessagesTab cfg={cfg} onSaved={refresh} />}
           {tab === 'pad' && <PadTab onSaved={refresh} />}
+          {tab === 'printing' && <PrintingTab cfg={cfg} onSaved={refresh} />}
           {tab === 'templates' && <TemplatesTab cfg={cfg} />}
           {tab === 'vitals' && <VitalsSettings cfg={cfg} onSaved={refresh} />}
           {tab === 'labtests' && <NameListEditor title="Tests" noun="test" items={cfg.labTests ?? []} prices={cfg.tenant?.settings?.labTestPrices ?? {}} max={200} maxLen={60} placeholder="e.g. Serum IgE" sortable hint="The doctor picks these on the pad; one not in the list can still be typed. A price makes the test billable at the desk (leave blank for none). Removing a test here leaves past prescriptions as they are." onSave={(labTests, labTestPrices) => patch('/admin/clinic', { settings: { labTests, labTestPrices } })} onSaved={refresh} />}
@@ -179,10 +182,10 @@ function NameListEditor({ title, noun, items, max, maxLen, placeholder, hint, so
 /* ---------------- Clinic profile: what prints at the top, and the patients' language ---------------- */
 function ClinicTab({ cfg, onSaved }: { cfg: any; onSaved: () => void }) {
   const s = cfg.tenant.settings ?? {};
-  const init = { name: cfg.tenant.name, address: s.print?.address ?? '', phone: s.print?.phone ?? '', footer: s.print?.footer ?? '', language: s.messages?.language ?? 'en' };
+  const init = { name: cfg.tenant.name, address: s.print?.address ?? '', phone: s.print?.phone ?? '', footer: s.print?.footer ?? '', drugLicence: s.print?.drugLicence ?? s.drugLicence ?? '', language: s.messages?.language ?? 'en' };
   const [f, setF] = useState(init);
   const dirty = JSON.stringify(f) !== JSON.stringify(init);
-  const save = useMutation({ mutationFn: () => patch('/admin/clinic', { name: f.name.trim(), settings: { print: { address: f.address.trim(), phone: f.phone.trim(), footer: f.footer.trim() }, messages: { language: f.language } } }), onSuccess: () => { toast('Clinic profile saved'); onSaved(); }, onError: (e: any) => toast(errText(e), 'err') });
+  const save = useMutation({ mutationFn: () => patch('/admin/clinic', { name: f.name.trim(), settings: { print: { address: f.address.trim(), phone: f.phone.trim(), footer: f.footer.trim(), drugLicence: f.drugLicence.trim() }, messages: { language: f.language } } }), onSuccess: () => { toast('Clinic profile saved'); onSaved(); }, onError: (e: any) => toast(errText(e), 'err') });
   const set = (k: string) => (e: any) => setF((p) => ({ ...p, [k]: e.target.value }));
   return (
     <div className="space-y-4">
@@ -192,6 +195,7 @@ function ClinicTab({ cfg, onSaved }: { cfg: any; onSaved: () => void }) {
         <div><label className="label" htmlFor="cl-name">Clinic name</label><input id="cl-name" className={`input ${f.name.trim() ? '' : '!border-rose'}`} maxLength={100} value={f.name} onChange={set('name')} /></div>
         <div><label className="label" htmlFor="cl-addr">Address</label><input id="cl-addr" className="input" maxLength={200} value={f.address} onChange={set('address')} /></div>
         <div className="grid grid-cols-1 gap-3 sm:grid-cols-2"><div><label className="label" htmlFor="cl-phone">Phone</label><input id="cl-phone" className="input" inputMode="tel" maxLength={40} value={f.phone} onChange={set('phone')} /></div><div><label className="label" htmlFor="cl-foot">Line at the bottom of the prescription</label><input id="cl-foot" className="input" maxLength={120} value={f.footer} onChange={set('footer')} placeholder="e.g. Get well soon" /></div></div>
+        <div><label className="label" htmlFor="cl-dl">Drug licence number</label><input id="cl-dl" className="input" maxLength={60} value={f.drugLicence} onChange={set('drugLicence')} placeholder="Printed on pharmacy bills" /></div>
       </div>
       <div className="card space-y-3">
         <div className="card-title">Patients' language</div>

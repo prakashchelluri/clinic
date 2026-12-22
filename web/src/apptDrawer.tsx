@@ -1,3 +1,4 @@
+import { DateInput } from './controls';
 import { useEffect, useState } from 'react';
 import { useMutation, useQuery } from '@tanstack/react-query';
 import { useNavigate } from 'react-router';
@@ -111,7 +112,7 @@ function MovePicker({ appt, onPick, onClose, busy }: { appt: any; onPick: (sessi
   const first = appt.patient.fullName.split(' ')[0];
   return (
     <div className="card space-y-3 anim-fade-up">
-      <div className="flex items-center gap-2"><label className="label !mb-0" htmlFor="mv-day">Move to</label><input id="mv-day" type="date" className="input !w-auto" min={today()} value={day} onChange={(e) => { if (e.target.value) { setDay(e.target.value); setSel(null); } }} /></div>
+      <div className="flex items-center gap-2"><label className="label !mb-0" htmlFor="mv-day">Move to</label><DateInput id="mv-day" className="input !w-auto" min={today()} value={day} onChange={(e) => { if (e.target.value) { setDay(e.target.value); setSel(null); } }} /></div>
       {ws.isLoading ? <Skeleton rows={2} /> : ws.isError ? <div className="text-sm text-rose">{errText(ws.error)}</div> : opts.length === 0 ? <div className="text-sm text-muted">No time free for this doctor on that day.</div> : (
         <div className="grid grid-cols-3 gap-2">{opts.map((w: any) => (
           <button key={w.id} disabled={busy || w.free < places} aria-pressed={sel?.id === w.id} onClick={() => setSel(w)} className={`tap rounded-xl border px-2 py-2 text-sm font-semibold ${w.free < places ? 'border-transparent text-muted line-through' : sel?.id === w.id ? 'border-ink bg-surface ring-1 ring-ink' : 'border-line bg-surface hover:border-ink'}`}>{fmtTime(w.startTime)}<div className="text-[11px] font-normal text-muted">{w.free} free</div></button>

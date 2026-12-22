@@ -1,4 +1,5 @@
 // Procedure forms on the web: one field renderer for the builder (as the doctor will see it) and the session page.
+import { Select, DateInput } from './controls';
 import type { FormField, FormSchema } from '../../src/db/schema.js';
 export { missingRequired, valuesLine } from '../../src/lib/procForm.js';
 export type { FormField, FormSchema };
@@ -44,9 +45,10 @@ export function FieldInput({ f, value, onChange, readOnly, id }: { f: FormField;
     </div>;
   }
   if (f.type === 'checkbox') return <label className="flex h-9 items-center gap-2 text-[14px]"><input id={id} type="checkbox" className="h-4 w-4 accent-clay" disabled={readOnly} checked={value === true} onChange={(e) => onChange(e.target.checked)} />Yes</label>;
-  if (f.type === 'select') return <select id={id} className="input" disabled={readOnly} value={String(value ?? '')} onChange={(e) => onChange(e.target.value)}><option value="">Choose</option>{opts.map((o) => <option key={o}>{o}</option>)}</select>;
+  if (f.type === 'select') return <Select id={id} className="input" disabled={readOnly} value={String(value ?? '')} onChange={(e) => onChange(e.target.value)}><option value="">Choose</option>{opts.map((o) => <option key={o}>{o}</option>)}</Select>;
   if (f.type === 'textarea') return <textarea id={id} className="input min-h-[64px]" readOnly={readOnly} value={String(value ?? '')} placeholder={f.placeholder} onChange={(e) => onChange(e.target.value)} />;
   if (f.type === 'number') return <div className="relative"><input id={id} className={`input ${f.unit ? 'pr-16' : ''}`} inputMode="decimal" readOnly={readOnly} value={value === undefined || value === null ? '' : String(value)}
     onChange={(e) => { const t = e.target.value.replace(/[^0-9.\-]/g, ''); onChange(t); }} />{f.unit && <span className="pointer-events-none absolute right-3 top-1/2 -translate-y-1/2 text-[12.5px] text-muted">{f.unit}</span>}</div>;
-  return <input id={id} className="input" type={f.type === 'date' ? 'date' : 'text'} readOnly={readOnly} value={String(value ?? '')} placeholder={f.placeholder} onChange={(e) => onChange(e.target.value)} />;
+  if (f.type === 'date') return <DateInput id={id} readOnly={readOnly} value={String(value ?? '')} onChange={(e) => onChange(e.target.value)} />;
+  return <input id={id} className="input" type="text" readOnly={readOnly} value={String(value ?? '')} placeholder={f.placeholder} onChange={(e) => onChange(e.target.value)} />;
 }

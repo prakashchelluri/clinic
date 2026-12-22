@@ -192,7 +192,7 @@ export function billingRoutes(app: FastifyInstance) {
     const ten = await tx.select().from(tenant).where(eq(tenant.id, req.ctx.tenantId)).then((r: any) => r[0]);
     const billIds = [...new Set(rows.map((r) => r.c?.billId ?? r.p.billId).filter(Boolean))] as string[];
     const invoiceNos = new Map((billIds.length ? await tx.select({ id: bill.id, no: bill.invoiceNo }).from(bill).where(inArray(bill.id, billIds)) : []).map((b) => [b.id, b.no]));
-    return { receiptNo: (req.params as any).no, at: rows[0].p.receivedAt, patient: { fullName: rows[0].pt.fullName, patientNo: rows[0].pt.patientNo }, clinic: { name: ten?.name, print: ten?.settings?.print ?? {} }, receivedBy: [...new Set(rows.map((r) => r.by).filter(Boolean))].join(', ') || '—', // who took the money, not who is printing
+    return { bills: [...invoiceNos].map(([id, invoiceNo]) => ({ id, invoiceNo })), receiptNo: (req.params as any).no, at: rows[0].p.receivedAt, patient: { fullName: rows[0].pt.fullName, patientNo: rows[0].pt.patientNo }, clinic: { name: ten?.name, print: ten?.settings?.print ?? {} }, receivedBy: [...new Set(rows.map((r) => r.by).filter(Boolean))].join(', ') || '—', // who took the money, not who is printing
       // one line per item and mode, naming the invoice it paid (a payment spread over an invoice's lines in two goes is still one line)
       lines: [...rows.reduce((m, r) => {
         const bid = r.c?.billId ?? r.p.billId; const no = bid ? invoiceNos.get(bid) : null;

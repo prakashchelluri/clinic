@@ -1,3 +1,4 @@
+import { DateInput } from '../controls';
 import { useQuery } from '@tanstack/react-query';
 import { useSearchParams } from 'react-router';
 import { get, post, today, errText } from '../api';
@@ -52,7 +53,7 @@ export function RegisterTab({ clinic, licence }: { clinic: string; licence?: str
         sort={{ key: '0', dir: -1 }} filters={[RANGE, SCHED]} search={{ placeholder: 'Find in the register: patient, medicine or bill', text: (r: any) => [r.patient, r.patientNo, r.medicine, r.invoiceNo, r.batchNo] }}
         empty={{ title: bad ? 'Check the dates' : 'Nothing sold in this period', hint: bad ? '“From” is after “to”.' : "Medicines marked Schedule H, H1 or X appear here by themselves when they are billed. Set a medicine's schedule in Inventory › Stock." }}
         toolbar={<>
-          {range === 'custom' && <span className="inline-flex items-center gap-1.5 text-[12.5px] text-muted"><input type="date" aria-label="From" className={`dt-select ${bad ? '!border-rose' : ''}`} value={from} onChange={(e) => setDate('from', e.target.value)} />to<input type="date" aria-label="To" className={`dt-select ${bad ? '!border-rose' : ''}`} value={to} onChange={(e) => setDate('to', e.target.value)} /></span>}
+          {range === 'custom' && <span className="inline-flex items-center gap-1.5 text-[12.5px] text-muted"><DateInput aria-label="From" className={`dt-select ${bad ? '!border-rose' : ''}`} value={from} onChange={(e) => setDate('from', e.target.value)} />to<DateInput aria-label="To" className={`dt-select ${bad ? '!border-rose' : ''}`} value={to} onChange={(e) => setDate('to', e.target.value)} /></span>}
           <span className="order-last ml-auto flex gap-2"><button type="button" className="dt-ghost" disabled={!rows.length || bad} onClick={print}><Icon name="print" className="h-3.5 w-3.5" />Print</button><button type="button" className="dt-ghost" disabled={!rows.length || bad} onClick={csv}><Icon name="download" className="h-3.5 w-3.5" />Download</button></span>
         </>} />
       <div className="text-xs text-muted">Built from the pharmacy bills, so it cannot be edited. A return shows in the Returned column. Print or download is recorded in the audit log.</div>

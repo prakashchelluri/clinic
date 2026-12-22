@@ -1,3 +1,4 @@
+import { Select } from '../controls';
 import { useEffect, useState } from 'react';
 import { useQuery, useMutation } from '@tanstack/react-query';
 import { useNavigate, useParams, useOutletContext, useSearchParams } from 'react-router';
@@ -112,6 +113,7 @@ function Timeline({ id }: { id: string }) {
     ...(missed.length ? [['missed', missed.length] as [Sec, number | undefined]] : []),
   ];
   const e = encounters[Math.min(vi, Math.max(0, encounters.length - 1))];
+  const held: any = encounters.find((x: any) => x.status === 'awaiting_reports'); // a consultation still open for test results
   for (const n of [vi - 1, vi + 1]) { const x = encounters[n]; if (x) void qc.prefetchQuery({ queryKey: ['print', x.id], queryFn: () => get(`/encounters/${x.id}/print`) }); }
   const histNames = (k: string) => (Array.isArray(p.history?.[k]) ? p.history[k].map((x: any) => x?.name).filter(Boolean) : []);
   const legacyAllergies = histNames('drugAllergies').length ? [] : String(p.allergies ?? '').split(/[,;]/).map((s) => s.trim()).filter(Boolean);
@@ -148,11 +150,16 @@ function Timeline({ id }: { id: string }) {
       <div className="flex flex-wrap items-end gap-x-4 gap-y-1">
           <Tabs<Sec> className="min-w-0 flex-1" value={sec} onChange={setSec} options={SECS.map(([k, n]) => ({ value: k, label: SEC_TITLE[k], count: n }))} />
           {sec === 'reports' && <div className="flex flex-wrap items-center gap-2 pb-1.5"><button className="btn btn-sm" onClick={() => setLabHist(true)}><Icon name="chart" className="h-3.5 w-3.5" />Test history</button>
-            {can(perms, 'document.write') && <>{pendingTests.length > 0 && <select aria-label="Which test is this for" className="input !w-auto !py-1.5 !text-xs" value={forTest} onChange={(ev) => setForTest(ev.target.value)}><option value="">Not for a waiting test</option>{pendingTests.map((x: any) => <option key={x.id} value={x.id}>For test: {x.notes}</option>)}{pendingTests.length > 1 && <option value="all">For all waiting tests</option>}</select>}<UploadButton patientId={id} recommendationIds={forTest === 'all' ? pendingTests.map((x: any) => x.id) : forTest ? [forTest] : undefined} onDone={() => { ['documents', 'worklist', 'results', 'orders'].forEach((k) => qc.invalidateQueries({ queryKey: [k] })); setForTest(''); toast('Uploaded'); }} /></>}</div>}
+            {can(perms, 'document.write') && <>{pendingTests.length > 0 && <Select aria-label="Which test is this for" className="input !w-auto !py-1.5 !text-xs" value={forTest} onChange={(ev) => setForTest(ev.target.value)}><option value="">Not for a waiting test</option>{pendingTests.map((x: any) => <option key={x.id} value={x.id}>For test: {x.notes}</option>)}{pendingTests.length > 1 && <option value="all">For all waiting tests</option>}</Select>}<UploadButton patientId={id} recommendationIds={forTest === 'all' ? pendingTests.map((x: any) => x.id) : forTest ? [forTest] : undefined} onDone={() => { ['documents', 'worklist', 'results', 'orders'].forEach((k) => qc.invalidateQueries({ queryKey: [k] })); setForTest(''); toast('Uploaded'); }} /></>}</div>}
         </div>
 
         <div className="space-y-4">
           {p.mergedInto && <div className="card flex flex-wrap items-center gap-3 !py-3 text-sm" role="status"><span className="flex-1">This record was merged into another one and is kept only for the record.</span><button className="btn btn-sm btn-primary" onClick={() => nav(`/patients/${p.mergedInto}`)}>Open the kept record</button></div>}
+          {held && !p.mergedInto && <div className="card flex flex-wrap items-center gap-2 !py-3 text-sm" role="status">
+            <span className="min-w-[220px] flex-1"><b>Results pending</b> · consultation of {fmtDate(held.createdAt)} is still open{pendingNow.some((r: any) => r.kind === 'investigation') ? `: ${pendingNow.filter((r: any) => r.kind === 'investigation').map((r: any) => r.notes).join(', ')}` : ''}</span>
+            {can(perms, 'visit.write') && !visits.some((v: any) => v.details?.reportsEncounterId === held.id && !['done', 'left'].includes(v.status)) && <button className="btn btn-sm" onClick={() => nav(`/dashboard?arrive=1&back=1&patient=${id}&pname=${encodeURIComponent(p.fullName)}`)}>Check in with results</button>}
+            {can(perms, 'encounter.complete') && <button className="btn btn-sm btn-primary" onClick={() => nav(`/encounter/${held.id}?review=1`)}>Continue consultation</button>}
+          </div>}
           {edit && (
             <div className="card grid grid-cols-3 gap-3 anim-fade-up">
               <div className="col-span-3 text-[15px] font-bold">Edit profile</div>

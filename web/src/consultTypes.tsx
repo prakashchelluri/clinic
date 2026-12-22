@@ -1,3 +1,4 @@
+import { Select } from './controls';
 import { useState } from 'react';
 import { useQuery, useMutation } from '@tanstack/react-query';
 import { get, post, patch, errText, qc } from './api';
@@ -57,7 +58,7 @@ export function ConsultTypesTab({ cfg, onSaved }: { cfg: any; onSaved: () => voi
         <div className="card-title">Visit types with no fee</div>
         <div className="text-xs text-muted">These were set up before fees and visit types became one. Tie each to a consultation type; until then the desk picks the fee at check-in.</div>
         {unlinked.map((s) => <div key={s.id} className="flex flex-wrap items-center gap-2 border-t border-line/70 pt-2 text-sm"><i className="h-2.5 w-2.5 rounded-[3px]" style={{ background: s.color }} /><b className="mr-auto font-medium">{s.name}</b>
-          <select className="input !w-60" aria-label={`Tie ${s.name} to`} value="" onChange={(e) => e.target.value && link.mutate({ id: s.id, feeCategoryId: e.target.value })}><option value="">Tie to…</option>{all.filter((t) => t.active && !t.booking?.active).map((t) => <option key={t.id} value={t.id}>{t.name}</option>)}</select>
+          <Select className="input !w-60" aria-label={`Tie ${s.name} to`} value="" onChange={(e) => e.target.value && link.mutate({ id: s.id, feeCategoryId: e.target.value })}><option value="">Tie to…</option>{all.filter((t) => t.active && !t.booking?.active).map((t) => <option key={t.id} value={t.id}>{t.name}</option>)}</Select>
           <button type="button" className="btn btn-sm" onClick={() => link.mutate({ id: s.id, active: false })}>Mark inactive</button></div>)}
       </div>}
       {edit && <TypeDrawer value={edit} cfg={cfg} onClose={() => setEdit(null)} onDone={() => { setEdit(null); refresh(); }} />}
@@ -113,9 +114,9 @@ function TypeDrawer({ value, cfg, onClose, onDone }: { value: any; cfg: any; onC
         <div>
           <label className="label" htmlFor="ct-rule">Suggest it at check-in when</label>
           <div className="flex flex-wrap items-center gap-2">
-            <select id="ct-rule" className="input !w-auto" value={rule} onChange={(e) => setRule(e.target.value as Rule)}>
+            <Select id="ct-rule" className="input !w-auto" value={rule} onChange={(e) => setRule(e.target.value as Rule)}>
               <option value="never">Never (the desk picks it)</option><option value="days">The last paid visit was within…</option><option value="course">The patient is on a procedure course</option><option value="card">The patient has a referral card</option>{r0.kind === 'custom' && <option value="custom">The clinic's own rule (kept as it is)</option>}
-            </select>
+            </Select>
             {rule === 'days' && <><NumInput aria-label="Days" max={365} className={`input !w-20 ${bad.days ? '!border-rose' : ''}`} value={days} onChange={(e) => setDays(e.target.value)} /><span className="text-sm">days</span></>}
           </div>
           {rule === 'days' && <div className="mt-1 text-xs text-muted">The payment day counts as day 1.</div>}

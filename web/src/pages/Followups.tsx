@@ -1,3 +1,4 @@
+import { DateInput } from '../controls';
 import { useRef, useState } from 'react';
 import { useMutation, useQuery } from '@tanstack/react-query';
 import { useNavigate, useOutletContext, useSearchParams } from 'react-router';
@@ -163,7 +164,7 @@ export function Calls() {
   const picker = (label: string, g: Range, set: (g: Range) => void, opts: [string, string][], max?: string) => <div>
     <div className="mb-1.5 text-[12.5px] font-semibold text-ink-2">{label}</div>
     <div className="flex flex-wrap gap-1.5">{opts.map(([k, l]) => <button key={k} type="button" className={`toggle-opt ${g.p === k ? 'on' : ''}`} aria-pressed={g.p === k} onClick={() => set({ ...g, p: k })}>{l}</button>)}</div>
-    {g.p === 'pick' && <div className="mt-2 flex items-center gap-2 text-[12.5px] text-muted"><input type="date" aria-label={`${label}, from`} className="input !w-36 !py-1" max={g.to || max} value={g.from} onChange={(e) => set({ ...g, from: e.target.value })} />to<input type="date" aria-label={`${label}, to`} className="input !w-36 !py-1" min={g.from} max={max} value={g.to} onChange={(e) => set({ ...g, to: e.target.value })} /></div>}
+    {g.p === 'pick' && <div className="mt-2 flex items-center gap-2 text-[12.5px] text-muted"><DateInput aria-label={`${label}, from`} className="input !w-36 !py-1" max={g.to || max} value={g.from} onChange={(e) => set({ ...g, from: e.target.value })} />to<DateInput aria-label={`${label}, to`} className="input !w-36 !py-1" min={g.from} max={max} value={g.to} onChange={(e) => set({ ...g, to: e.target.value })} /></div>}
   </div>;
   const bar = <>
     <button ref={filterBtn} type="button" className={`dt-ghost ${nFilters ? '!border-clay-line !bg-clay-soft !text-clay-ink' : ''}`} aria-haspopup="dialog" aria-expanded={pop} onClick={() => setPop(!pop)}>
@@ -268,11 +269,11 @@ function CallDrawer({ row, start, fees, canWrite, onBook, onBookItem, onEstimate
         {canWrite && <section className="space-y-3">
           <div className="text-[13px] font-semibold text-ink-2">Call outcome</div>
           <div className="flex flex-wrap gap-1.5" role="radiogroup" aria-label="How did the call go">{list.map((y, i) => (y.out !== 'book' || onBook) && (y.out !== 'move' || onMove) && <button key={y.label} type="button" role="radio" aria-checked={pick === i} className={`toggle-opt ${pick === i ? 'on' : ''}`} onClick={() => setPick(i)}>{y.label}</button>)}</div>
-          {outcome === 'date_agreed' && <div><label className="label" htmlFor="ag">Date the patient named</label><input id="ag" type="date" min={today()} className="input !w-auto" value={agreed} onChange={(e) => setAgreed(e.target.value)} /><div className="mt-1 text-xs text-muted">The call to fix the time comes up two days before.</div></div>}
+          {outcome === 'date_agreed' && <div><label className="label" htmlFor="ag">Date the patient named</label><DateInput id="ag" min={today()} className="input !w-auto" value={agreed} onChange={(e) => setAgreed(e.target.value)} /><div className="mt-1 text-xs text-muted">The call to fix the time comes up two days before.</div></div>}
           {(outcome === 'call_later' || outcome === 'will_confirm' || outcome === 'later') && <div><label className="label" htmlFor="cb">{outcome === 'call_later' ? 'Call back on' : outcome === 'later' ? 'Call again on (optional)' : 'Call again on (3 days if left empty)'}</label>
             <div className="flex flex-wrap items-center gap-1.5">
               {([['Tomorrow', 1], ['Next week', 7], ['Next month', 30]] as const).map(([l, k]) => { const v = shift(today(), k); return <button key={l} type="button" className={`toggle-opt ${date === v ? 'on' : ''}`} aria-pressed={date === v} onClick={() => setDate(v)}>{l}</button>; })}
-              <input id="cb" type="date" min={today()} className="input !w-auto" value={date} onChange={(e) => setDate(e.target.value)} /></div>
+              <DateInput id="cb" min={today()} className="input !w-auto" value={date} onChange={(e) => setDate(e.target.value)} /></div>
               {date && date < today() && <div className="mt-1 text-xs text-rose" role="alert">Pick today or a later date</div>}</div>}
           {outcome === 'no_answer' && !o.note && row.patient.phone && <label className="flex items-center gap-2 text-sm"><input type="checkbox" className="accent-clay" checked={send} onChange={(e) => setSend(e.target.checked)} />Send a short message with the clinic number</label>}
           {outcome === 'book' && <div className="text-sm text-muted">Book the visit or session; that takes the patient off the list.</div>}

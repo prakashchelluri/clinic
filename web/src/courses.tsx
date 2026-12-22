@@ -1,3 +1,4 @@
+import { Select } from './controls';
 import { useState } from 'react';
 import { useMutation, useQuery } from '@tanstack/react-query';
 import { useOutletContext } from 'react-router';
@@ -5,55 +6,85 @@ import { get, post, qc, errText, NO_WHATSAPP } from './api';
 import { can } from './App';
 import { fmtTime, Drawer, Chip, Icon, MoneyInput, Section, money, toPaise, toast, fmtDate } from './ui';
 import { TakePayment } from './takePayment';
+import { InvoiceView, printInvoice } from './billing';
 import { openPrint } from './printPreview';
+import { docPaper, headHtml, pageHtml } from './paperHtml';
 import { ScheduleModal } from './pages/Worklist';
 import { stdTotal } from './procedureSettings';
 
 const REFUND_MODES: ['cash' | 'upi' | 'card' | 'bank', string][] = [['cash', 'Cash'], ['upi', 'UPI'], ['card', 'Card'], ['bank', 'Bank']];
-const refresh = () => ['courses', 'timeline', 'frontdesk', 'daily', 'payments-awaiting', 'worklist'].forEach((k) => qc.invalidateQueries({ queryKey: [k] }));
+const refresh = () => ['bills', 'courses', 'timeline', 'frontdesk', 'daily', 'payments-awaiting', 'worklist'].forEach((k) => qc.invalidateQueries({ queryKey: [k] }));
 export const useCourses = (patientId: string) => useQuery({ queryKey: ['courses', patientId], queryFn: () => get(`/courses?patientId=${patientId}`) });
 
-/** Where the course stands, as labelled rows: the price and where it came from, who agreed it, the money, the sittings.
- *  `action` is the next step (Book sitting N), shown on the Sittings row. */
-function Standing({ c, booked, action }: { c: any; booked?: { day?: string } | null; action?: React.ReactNode }) {
-  const day = (d: string) => new Date(d).toLocaleDateString('en-IN', { day: 'numeric', month: 'short', year: 'numeric' });
-  const paid = c.paidPaise ?? 0; const net = (c.netPaise ?? 0) + (c.uninvoicedPaise ?? 0); // what the treatment really costs the patient now
-  const less = [c.discountPaise ? `${money(c.discountPaise)} discount` : '', c.creditedPaise ? `${money(c.creditedPaise)} refunded or removed` : ''].filter(Boolean).join(' and ');
-  const Row = ({ label, children }: { label: string; children: React.ReactNode }) => (
-    <div className="grid grid-cols-[88px_minmax(0,1fr)] gap-3 border-t border-line py-2.5 first:border-t-0"><span className="text-muted">{label}</span><div>{children}</div></div>);
+const day = (d: string) => new Date(d).toLocaleDateString('en-IN', { day: 'numeric', month: 'short' });
+const MODE: Record<string, string> = { cash: 'Cash', upi: 'UPI', card: 'Card', bank: 'Bank', emi: 'EMI', advance: 'Advance' };
+const SESSION: Record<string, string> = { confirmed: 'Booked', in_progress: 'In progress', completed: 'Done', missed: "Didn't come", postponed: 'Postponed' };
+
+/** Where the treatment stands: its money (with the invoices to print) and its sessions. Nothing that is zero is shown. */
+function Standing({ c, canPay, onCollect, onInvoice, onView, onBook, onMove }: { c: any; canPay: boolean; onCollect: (billId: string) => void; onInvoice: () => void; onView: (id: string) => void; onBook: () => void; onMove: (s: any) => void }) {
+  const owing = c.duePaise + c.uninvoicedPaise;
+  const [status, tone] = !c.invoiced ? ['Not invoiced', ''] : !owing ? ['Paid in full', 'sage'] : c.paidPaise ? ['Part paid', 'amber'] : ['Not paid', 'amber'];
+  const Line = ({ k, v, strong, cls = '' }: { k: string; v: string; strong?: boolean; cls?: string }) => <div className={`flex justify-between gap-3 py-1 ${strong ? 'mt-1 border-t border-line pt-2 font-semibold' : ''}`}><span className="font-normal text-muted">{k}</span><span className={`tabular-nums ${cls}`}>{v}</span></div>;
+  const off = c.discountPaise + c.discountCreditPaise;
+  const sessions: any[] = c.sessions ?? []; const at = (n: number) => sessions.filter((x) => x.sittingNo === n).at(-1);
+  const rows = Array.from({ length: c.sittings }, (_, i) => ({ n: i + 1, s: at(i + 1) }));
+  const nextEmpty = sessions.some((x) => x.state === 'confirmed' || x.state === 'in_progress') ? 0 : rows.find((r) => !r.s || r.s.state === 'missed' || r.s.state === 'postponed')?.n;
   return (
-    <div className="rounded-[10px] border border-line px-4 py-1 text-[14px]">
-      <Row label="Price"><b>{money(c.invoiced ? net : c.totalPaise)}</b> for {c.sittings} sessions <span className="text-muted">· about {money(Math.round(c.perSittingPaise / 100) * 100)} each</span>{c.invoiced && less && <div className="text-[13px] text-muted">Invoiced at {money(c.invoicedPaise)}, less {less}</div>}
-        <div className="text-[13px] text-muted">{c.priceSource === 'doctor' ? `Custom price${c.priceBy ? `, set by ${c.priceBy}` : ''}${c.standardPaise ? ` · standard price ${money(c.standardPaise)}` : ''}` : c.priceSource === 'estimate' ? `From the accepted estimate${c.standardPaise && c.standardPaise !== c.totalPaise ? ` · standard price ${money(c.standardPaise)}` : ''}` : c.priceSource === 'package' ? `Share of the ${c.packageName ?? 'clinic'} package${c.standardPaise ? ` · standard price ${money(c.standardPaise)}` : ''}` : 'Standard price'}</div>
-        {c.validUntil && <div className={`text-[13px] ${c.expired ? 'text-rose' : 'text-muted'}`}>{c.expired ? `Expired on ${day(c.validUntil)}: sessions not done can only be refunded` : `Valid till ${day(c.validUntil)}`}</div>}</Row>
-      <Row label="Agreed">By the patient on {day(c.createdAt)}<div className="text-[13px] text-muted">{c.agreedBy ? `Recorded by ${c.agreedBy}` : ''}</div></Row>
-      <Row label="Invoice">{c.invoiced ? <>On an invoice · {paid > 0 ? <b>{money(paid)} paid</b> : 'nothing paid yet'}<span className="text-muted"> · {money(c.stillToPayPaise)} still to pay</span>{c.uninvoicedPaise > 0 && <div className="text-[13px] text-muted">{money(c.uninvoicedPaise)} for sessions added since: invoiced with Generate invoice, or when the next session is done</div>}</> : <span className="text-muted">Not invoiced yet: Generate invoice bills the whole treatment once, or it is invoiced when the first session is done</span>}</Row>
-      <Row label="Sessions"><div className="flex flex-wrap items-center gap-2"><span>{c.doneSittings} of {c.sittings} done<span className="text-muted"> · {booked?.day ? `session ${(booked as any).sittingNo ?? c.doneSittings + 1} booked on ${day(booked.day)}${(booked as any).startTime ? ` ${fmtTime((booked as any).startTime)}` : ''}` : 'next not booked yet'}</span></span><span className="ml-auto" />{action}</div></Row>
-    </div>
+    <>
+      <section className="rounded-xl border border-line px-4 py-3 text-sm" aria-label="Payment">
+        <div className="mb-1 flex items-center justify-between"><b>Payment</b><Chip tone={tone as any}>{status}</Chip></div>
+        <Line k="Price" v={money(c.invoicedPaise + c.uninvoicedPaise)} />
+        {off > 0 && <Line k="Discount" v={`−${money(off)}`} />}
+        {c.refundedOffPaise > 0 && <Line k="Refunded" v={`−${money(c.refundedOffPaise)}`} />}
+        {c.removedPaise > 0 && <Line k="Sessions removed" v={`−${money(c.removedPaise)}`} />}
+        {c.paidPaise > 0 && <Line k="Paid" v={money(c.paidPaise)} strong={!owing} />}
+        {owing > 0 && <Line k="Due" v={money(owing)} strong cls="text-amber" />}
+        {c.expired && <div className="pt-1 text-[13px] text-rose">Expired on {day(c.validUntil)}: sessions not done can only be refunded</div>}
+        {canPay && c.duePaise > 0 && c.invoiceId && <button type="button" className="btn btn-primary mt-2 w-full justify-center" onClick={() => onCollect(c.invoices.at(-1).id)}>Collect {money(c.duePaise)}</button>}
+        {canPay && c.uninvoicedPaise > 0 && !c.expired && <button type="button" className={`btn mt-2 w-full justify-center ${c.duePaise ? '' : 'btn-primary'}`} onClick={onInvoice}>Generate invoice</button>}
+        {(c.invoices ?? []).map((b: any) => <div key={b.id} className="mt-3 flex items-center gap-3 border-t border-line pt-3">
+          <div className="min-w-0 flex-1"><button type="button" className="font-semibold text-clay hover:underline" onClick={() => onView(b.id)}>{b.invoiceNo}</button><div className="text-[12.5px] text-muted">{[day(b.at), b.methods.map((m: string) => MODE[m] ?? m).join(' + ')].filter(Boolean).join(' · ')}</div></div>
+          <button type="button" className="btn btn-sm" onClick={() => printInvoice(b.id)}><Icon name="print" className="h-4 w-4" />Print invoice</button></div>)}
+      </section>
+      <section className="rounded-xl border border-line px-4 py-3 text-sm" aria-label="Sessions">
+        <div className="mb-1 flex items-center justify-between"><b>Sessions</b><span className="text-[12.5px] text-muted">{c.doneSittings} of {c.sittings} done</span></div>
+        {rows.map(({ n, s }) => <div key={n} className="flex items-center gap-3 border-t border-line py-2.5">
+          <span className="grid h-6 w-6 shrink-0 place-items-center rounded-full bg-paper-2 text-xs font-semibold">{n}</span>
+          <div className="min-w-0 flex-1"><div className="font-medium">{s ? `${day(s.day)} · ${fmtTime(s.startTime)}` : 'Not booked yet'}</div>{s && <div className="text-[12.5px] text-muted">{SESSION[s.state] ?? s.state}</div>}</div>
+          {s?.state === 'confirmed' && <button type="button" className="btn btn-sm" onClick={() => onMove(s)}>Reschedule</button>}
+          {n === nextEmpty && !c.expired && <button type="button" className="btn btn-sm" onClick={onBook}>Book session {n}</button>}
+        </div>)}
+      </section>
+      <div className="text-[12.5px] text-muted">{c.priceSource === 'doctor' ? `Price set by ${c.priceBy ?? 'the doctor'}` : c.priceSource === 'estimate' ? 'Price from the accepted estimate' : c.priceSource === 'package' ? `Share of the ${c.packageName ?? 'clinic'} package price` : 'Standard price'}. Agreed by the patient on {day(c.createdAt)}{c.agreedBy ? `, recorded by ${c.agreedBy}` : ''}.{c.validUntil && !c.expired ? ` Valid till ${day(c.validUntil)}.` : ''}</div>
+    </>
   );
 }
 
 const esc = (s: unknown) => String(s ?? '').replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]!));
 /** The estimate the patient takes home: what, how many sessions, the price and discount, terms, how long it holds and a place to sign. */
-export async function printQuote(id: string) {
-  try {
-    const r: any = await get(`/quotes/${id}/print`);
-    // shown in the app's print preview, like the prescription and bills; Print there prints only the quote
-    openPrint({ title: `Estimate ${r.number}`, html: `<!doctype html><title>Estimate ${esc(r.number)}</title><style>body{font:14px system-ui,sans-serif;margin:24px;color:#17191A}h1{font-size:18px;margin:0}table{width:100%;border-collapse:collapse;margin-top:12px}td{padding:6px 0;border-bottom:1px solid #ddd}.r{text-align:right}.s{color:#625F59;font-size:12px}</style>
-      ${r.clinic.print?.logoUrl ? `<img src="${esc(r.clinic.print?.logoUrl)}" alt="" style="display:block;height:44px;max-width:150px;object-fit:contain;margin-bottom:6px">` : ''}<h1>${esc(r.clinic.name)}</h1><div class="s">${esc(r.clinic.print?.address ?? '')} ${esc(r.clinic.print?.phone ?? '')}${r.gstin ? ` · GSTIN ${esc(r.gstin)}` : ''}</div>
+export function quoteHtml(r: any) {
+  const paper = docPaper(r.clinic.print, 'invoice');
+  return pageHtml(paper, `Estimate ${r.number}`, 'body{font:14px system-ui,sans-serif;margin:24px;color:#17191A}h1{font-size:18px;margin:0}table{width:100%;border-collapse:collapse;margin-top:12px}td{padding:6px 0;border-bottom:1px solid #ddd}.r{text-align:right}.s{color:#625F59;font-size:12px}', `
+      ${headHtml(paper, r.clinic.name, r.clinic.print, [r.gstin && 'GSTIN ' + r.gstin])}
       <p><b>Estimate ${esc(r.number)}</b>${r.version > 1 ? ` · version ${esc(r.version)}` : ''} · ${esc(fmtDate(r.at))}<br><span class="s">For ${esc(r.patient.fullName)} · prepared by ${esc(r.preparedBy)}</span></p>
       <table><tr><td>${esc(r.procedure)}: ${esc(r.sittings)} sessions</td><td class="r">${esc(money(r.totalPaise + r.discountPaise))}</td></tr>${r.discountPaise ? `<tr><td>Discount</td><td class="r">−${esc(money(r.discountPaise))}</td></tr>` : ''}${r.extras.map((x: any) => `<tr><td>${esc(x.name)}</td><td class="r">${esc(money(x.pricePaise))}</td></tr>`).join('')}
       <tr><td><b>Total</b></td><td class="r"><b>${esc(money(r.grandTotalPaise))}</b></td></tr></table>
       <p class="s">${esc(r.taxNote)}. Valid until ${esc(fmtDate(r.validUntil))}. Consultation and medicines are charged separately.</p>
       ${r.terms ? `<p class="s" style="white-space:pre-line"><b>Terms:</b> ${esc(r.terms)}</p>` : ''}
-      <p style="margin-top:56px;display:flex;justify-content:space-between" class="s"><span>Patient signature and date</span><span>For ${esc(r.clinic.name)}</span></p>` });
+      <p style="margin-top:56px;display:flex;justify-content:space-between" class="s"><span>Patient signature and date</span><span>For ${esc(r.clinic.name)}</span></p>${paper.footer ? `<p class="s">${esc(paper.footer)}</p>` : ''}`);
+}
+export async function printQuote(id: string) {
+  try {
+    const r: any = await get(`/quotes/${id}/print`);
+    // shown in the app's print preview, like the prescription and bills; Print there prints only the quote
+    openPrint({ title: `Estimate ${r.number}`, html: quoteHtml(r) });
   } catch (e) { toast(errText(e), 'err'); }
 }
 
 /** A procedure plan's money in one place for the desk: the fixed price (list or a clinic package), the quote, booking, and invoicing the whole treatment.
  *  Nobody types a price here: a reduction is a discount on the bill, where above the clinic limit it waits for approval. */
 export function CourseDialog({ rec, patientId, patientName, onClose, payNow }: { rec: { id: string; procedureId: string; procedure?: string; sittings?: number; amountPaise?: number | null; package?: { name: string; pricePaise: number; listPaise: number } | null; patient?: any }; patientId: string; patientName: string; onClose: () => void; payNow?: boolean }) {
-  const [booking, setBooking] = useState(false); const [moving, setMoving] = useState<any>(null); const [paying, setPaying] = useState(!!payNow); // book a new sitting, or move the one booked
+  const [booking, setBooking] = useState(false); const [moving, setMoving] = useState<any>(null); const [collecting, setCollecting] = useState<string | null>(null); const [viewing, setViewing] = useState<string | null>(null); const [paying, setPaying] = useState(!!payNow); // book a new sitting, or move the one booked
   const { cfg, perms } = useOutletContext<any>();
   const cs = useCourses(patientId); const c = (cs.data ?? []).find((x: any) => x.recommendationId === rec.id);
   const proc = cfg?.procedures?.find((p: any) => p.id === rec.procedureId);
@@ -84,9 +115,10 @@ export function CourseDialog({ rec, patientId, patientName, onClose, payNow }: {
     onSuccess: (r: any, send) => { qc.invalidateQueries({ queryKey: ['quotes', rec.id] }); setOff(''); if (r.whatsapp === 'opted_out') { toast(`Estimate ${r.number} saved. ${NO_WHATSAPP}`, 'info', { label: 'Print', run: () => printQuote(r.id) }); return; }
       toast(send === 'whatsapp' ? `Estimate ${r.number} is on its way` : `Estimate ${r.number} ready`); if (send === 'print') printQuote(r.id); },
     onError: (e: any) => toast(e?.body?.code === 'NO_PHONE' ? 'This patient has no phone number for WhatsApp' : errText(e), 'err') });
-  const ledger: any[] = c?.ledger ?? []; const booked = c?.nextSitting ?? ledger.find((l: any) => l.state && !['done', 'planned'].includes(l.state)); // the next sitting already booked
-  const canPay = can(perms, 'payment.record'); const toInvoice = c ? c.uninvoicedPaise > 0 && !c.expired : true;
+  const canPay = can(perms, 'payment.record');
   if (booking || moving) return <ScheduleModal rec={{ ...rec, patient: rec.patient ?? { id: patientId, fullName: patientName } }} sitting={moving ?? undefined} onClose={() => { setBooking(false); setMoving(null); refresh(); ['psessions', 'timeline', 'calendar'].forEach((k) => qc.invalidateQueries({ queryKey: [k] })); }} />;
+  if (collecting) return <TakePayment patientId={patientId} patientName={patientName} onlyBill={collecting} onClose={() => { setCollecting(null); refresh(); }} />;
+  if (viewing) return <InvoiceView id={viewing} onClose={() => setViewing(null)} onCollect={(b) => { setViewing(null); setCollecting(b.id); }} />;
   if (paying) return <TakePayment patientId={patientId} patientName={patientName} ahead={{ recommendationId: rec.id }} onClose={() => { setPaying(false); refresh(); if (payNow) onClose(); }} />;
   return (
     <Drawer title={rec.procedure ?? 'Procedure'} subtitle={`${patientName} · ${c?.sittings ?? sittings} sessions planned`} onClose={onClose} width="max-w-lg">
@@ -108,7 +140,7 @@ export function CourseDialog({ rec, patientId, patientName, onClose, payNow }: {
           </div>
           {open && <div className="rounded-xl border border-line p-3 space-y-2 text-sm">
             <b>Patient accepted</b>
-            <div className="flex flex-wrap items-center gap-2"><label htmlFor="acc-how" className="text-muted">How</label><select id="acc-how" className="input !w-auto" value={how} onChange={(e) => setHow(e.target.value)}><option value="in_person">In person</option><option value="signed">Signed the estimate</option><option value="phone">On the phone</option><option value="whatsapp">On WhatsApp</option></select>
+            <div className="flex flex-wrap items-center gap-2"><label htmlFor="acc-how" className="text-muted">How</label><Select id="acc-how" className="input !w-auto" value={how} onChange={(e) => setHow(e.target.value)}><option value="in_person">In person</option><option value="signed">Signed the estimate</option><option value="phone">On the phone</option><option value="whatsapp">On WhatsApp</option></Select>
               <button type="button" className="btn btn-ghost btn-sm" disabled={declineQuote.isPending} onClick={() => declineQuote.mutate()}>Patient declined</button></div>
             {how === 'signed' && <div><label className="label" htmlFor="acc-file">Photo of the signed paper (optional)</label><input id="acc-file" type="file" accept="image/*" onChange={(e) => setSigned(e.target.files?.[0] ?? null)} /></div>}
           </div>}
@@ -117,8 +149,8 @@ export function CourseDialog({ rec, patientId, patientName, onClose, payNow }: {
         </div>
       ) : (
         <div className="space-y-4">
-          <Standing c={c} booked={booked} action={booked?.id ? <button className="btn btn-sm" onClick={() => setMoving(booked)}>Reschedule</button> : c.doneSittings < c.sittings && !booked && <button className="btn btn-sm btn-primary" onClick={() => setBooking(true)}>Book session {c.doneSittings + 1}</button>} />
-          <div className="modal-foot"><button className="btn btn-ghost" onClick={onClose}>Close</button>{canPay && toInvoice && <button className="btn" onClick={() => setPaying(true)}><Icon name="plus" />Generate invoice</button>}</div>
+          <Standing c={c} canPay={canPay} onCollect={setCollecting} onInvoice={() => setPaying(true)} onView={setViewing} onBook={() => setBooking(true)} onMove={setMoving} />
+          <div className="modal-foot"><button className="btn btn-ghost" onClick={onClose}>Close</button></div>
         </div>
       )}
     </Drawer>

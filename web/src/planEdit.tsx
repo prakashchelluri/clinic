@@ -1,3 +1,4 @@
+import { DateInput } from './controls';
 import { Fragment, useState } from 'react';
 import { useMutation } from '@tanstack/react-query';
 import { useOutletContext } from 'react-router';
@@ -14,7 +15,7 @@ const say = (e: any) => SAY[e?.body?.code] ?? errText(e);
 function ValidTill({ date, none, onDate, onNone }: { date: string; none: boolean; onDate: (v: string) => void; onNone: (v: boolean) => void }) {
   return (
     <div><span className="label">Valid till</span>
-      <div className="flex flex-wrap items-center gap-3"><input type="date" aria-label="Valid till" className="input !w-44" min={todayStr()} value={none ? '' : date} disabled={none} onChange={(e) => onDate(e.target.value)} />
+      <div className="flex flex-wrap items-center gap-3"><DateInput aria-label="Valid till" className="input !w-44" min={todayStr()} value={none ? '' : date} disabled={none} onChange={(e) => onDate(e.target.value)} />
         <label className="flex items-center gap-2 text-sm"><input type="checkbox" className="accent-ink" checked={none} onChange={(e) => onNone(e.target.checked)} />No expiry</label></div></div>);
 }
 

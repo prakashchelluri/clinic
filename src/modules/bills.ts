@@ -208,7 +208,8 @@ async function takeBill(req: any, tx: Tx, b: BillBody) {
     }
     await settle(tx, t, items.map((i) => i.chargeId!));
     if (askId) await tx.update(discountAsk).set({ paidPaise: total }).where(eq(discountAsk.id, askId));
-    const out = { key: b.idempotencyKey, receiptNo, paidPaise: total, payablePaise: payable, balancePaise: Math.max(0, payable - total), keptAsAdvancePaise: Math.max(0, total - payable), advancePaise: await advanceBalance(tx, t, b.patientId), offPaise: off, pct, capPct: cap, askId, waitingForApproval: ask };
+    const out = { key: b.idempotencyKey, receiptNo, paidPaise: total, payablePaise: payable, balancePaise: Math.max(0, payable - total), keptAsAdvancePaise: Math.max(0, total - payable), advancePaise: await advanceBalance(tx, t, b.patientId), offPaise: off, pct, capPct: cap, askId, waitingForApproval: ask,
+      bills: items.length ? await tx.selectDistinct({ id: bill.id, invoiceNo: bill.invoiceNo }).from(charge).innerJoin(bill, eq(bill.id, charge.billId)).where(inArray(charge.id, items.map((i) => i.chargeId!))) : [] };
     await emit(tx, ctx, 'bill.created', 'patient', b.patientId, out);
     if (total) await emit(tx, ctx, 'payment.recorded', 'patient', b.patientId, { amountPaise: total, methods: b.parts.map((p) => p.method), receiptNo });
     return { ...out, repeated: false };

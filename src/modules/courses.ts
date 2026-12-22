@@ -1,7 +1,7 @@
 import type { FastifyInstance } from 'fastify';
 import { z } from 'zod';
 import { and, desc, eq, sql, inArray, notInArray } from 'drizzle-orm';
-import { course, charge, creditLine, encounter, payment, practitioner, procedureCatalog, procedureSession, quote, recommendation } from '../db/schema.js';
+import { bill, course, charge, creditLine, creditNote, encounter, payment, practitioner, procedureCatalog, procedureSession, quote, recommendation } from '../db/schema.js';
 import { advanceBalance, issueCredit, lineMoney, settle } from '../lib/money.js';
 import type { Tx } from '../db/index.js';
 import { route } from '../lib/route.js';
@@ -48,6 +48,21 @@ export async function standing(tx: Tx, t: string, c: Course) {
   return { ...c, sessionLines, perSittingPaise, invoicedPaise, uninvoicedPaise, invoicedSessions, uninvoicedSessions, listBilledPaise, netPaise, creditedPaise, invoiceId: treatment?.billId ?? null, invoiced: chs.length > 0,
     advancePaise: paidPaise, paidPaise, refundedPaise: 0, drawnPaise: 0, unusedPaise: 0, paidOnDayPaise: 0, doneSittings: done, unusedSittings: 0, refundablePaise: 0,
     discountPaise, duePaise, stillToPayPaise: duePaise + uninvoicedPaise };
+}
+
+/** What the desk's treatment drawer shows beside the sums: its invoices, its sessions, and what came off the bill by kind
+ *  (a discount given after issue, money refunded, or sessions/items not given), so no screen has to say "refunded or removed". */
+async function courseDetail(tx: Tx, t: string, c: Course) {
+  const chs = await courseCharges(tx, t, c); const ids = chs.map((x) => x.id); const billIds = [...new Set(chs.map((x) => x.billId!).filter(Boolean))];
+  const off = ids.length ? await tx.select({ reason: creditNote.reason, amountPaise: creditLine.amountPaise }).from(creditLine).innerJoin(creditNote, eq(creditNote.id, creditLine.creditNoteId)).where(and(eq(creditLine.tenantId, t), inArray(creditLine.chargeId, ids))) : [];
+  const total = (re: RegExp) => off.filter((x) => re.test(x.reason)).reduce((s, x) => s + x.amountPaise, 0);
+  const bills = billIds.length ? await tx.select().from(bill).where(inArray(bill.id, billIds)).orderBy(bill.createdAt) : [];
+  const pays = ids.length ? await tx.select().from(payment).where(and(eq(payment.tenantId, t), inArray(payment.chargeId, ids))) : [];
+  const invoices = bills.map((b) => ({ id: b.id, invoiceNo: b.invoiceNo, at: b.createdAt, methods: [...new Set(pays.filter((p) => p.amountPaise > 0 && chs.some((x) => x.id === p.chargeId && x.billId === b.id)).map((p) => p.method))] }));
+  const sessions = await tx.select().from(procedureSession)
+    .where(and(eq(procedureSession.tenantId, t), eq(procedureSession.recommendationId, c.recommendationId), sql`${procedureSession.state} <> 'cancelled'`)).orderBy(procedureSession.day, procedureSession.startTime);
+  const discountCredit = total(/^Discount/); const refunded = total(/^Refunded/);
+  return { invoices, sessions, discountCreditPaise: discountCredit, refundedOffPaise: refunded, removedPaise: off.reduce((s, x) => s + x.amountPaise, 0) - discountCredit - refunded };
 }
 
 /**
@@ -208,7 +223,7 @@ export function courseRoutes(app: FastifyInstance) {
     const rows = await tx.select().from(course).where(pid ? and(eq(course.tenantId, t), eq(course.patientId, pid)) : eq(course.tenantId, t)).orderBy(course.createdAt).limit(50);
     // each course with its next booked sitting, so the course popup and the patient's Procedures tab say the same thing
     const today = todayIn(req.ctx.timezone);
-    return Promise.all(rows.map(async (c) => ({ ...(await standing(tx, t, c)), expired: !!c.validUntil && c.validUntil < today, // a package past its end date: sittings not done are expired, still refundable
+    return Promise.all(rows.map(async (c) => ({ ...(await standing(tx, t, c)), ...(await courseDetail(tx, t, c)), expired: !!c.validUntil && c.validUntil < today, // a package past its end date: sittings not done are expired, still refundable
       nextSitting: (await tx.select().from(procedureSession)
         .where(and(eq(procedureSession.tenantId, t), eq(procedureSession.recommendationId, c.recommendationId), eq(procedureSession.state, 'confirmed'))).orderBy(procedureSession.day, procedureSession.startTime).limit(1))[0] ?? null })));
   });

@@ -128,6 +128,7 @@ export function clinicalRoutes(app: FastifyInstance) {
     await lockUsedModules(tx, t, data); // a custom module used on a pad can no longer be changed
     const today = todayIn(req.ctx.timezone);
     let newRx = 0;
+    let newTests = false; // a held consultation that now orders a test it did not have when it was last held
     if (held || amending) {
       // Items already issued at the counter stay; the doctor can add medicines after the reports, correct unissued ones, or drop unissued ones.
       const cur = await tx.select().from(prescriptionItem).where(and(eq(prescriptionItem.encounterId, id), eq(prescriptionItem.tenantId, t)));
@@ -138,18 +139,22 @@ export function clinicalRoutes(app: FastifyInstance) {
         if (iid && cur.some((c) => c.id === iid)) { const c = cur.find((x) => x.id === iid)!; await tx.update(prescriptionItem).set(c.dispensed || c.issuedQty > 0 ? { sortOrder: k } : { ...fields, sortOrder: k }).where(eq(prescriptionItem.id, iid)); }
         else { await tx.insert(prescriptionItem).values({ ...fields, tenantId: t, encounterId: id, sortOrder: k }); newRx++; }
       }
-      if (amending) { // a follow-up or test taken off the amended pad goes, if nobody has acted on it yet
-        const keepRec = new Set(body.recommendations.map((r) => r.id).filter(Boolean) as string[]);
-        const cur = await tx.select({ id: recommendation.id }).from(recommendation).where(and(eq(recommendation.encounterId, id), eq(recommendation.tenantId, t), eq(recommendation.status, 'open')));
-        for (const c of cur) if (!keepRec.has(c.id)) await tx.delete(recommendation).where(eq(recommendation.id, c.id));
-      }
-      const fresh = body.recommendations.filter((r) => !r.id);
+      // a follow-up, test or procedure taken off the pad goes, if nobody has acted on it yet (this also stops a re-saved new line doubling)
+      const keepRec = new Set(body.recommendations.map((r) => r.id).filter(Boolean) as string[]);
+      const curRecs = await tx.select().from(recommendation).where(and(eq(recommendation.encounterId, id), eq(recommendation.tenantId, t)));
+      for (const c of curRecs) if (c.status === 'open' && !keepRec.has(c.id)) await tx.delete(recommendation).where(eq(recommendation.id, c.id));
+      // and a procedure line changed on the reopened pad is saved as changed
+      for (const r of body.recommendations) if (r.kind === 'procedure' && r.id && curRecs.some((c) => c.id === r.id && c.status === 'open')) await tx.update(recommendation).set({ sittings: r.sittings, notes: r.notes, gapDays: r.gapDays ?? null, minutes: r.minutes ?? null, doctorMinutes: r.doctorMinutes ?? null, amountPaise: r.amountPaise ?? null, package: (r.package as any) ?? null }).where(eq(recommendation.id, r.id));
+      // tests ordered after the hold are their own order, so reviewing the earlier ones does not take them along
+      const tests = curRecs.filter((c) => c.kind === 'investigation' && c.status !== 'cancelled' && (keepRec.has(c.id) || c.status !== 'open'));
+      const nextOrder = Math.max(0, ...tests.map((c) => c.orderNo ?? 1)) + 1;
+      const fresh = body.recommendations.filter((r) => !r.id && !(r.kind === 'investigation' && tests.some((c) => c.notes === r.notes)));
       if (fresh.length) {
         const rows = await tx.insert(recommendation).values(fresh.map((r) => ({
           tenantId: t, encounterId: id, patientId: enc.patientId, kind: r.kind, procedureId: r.procedureId ?? null,
           dueOn: r.dueOn ?? (r.intervalDays ? addDays(today, r.intervalDays) : r.kind === 'procedure' ? today : null), sittings: r.sittings, notes: r.notes,
           ...(r.kind === 'procedure' ? { gapDays: r.gapDays ?? null, minutes: r.minutes && r.minutes >= 5 ? r.minutes : null, doctorMinutes: r.doctorMinutes && r.doctorMinutes >= 5 ? r.doctorMinutes : null, amountPaise: r.amountPaise ?? null, package: (r.package as any) ?? null } : {}),
-          ...(r.kind === 'investigation' ? { orderNo: r.orderNo ?? 1, expectedOn: addDays(today, expectedDays(r.notes ?? '')) } : {}),
+          ...(r.kind === 'investigation' ? { orderNo: held ? nextOrder : r.orderNo ?? 1, expectedOn: addDays(today, expectedDays(r.notes ?? '')) } : {}),
         }))).returning();
         for (const r of rows) await emit(tx, req.ctx, 'recommendation.created', 'recommendation', r.id, { kind: r.kind, patientId: r.patientId, dueOn: r.dueOn, procedureId: r.procedureId });
       }
@@ -171,10 +176,16 @@ export function clinicalRoutes(app: FastifyInstance) {
     // Medical history lives on the patient as six categories (PUT /patients/:id/history); nothing here writes it any more.
     const set: any = { data, provenance: { ...enc.provenance, lastEditedBy: req.ctx.userId, lastEditedRole: req.ctx.role, lastEditedAt: new Date().toISOString() } };
     // Tests ordered keep the consultation open: the patient leaves with the prescription, the doctor finishes when the reports are in.
-    const testsPending = !held && body.complete && (await tx.select({ n: sql<number>`count(*)::int` }).from(recommendation).where(and(eq(recommendation.encounterId, id), eq(recommendation.kind, 'investigation'), sql`${recommendation.status} not in ('done','cancelled')`)))[0].n > 0;
+    const testRows = held || body.complete ? await tx.select().from(recommendation).where(and(eq(recommendation.encounterId, id), eq(recommendation.kind, 'investigation'), sql`${recommendation.status} <> 'cancelled'`)) : [];
+    // the tests it was last held for (older holds did not record them: whatever existed when the prescription was signed)
+    const known = new Set<string>((enc.provenance as any)?.heldTests ?? testRows.filter((r) => enc.signedAt && new Date(r.createdAt as any) <= new Date(enc.signedAt as any)).map((r) => r.id));
+    if (held) newTests = testRows.some((r) => !known.has(r.id) && !r.receivedAt && !r.reviewedAt);
+    const testsPending = !held && body.complete && testRows.some((r) => r.status !== 'done');
+    const closing = body.complete && !newTests; // held again for the new tests: Finish behaves like Keep open for the rest
+    if (testsPending || (held && (body.complete || body.reviewed))) set.provenance.heldTests = testRows.map((r) => r.id);
     if (body.complete) {
-      set.status = testsPending ? 'awaiting_reports' : 'completed';
-      if (held) set.provenance.reportsClosedAt = new Date().toISOString();
+      set.status = testsPending || newTests ? 'awaiting_reports' : 'completed';
+      if (held && closing) set.provenance.reportsClosedAt = new Date().toISOString();
       else { set.signedAt = new Date().toISOString(); if (!enc.completedAt) set.completedAt = set.signedAt; } // an amendment keeps the first date
       if (req.ctx.practitionerId) set.practitionerId = req.ctx.practitionerId;
     }
@@ -189,10 +200,10 @@ export function clinicalRoutes(app: FastifyInstance) {
       if (isDoctor && (body.complete || body.reviewed)) {
         const now = new Date().toISOString(); const mine = and(eq(recommendation.tenantId, t), eq(recommendation.encounterId, id), eq(recommendation.kind, 'investigation'), sql`${recommendation.status} <> 'cancelled'`, sql`${recommendation.informedAt} is null`);
         await tx.update(recommendation).set({ reviewedAt: now, reviewOutcome: 'seen', reviewedBy: req.ctx.name, informedAt: now })
-          .where(and(mine, body.complete ? sql`true` : sql`${recommendation.receivedAt} is not null`, sql`${recommendation.reviewedAt} is null`));
+          .where(and(mine, closing ? sql`true` : sql`${recommendation.receivedAt} is not null`, sql`${recommendation.reviewedAt} is null`));
         await tx.update(recommendation).set({ informedAt: now }).where(and(mine, sql`${recommendation.reviewedAt} is not null`)); // reviewed earlier from the list
       }
-      if (body.complete) await emit(tx, req.ctx, 'encounter.completed', 'encounter', id, { visitId: enc.visitId, patientId: enc.patientId, afterReports: true, newRx });
+      if (closing) await emit(tx, req.ctx, 'encounter.completed', 'encounter', id, { visitId: enc.visitId, patientId: enc.patientId, afterReports: true, newRx });
       else await emit(tx, req.ctx, 'encounter.kept_open', 'encounter', id, { visitId: enc.visitId, patientId: enc.patientId, newRx });
       if (newRx > 0) await queueRxMessage(tx, req.ctx, id); // medicines added after the reports go out the same way
     } else if (body.complete) {

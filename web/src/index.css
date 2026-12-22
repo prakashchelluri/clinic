@@ -482,3 +482,11 @@ html[data-theme="dark"] .side-dark { --color-paper: #09090B; --color-surface: #1
   .pad-calm.drawer-open .pad-grid { grid-template-columns: minmax(0, 1fr); }
   .pad-calm.drawer-open aside[aria-label="Basic info"] { display: none; }
 }
+
+/* one tick box and radio everywhere: same size and colour, whatever the screen asked for (unlayered, so it beats utilities) */
+input[type="checkbox"]:not(.sr-only):not(.peer), input[type="radio"]:not(.sr-only):not(.peer) { width: 17px; height: 17px; flex-shrink: 0; accent-color: var(--color-clay); cursor: pointer; }
+input[type="checkbox"]:disabled, input[type="radio"]:disabled { cursor: not-allowed; }
+label:has(> input[type="checkbox"]:not(:disabled)), label:has(> input[type="radio"]:not(:disabled)), select:not(:disabled) { cursor: pointer; }
+@media (pointer: coarse) { input[type="checkbox"]:not(.sr-only):not(.peer), input[type="radio"]:not(.sr-only):not(.peer) { width: 20px; height: 20px; } }
+/* a long dropdown’s closed box: looks like the short one */
+.select-btn { text-align: left; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; padding-right: 30px !important; background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='16' height='16' fill='none' stroke='%23667085' stroke-width='1.8' stroke-linecap='round'%3E%3Cpath d='m4 6 4 4 4-4'/%3E%3C/svg%3E"); background-repeat: no-repeat; background-position: right 8px center; cursor: pointer; }

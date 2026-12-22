@@ -6,7 +6,7 @@ import { can } from '../App';
 import { TakePayment } from '../takePayment';
 import { openPrint } from '../printPreview';
 import { FlagChips } from '../flags';
-import { Chip, Drawer, Floating, Icon, Num, money, fmtTime } from '../ui';
+import { Chip, Drawer, Floating, Icon, Num, money, fmtTime, slotText } from '../ui';
 import { ReportDialog, type Order } from './TestReports';
 import '../frontdesk.css';
 
@@ -18,6 +18,19 @@ const live = (r: any) => r.status !== 'cancelled';
 const openRecs = (v: any) => (v.recommendations ?? []).filter((r: any) => r.status === 'open');
 const recName = (r: any) => r.kind === 'procedure' ? `${r.procedure ?? 'Procedure'}${r.sittings ? ` × ${r.sittings}` : ''}` : r.kind === 'investigation' ? (r.notes || 'Test') : 'Review visit';
 const plural = (n: number, w: string) => `${n} ${w}${n === 1 ? '' : 's'}`;
+const CALL_OUTCOME: Record<string, string> = { booked: 'Booked', call_later: 'Asked to call back', no_answer: 'No answer', confirmed: 'Confirmed', not_interested: 'Declined' };
+/** One procedure's standing for the desk: what was decided, when, and the next thing to do. */
+const procState = (r: any) => {
+  const last = [...(r.contactLog ?? [])].reverse()[0];
+  const when = last?.at ? new Date(last.at).toLocaleDateString('en-IN', { day: 'numeric', month: 'short' }) : '';
+  const logged = [when && `Logged ${when}`, last?.note].filter(Boolean).join(' · ');
+  if (r.kind !== 'procedure') return { text: r.status === 'open' ? 'Pending' : 'Done', tone: 'text-muted', icon: r.status === 'open' ? 'amber' : 'sage', sub: '', action: '' };
+  if (r.status === 'cancelled') return { text: last?.outcome === 'not_interested' ? 'Declined' : 'Cancelled', tone: 'text-rose', icon: 'rose', sub: logged, action: '' };
+  if (r.nextSitting) { const s = r.nextSitting; const today = new Date().toLocaleDateString('en-CA', { timeZone: 'Asia/Kolkata' });
+    return { text: `Session booked ${s.day === today ? 'today' : new Date(s.day + 'T00:00').toLocaleDateString('en-IN', { day: 'numeric', month: 'short' })}, ${slotText(s.startTime, s.endTime)}`, tone: 'text-sage', icon: 'sage', sub: '', action: '' }; }
+  if (r.status === 'done') return { text: 'Completed', tone: 'text-sage', icon: 'sage', sub: '', action: '' };
+  return { text: last ? (CALL_OUTCOME[last.outcome] ?? last.outcome) : 'Not booked yet', tone: 'text-amber', icon: 'amber', sub: logged, action: 'Open on profile' };
+};
 
 type Tone = 'sage' | 'amber' | 'sky' | 'rose' | '';
 const TOK: Record<Tone, string> = { sage: 'bg-sage-soft text-sage', amber: 'bg-amber-soft text-amber', sky: 'bg-sky-soft text-sky', rose: 'bg-rose-soft text-rose', '': 'bg-paper-2 text-ink' };
@@ -72,7 +85,7 @@ function Step({ i = 0, state, title, meta, last, children }: { i?: number; state
 
 /** One patient's day, top to bottom; the open tasks sit inside the step they belong to. */
 export function JourneyPanel({ v, order, screening, inLine, arrangeSlot, canDesk, onSendIn, onToJunior, canSend, onClose, action }: {
-  v: any; order?: any; screening: 'off' | 'first' | 'required'; inLine: number; arrangeSlot: React.ReactNode; canDesk: boolean; /** the doctor's one button (Start consultation…) */ action?: React.ReactNode;
+  v: any; order?: any; screening: 'off' | 'first' | 'required'; inLine: number; arrangeSlot: ((part: 'tests' | 'procedures' | 'rest') => React.ReactNode) | null; canDesk: boolean; /** the doctor's one button (Start consultation…) */ action?: React.ReactNode;
   onSendIn: (id: string) => void; onToJunior?: (id: string) => void; canSend: (v: any) => { ok: boolean; why: string }; onClose: () => void;
 }) {
   const nav = useNavigate();
@@ -80,6 +93,9 @@ export function JourneyPanel({ v, order, screening, inLine, arrangeSlot, canDesk
   const d = v.details ?? {}; const left = v.status === 'left';
   const waiting = ['waiting', 'screened'].includes(v.status);
   const recs = (v.recommendations ?? []).filter(live); const open = openRecs(v);
+  // a declined or cancelled procedure stays on the list, with why and when, so the desk sees what was decided
+  const procs = (v.recommendations ?? []).filter((r: any) => r.kind === 'procedure' && (live(r) || (r.contactLog ?? []).length > 0));
+  const reviews = recs.filter((r: any) => r.kind === 'followup');
   const tests = recs.filter((r: any) => r.kind === 'investigation');
   const complaints: string[] = String(d.complaint ?? '').split(',').map((x) => x.trim()).filter(Boolean);
   const seen = v.status === 'done' || !!v.completedAt;
@@ -89,16 +105,29 @@ export function JourneyPanel({ v, order, screening, inLine, arrangeSlot, canDesk
 
   // the step titles are the doctors' names; the meta keeps the role so a name alone still reads
   const junior = d.screenedBy ?? d.juniorBy;
-  const vit: [StepState, string] = canDesk && onToJunior && v.status === 'waiting' && !d.screenedAt ? ['next', 'not yet'] : v.status === 'intake' ? ['now', junior ? 'junior doctor · with them now' : 'with them now'] : d.screenedAt ? ['done', `${hhmm(d.screenedAt)}${junior ? ' · junior doctor' : ''}`]
-    : v.status === 'waiting' && screening === 'required' ? ['next', 'junior doctor sees them first'] : seen || v.status === 'in_consult' || screening === 'off' ? ['skip', 'not needed for this visit'] : ['next', 'if the junior doctor picks them'];
+  // the screening step is only there when there is something to say about it
+  const screened = !!d.screenedAt || v.status === 'intake' || (v.status === 'waiting' && screening === 'required');
+  const vit: [StepState, string] = v.status === 'intake' ? ['now', junior ? 'junior doctor · with them now' : 'with them now'] : d.screenedAt ? ['done', `${hhmm(d.screenedAt)}${junior ? ' · junior doctor' : ''}`] : ['next', 'junior doctor sees them first'];
+  const toJunior = canDesk && onToJunior && v.status === 'waiting' ? <button className="btn btn-sm" onClick={() => onToJunior(v.id)}>Send to junior doctor</button> : null;
   const doc: [StepState, string] = left ? ['skip', 'left without seeing the doctor'] : seen ? ['done', [v.completedAt && hhmm(v.completedAt), v.doctor && 'doctor'].filter(Boolean).join(' · ')]
     : v.status === 'in_consult' ? ['now', `in the room${d.calledAt ? ` since ${hhmm(d.calledAt)} · ${minsSince(d.calledAt)} min` : ''}`] : ['next', `${v.doctor ? 'doctor' : 'no doctor picked'}${inLine ? ` · ${inLine === 1 ? 'next' : `${inLine}th in line`}` : ''}`];
-  const arr: [StepState, string] = !seen ? ['next', 'if the doctor orders any'] : recs.length === 0 ? ['skip', 'none ordered'] : open.length ? ['now', `${open.length} pending`] : ['done', 'none pending'];
-  const rep: [StepState, string] = tests.length === 0 ? (seen ? ['skip', 'no tests'] : ['next', '']) : held ? ['now', order ? `${order.got} of ${order.tests.length} in` : 'awaited'] : seen ? ['done', 'seen by the doctor'] : ['next', ''];
+  const openTests = open.filter((r: any) => r.kind === 'investigation').length;
+  const openProcs = open.filter((r: any) => r.kind === 'procedure').length;
+  const tst: [StepState, string] = held ? ['now', order ? `${order.got} of ${order.tests.length} reports in${order.got === order.tests.length ? ' · doctor to review' : ''}` : 'reports awaited']
+    : !seen ? ['next', ''] : openTests ? ['now', `${openTests} pending`] : ['done', 'none pending'];
+  const prc: [StepState, string] = !seen ? ['next', ''] : openProcs ? ['now', `${openProcs} pending`] : ['done', 'none pending'];
+  // the desk's buttons, once the doctor has finished and something is still to be done or shown
+  const arranged = !!arrangeSlot && seen && (open.length > 0 || procs.length > 0);
+  const list = (rows: any[]) => <ul className="mt-1 space-y-2 text-[13px]">{rows.map((r: any) => { const p = procState(r);
+    return <li key={r.id} className="flex flex-wrap items-center gap-x-2 gap-y-1">
+      <span className="flex min-w-0 flex-1 items-start gap-2"><i className={`mt-1.5 h-2 w-2 shrink-0 rounded-full ${p.icon === 'sage' ? 'bg-sage' : p.icon === 'rose' ? 'bg-rose' : p.icon === 'amber' ? 'bg-amber' : 'bg-line-2'}`} />
+        <span className="min-w-0"><b className="text-ink">{recName(r)}</b><div className={`text-[12.5px] ${p.tone}`}>{p.text}</div>{p.sub && <div className="text-[12px] text-muted">{p.sub}</div>}</span></span>
+      {p.action && canDesk && <button className="btn btn-sm" onClick={() => nav(`/patients/${v.patient.id}`)}>{p.action}</button>}
+    </li>; })}</ul>;
 
   return (
     <Drawer onClose={onClose} width="max-w-md"
-      title={<span className="flex flex-wrap items-center gap-2"><span className="rounded-lg bg-paper-2 px-2 py-0.5 text-[14px] font-extrabold tabular-nums">{v.opNumber}</span>{v.patient.fullName}<FlagChips flags={v.patient.flags} /></span>}
+      title={<span className="flex flex-wrap items-center gap-2"><span className="rounded-lg bg-paper-2 px-2 py-0.5 text-[14px] font-extrabold tabular-nums">{v.opNumber}</span><button type="button" className="text-left hover:underline" onClick={() => nav(`/patients/${v.patient.id}`)}>{v.patient.fullName}</button><FlagChips flags={v.patient.flags} /></span>}
       subtitle={[[v.patient.ageYears, v.patient.sex].filter(Boolean).join(' '), v.patient.patientNo, v.patient.phone].filter(Boolean).join(' · ')}>
       <div className="flex flex-1 flex-col gap-4">
 
@@ -108,23 +137,25 @@ export function JourneyPanel({ v, order, screening, inLine, arrangeSlot, canDesk
       {complaints.length > 0 && <section><div className="mb-1.5 text-[12.5px] font-semibold text-muted">Complaints</div><div className="flex flex-wrap gap-1.5">{complaints.map((c) => <span key={c} className="chip">{c}</span>)}</div></section>}
       <ol className="m-0 list-none p-0">
         <Step i={0} state="done" title="Checked in" meta={`${hhmm(v.arrivedAt)} · ${v.category}`} />
-        <Step i={1} state={vit[0]} title={junior ?? 'Junior doctor'} meta={vit[1]}>{canDesk && onToJunior && v.status === 'waiting' && <div className="mt-2"><button className="btn btn-sm" onClick={() => onToJunior(v.id)}>Send to junior doctor</button></div>}</Step>
+        {screened && <Step i={1} state={vit[0]} title={junior ?? 'Junior doctor'} meta={vit[1]}>{toJunior && <div className="mt-2">{toJunior}</div>}</Step>}
         <Step i={2} state={doc[0]} title={v.doctor ?? 'Doctor'} meta={doc[1]}>
           {seen && v.rxCount > 0 && <div className="mt-0.5 text-[12.5px] text-muted">{plural(v.rxCount, 'medicine')} · the pharmacy has the Rx</div>}
-          {canDesk && waiting && (() => { const s = canSend(v); return <div className="mt-2"><SendIn ok={s.ok} why={s.why} onClick={() => onSendIn(v.id)} /></div>; })()}
+          {canDesk && waiting && (() => { const c = canSend(v); return <div className="mt-2 flex flex-wrap gap-2"><SendIn ok={c.ok} why={c.why} onClick={() => onSendIn(v.id)} />{!screened && toJunior}</div>; })()}
         </Step>
-        <Step i={3} state={arr[0]} title="Tests & procedures" meta={arr[1]}>
-          {seen && recs.length > 0 && (open.length && arrangeSlot ? <div className="mt-2">{arrangeSlot}</div>
-            : <ul className="mt-1 space-y-0.5 text-[12.5px] text-muted">{recs.map((r: any) => <li key={r.id} className="flex items-center gap-1.5">{open.includes(r) ? <i className="mx-[3px] h-2 w-2 rounded-full bg-amber" /> : <Icon name="check" className="h-3.5 w-3.5 text-clay" />}{recName(r)}{open.includes(r) ? ' · pending' : r.nextSitting ? ` · scheduled ${r.nextSitting.day === new Date().toLocaleDateString('en-CA', { timeZone: 'Asia/Kolkata' }) ? 'today' : new Date(r.nextSitting.day + 'T00:00').toLocaleDateString('en-IN', { day: 'numeric', month: 'short' })}, ${fmtTime(r.nextSitting.startTime)}` : ''}</li>)}</ul>)}
-        </Step>
-        <Step i={4} state={rep[0]} title="Reports" meta={rep[1]}>
-          {order && held && <div className="mt-1.5 space-y-1.5 text-[12.5px] text-muted">{order.tests.map((t: any) => (
-            <div key={t.id ?? t.name} className="flex items-center gap-2"><span className="min-w-0 flex-1"><b className="text-ink">{t.name}</b> · {t.receivedAt ? <b className="text-sage">In</b> : t.expectedOn ? `expected ${new Date(t.expectedOn).toLocaleDateString('en-IN', { day: 'numeric', month: 'short' })}` : 'pending'}</span>
-              {canDesk && !t.receivedAt && <button type="button" className="btn btn-sm shrink-0" onClick={() => setUpload(t.id)}><Icon name="plus" className="h-3.5 w-3.5" />Upload report</button>}</div>))}
-            <div>The consultation stays open until the doctor sees them.</div></div>}
+        {tests.length > 0 && <Step i={3} state={tst[0]} title="Tests" meta={tst[1]}>
+          {arranged && openTests > 0 && <div className="mt-2">{arrangeSlot('tests')}</div>}
+          <div className="mt-1.5 space-y-1.5 text-[12.5px] text-muted">{tests.map((r: any) => { const t = order?.tests.find((x: any) => x.name === r.notes);
+            return <div key={r.id} className="flex items-center gap-2"><span className="min-w-0 flex-1"><b className="text-ink">{recName(r)}</b>{t && held && <> · {t.receivedAt ? <b className="text-sage">Report in</b> : t.expectedOn ? `expected ${new Date(t.expectedOn).toLocaleDateString('en-IN', { day: 'numeric', month: 'short' })}` : 'report pending'}</>}</span>
+              {canDesk && held && t && !t.receivedAt && <button type="button" className="btn btn-sm shrink-0" onClick={() => setUpload(t.id)}><Icon name="plus" className="h-3.5 w-3.5" />Upload report</button>}</div>; })}
+            {held && <div>The consultation stays open until the doctor sees the reports.</div>}</div>
           {upload && order && <ReportDialog order={order} testId={upload} onClose={() => setUpload(null)} />}
+        </Step>}
+        {(procs.length > 0 || (arranged && v.rxInjections > 0)) && <Step i={4} state={prc[0]} title="Procedures" meta={prc[1]}>
+          {arranged ? <div className="mt-2">{arrangeSlot('procedures')}</div> : list(procs)}
+        </Step>}
+        <Step i={5} last state={finished ? 'done' : 'next'} title={left ? 'Left' : 'Done'} meta={finished ? (left ? 'did not see the doctor' : 'nothing left open') : held ? 'when the doctor has seen the reports' : ''}>
+          {arranged ? <div className="mt-2">{arrangeSlot('rest')}</div> : reviews.length > 0 && list(reviews)}
         </Step>
-        <Step i={5} last state={finished ? 'done' : 'next'} title={left ? 'Left' : 'Done'} meta={finished ? (left ? 'did not see the doctor' : 'nothing left open') : held ? 'when the doctor has seen the reports' : ''} />
       </ol>
 
       <div className="flex flex-wrap items-center gap-2 border-t border-line pt-3.5">

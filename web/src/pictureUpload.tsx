@@ -3,17 +3,17 @@ import { post, del, errText, qc } from './api';
 import { Icon, toast, ask } from './ui';
 
 /** A small picture printed on paper: the clinic's logo or a doctor's signature. PNG or JPG, up to 1 MB; replace or remove any time. */
-export function PictureUpload({ url, uploadTo, label, hint, empty, wide, onChanged }: { url: string | null | undefined; uploadTo: string; label: string; hint: string; empty: string; wide?: boolean; onChanged?: () => void }) {
+export function PictureUpload({ url, uploadTo, label, hint, empty, wide, maxMb = 1, onChanged }: { url: string | null | undefined; uploadTo: string; label: string; hint: string; empty: string; wide?: boolean; maxMb?: number; onChanged?: () => void }) {
   const done = () => { qc.invalidateQueries({ queryKey: ['config'] }); onChanged?.(); };
   const up = useMutation({
     mutationFn: async (f: File) => {
       if (!['image/png', 'image/jpeg'].includes(f.type)) throw new Error('TYPE');
-      if (f.size > 1024 * 1024) throw new Error('TOO_LARGE');
+      if (f.size > maxMb * 1024 * 1024) throw new Error('TOO_LARGE');
       const dataBase64 = await new Promise<string>((res, rej) => { const r = new FileReader(); r.onload = () => res(String(r.result)); r.onerror = rej; r.readAsDataURL(f); });
       return post(uploadTo, { mime: f.type, dataBase64 });
     },
     onSuccess: () => { toast(`${label} saved`); done(); },
-    onError: (e: any) => toast(e?.message === 'TOO_LARGE' || e?.body?.code === 'TOO_LARGE' ? 'Keep the picture under 1 MB' : e?.message === 'TYPE' ? 'Use a PNG or JPG picture' : errText(e), 'err'),
+    onError: (e: any) => toast(e?.message === 'TOO_LARGE' || e?.body?.code === 'TOO_LARGE' ? `Keep the picture under ${maxMb} MB` : e?.message === 'TYPE' ? 'Use a PNG or JPG picture' : errText(e), 'err'),
   });
   const rm = useMutation({ mutationFn: () => del(uploadTo), onSuccess: () => { toast(`${label} removed`, 'info'); done(); }, onError: (e: any) => toast(errText(e), 'err') });
   const askRemove = async () => { if (await ask({ title: `Remove the ${label.toLowerCase()}?`, body: 'Prints from now on go without it. You can upload one again any time.', confirmLabel: 'Remove' })) rm.mutate(); };

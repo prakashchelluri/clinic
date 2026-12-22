@@ -1,11 +1,12 @@
 // One procedure session as a full page: the clinic's form for this procedure (Before / During / After), "Last time" beside
 // each field, products from the pharmacy, consent and photos. Values save as they are typed; Mark done checks the required ones.
+import { Select } from '../controls';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { Link, useNavigate, useOutletContext, useParams } from 'react-router';
 import { useMutation, useQuery } from '@tanstack/react-query';
 import { get, patch, post, put, qc, today, errText, useConfig } from '../api';
 import { can } from '../App';
-import { BackButton, Chip, Icon, Skeleton, ask, toast, fmtDate, fmtTime, money } from '../ui';
+import { BackButton, Chip, Icon, Skeleton, ask, toast, fmtDate, fmtTime, money, useFirstField } from '../ui';
 import { ConsentDialog, ConsentChip, ConsentNote, confirmDone, owingToast } from '../procDrawer';
 import { PhotoCapture, usePhotos } from '../photos';
 import { FieldInput, missingRequired, showValue, spanOf, type FormField, type FormSchema } from '../procForm';
@@ -32,6 +33,7 @@ export function ProcSessionPage() {
     setVals(v); // carried values are saved with the first edit or on Mark done, so only looking at a session never asks to leave
   }, [s]);
   const editable = canAct && !!s && !['cancelled', 'postponed', 'missed'].includes(s.state);
+  const fields = useRef<HTMLElement>(null); useFirstField(fields, editable && !!vals); // the cursor starts on the first field of the session form
   const save = async (v = vals) => {
     if (!v || !schema || !editable) return true;
     setSaveState('saving');
@@ -93,7 +95,7 @@ export function ProcSessionPage() {
       </header>
 
       <div className="flex min-h-0 flex-1 flex-col gap-4 p-3 sm:p-5 lg:flex-row">
-        <main className="min-w-0 flex-1 space-y-3">
+        <main ref={fields} className="min-w-0 flex-1 space-y-3">
           {!schema ? <div className="card-flat p-5 text-[14px]"><b>No form for {s.procedure ?? 'this procedure'} yet.</b>
             <p className="mt-1 text-muted">The clinic sets up what to record (settings, products used, the patient's response) once, and it shows here for every session.</p>
             {can(perms, 'config.write') && s.procedureId && <button type="button" className="btn btn-primary mt-3" onClick={() => nav(`/settings/procedures/${s.procedureId}/form`)}>Set up the form</button>}</div>
@@ -125,7 +127,7 @@ export function ProcSessionPage() {
               <div className="text-[12px] text-muted">{a.status === 'issued' ? `Issued by ${a.doneBy}` : a.status === 'none' ? <span className="text-rose">Not given: {a.note}</span> : `Asked by ${a.by} · waiting for the pharmacy`}</div>
             </div>)}
             {editable && (adding ? <div className="flex flex-wrap gap-2">
-              <select className="input min-w-0 flex-1" aria-label="Product" value={addMed} onChange={(e) => setAddMed(e.target.value)}><option value="">Choose a product</option>{(cfg?.medicines ?? []).filter((m: any) => m.active !== false).map((m: any) => <option key={m.id} value={m.id}>{m.name}</option>)}</select>
+              <Select className="input min-w-0 flex-1" aria-label="Product" value={addMed} onChange={(e) => setAddMed(e.target.value)}><option value="">Choose a product</option>{(cfg?.medicines ?? []).filter((m: any) => m.active !== false).map((m: any) => <option key={m.id} value={m.id}>{m.name}</option>)}</Select>
               <input className="input !w-16" aria-label="Quantity" inputMode="numeric" value={addQty} onChange={(e) => setAddQty(e.target.value.replace(/\D/g, ''))} />
               <button type="button" className="btn btn-primary btn-sm" disabled={!addMed || askMore.isPending} onClick={() => askMore.mutate()}>Ask</button><button type="button" className="btn btn-ghost btn-sm" onClick={() => setAdding(false)}>Cancel</button></div>
               : <button type="button" className="btn btn-sm w-full justify-start border-dashed" onClick={() => setAdding(true)}><Icon name="plus" className="h-3.5 w-3.5" />Ask pharmacy for more</button>)}

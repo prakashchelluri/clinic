@@ -1,3 +1,4 @@
+import { Select } from './controls';
 import { useState } from 'react';
 import { useMutation } from '@tanstack/react-query';
 import { patch, post, errText } from './api';
@@ -59,14 +60,14 @@ export function ProcedureForm({ value, cfg, onClose, onSaved }: { value: any; cf
       <div className="space-y-5">
         <div className="grid gap-3 sm:grid-cols-[1.5fr_1fr]">
           <div><label className="label" htmlFor="pf-name">Procedure name</label><input id="pf-name" autoFocus={!value.id} className={`input ${f.name && bad.name ? '!border-rose' : ''}`} maxLength={80} placeholder="e.g. Laser hair reduction · full face" value={f.name} onChange={(e) => set('name', e.target.value)} /></div>
-          <div><label className="label" htmlFor="pf-doc">Conducted by</label><select id="pf-doc" className="input" value={f.practitionerId} onChange={(e) => set('practitionerId', e.target.value)}><option value="">Any doctor</option>{(cfg.practitioners ?? []).map((d: any) => <option key={d.id} value={d.id}>{d.name}</option>)}</select></div>
+          <div><label className="label" htmlFor="pf-doc">Conducted by</label><Select id="pf-doc" className="input" value={f.practitionerId} onChange={(e) => set('practitionerId', e.target.value)}><option value="">Any doctor</option>{(cfg.practitioners ?? []).map((d: any) => <option key={d.id} value={d.id}>{d.name}</option>)}</Select></div>
         </div>
         <div className="grid items-end gap-4 sm:grid-cols-[auto_1fr_1.3fr]">
           <div><span className="label">No. of sessions</span><div className="flex items-center gap-1"><button type="button" className="btn btn-icon" aria-label="One session less" disabled={n <= 1} onClick={() => setCount(n - 1)}>−</button><span className="w-9 text-center text-[15px] font-semibold" aria-live="polite">{String(n).padStart(2, '0')}</span><button type="button" className="btn btn-icon" aria-label="One session more" disabled={n >= 60} onClick={() => setCount(n + 1)}>+</button></div></div>
           <div><label className="label" htmlFor="pf-total">Price for the full course (₹)</label><MoneyInput id="pf-total" value={f.total} onChange={(v) => set('total', v)} /><div className="mt-1 text-xs text-muted">{total > 0 ? `${n} session${n === 1 ? '' : 's'} · about ${money(Math.round(total / n / 100) * 100)} each` : '0 = free'}</div></div>
           <div><span className="label">Expiry</span><div className="flex flex-wrap items-center gap-2 text-sm">
             <span className="text-muted">Valid for</span><NumInput aria-label="Valid for" max={60} disabled={f.noExpiry} className={`input !w-16 ${bad.valid ? '!border-rose' : ''}`} value={f.noExpiry ? '' : f.validFor} onChange={(e) => set('validFor', e.target.value)} />
-            <select aria-label="Days or months" className="input !w-auto" disabled={f.noExpiry} value={f.validUnit} onChange={(e) => set('validUnit', e.target.value)}><option value="months">months</option><option value="days">days</option></select>
+            <Select aria-label="Days or months" className="input !w-auto" disabled={f.noExpiry} value={f.validUnit} onChange={(e) => set('validUnit', e.target.value)}><option value="months">months</option><option value="days">days</option></Select>
             <label className="flex items-center gap-1.5"><input type="checkbox" className="accent-ink" checked={f.noExpiry} onChange={(e) => setF((p) => ({ ...p, noExpiry: e.target.checked, validFor: e.target.checked ? '' : p.validFor || '12' }))} />No expiry</label></div>
             <div className="mt-1 text-xs text-muted">Counted from the day the patient agrees the price.</div></div>
         </div>

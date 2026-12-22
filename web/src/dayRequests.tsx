@@ -1,3 +1,4 @@
+import { Select } from './controls';
 import { useState } from 'react';
 import { useMutation, useQuery } from '@tanstack/react-query';
 import { useOutletContext } from 'react-router';
@@ -65,12 +66,12 @@ function Handle({ r, onClose }: { r: any; onClose: () => void }) {
                 {p.checkedIn ? <Chip tone="sage">Checked in, waiting</Chip> : <span className="text-[12.5px] text-muted">Booked {fmtTime(p.time)}</span>}
                 {p.phone && <span className="ml-auto text-[12.5px] text-muted">{p.phone}</span>}
               </div>
-              <select aria-label={`What to do for ${p.name}`} className="input mt-2" value={k.action ?? ''} onChange={(e) => set(p.id, { action: e.target.value || undefined, sessionId: undefined, practitionerId: undefined })}>
+              <Select aria-label={`What to do for ${p.name}`} className="input mt-2" value={k.action ?? ''} onChange={(e) => set(p.id, { action: e.target.value || undefined, sessionId: undefined, practitionerId: undefined })}>
                 <option value="">Choose…</option>{opts.map(([v, l]) => <option key={v} value={v}>{l}</option>)}
-              </select>
+              </Select>
               {k.action === 'move' && <MoveTo r={r} docs={docs} value={k.sessionId} onChange={(sessionId) => set(p.id, { sessionId })} name={p.name} />}
-              {k.action === 'doctor' && <select aria-label={`Doctor for ${p.name}`} className="input mt-2" value={k.practitionerId ?? ''} onChange={(e) => set(p.id, { practitionerId: e.target.value || undefined })}>
-                <option value="">Which doctor?</option>{docs.map((d: any) => <option key={d.id} value={d.id}>{d.name}</option>)}</select>}
+              {k.action === 'doctor' && <Select aria-label={`Doctor for ${p.name}`} className="input mt-2" value={k.practitionerId ?? ''} onChange={(e) => set(p.id, { practitionerId: e.target.value || undefined })}>
+                <option value="">Which doctor?</option>{docs.map((d: any) => <option key={d.id} value={d.id}>{d.name}</option>)}</Select>}
             </div>);
         })}
         <div className="modal-foot">
@@ -89,12 +90,12 @@ function MoveTo({ r, docs, value, onChange, name }: { r: any; docs: any[]; value
   const places: any[] = (free.data ?? []).filter((x: any) => !(x.practitionerId === r.practitionerId && x.day === r.day && x.startTime >= (r.kind === 'late' ? '00:00' : r.fromTime)));
   return (
     <div className="mt-2 grid grid-cols-1 gap-2 sm:grid-cols-[10rem_minmax(0,1fr)]">
-      <select aria-label={`Doctor for ${name}`} className="input" value={doc} onChange={(e) => { setDoc(e.target.value); onChange(''); }}>
-        <option value="">Any doctor</option>{[{ id: r.practitionerId, name: r.doctor }, ...docs].map((d: any) => <option key={d.id} value={d.id}>{d.name}</option>)}</select>
-      <select aria-label={`New time for ${name}`} className="input" value={value ?? ''} onChange={(e) => onChange(e.target.value)} disabled={free.isLoading}>
+      <Select aria-label={`Doctor for ${name}`} className="input" value={doc} onChange={(e) => { setDoc(e.target.value); onChange(''); }}>
+        <option value="">Any doctor</option>{[{ id: r.practitionerId, name: r.doctor }, ...docs].map((d: any) => <option key={d.id} value={d.id}>{d.name}</option>)}</Select>
+      <Select aria-label={`New time for ${name}`} className="input" value={value ?? ''} onChange={(e) => onChange(e.target.value)} disabled={free.isLoading}>
         <option value="">{free.isLoading ? 'Loading…' : places.length ? 'Pick a date and time' : 'No free place in the next 14 days'}</option>
         {places.map((x: any) => <option key={x.sessionId} value={x.sessionId}>{dayLabel(x.day)} · {fmtTime(x.startTime)} · {x.doctor ?? 'Doctor'} · {x.free} free</option>)}
-      </select>
+      </Select>
     </div>
   );
 }

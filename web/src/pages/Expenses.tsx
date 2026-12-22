@@ -1,3 +1,4 @@
+import { DateInput, Select } from '../controls';
 import { useState } from 'react';
 import { useQuery, useMutation } from '@tanstack/react-query';
 import { useOutletContext } from 'react-router';
@@ -48,9 +49,9 @@ export function Expenses({ period }: { period?: { from: string; to: string } } =
         <form onSubmit={(e) => { e.preventDefault(); if (valid(form) && !add.isPending) add.mutate(); }}>
           <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 items-end">
             <div className="sm:col-span-2"><label className="label" htmlFor="ex-desc">What was paid for</label><input id="ex-desc" className="input" maxLength={200} placeholder="e.g. Gloves and syringes" value={form.description} onChange={(e) => setForm({ ...form, description: e.target.value })} /></div>
-            <div><label className="label" htmlFor="ex-cat">Category</label><select id="ex-cat" className="input" value={form.category} onChange={(e) => setForm({ ...form, category: e.target.value })}>{(d?.categories ?? ['Other']).map((c: string) => <option key={c}>{c}</option>)}</select></div>
+            <div><label className="label" htmlFor="ex-cat">Category</label><Select id="ex-cat" className="input" value={form.category} onChange={(e) => setForm({ ...form, category: e.target.value })}>{(d?.categories ?? ['Other']).map((c: string) => <option key={c}>{c}</option>)}</Select></div>
             <div><label className="label" htmlFor="ex-amt">Amount</label><MoneyInput id="ex-amt" value={form.amount} onChange={(v) => setForm({ ...form, amount: v })} /></div>
-            <div><label className="label" htmlFor="ex-day">Date</label><input id="ex-day" type="date" className="input" max={today()} value={form.day} onChange={(e) => setForm({ ...form, day: e.target.value || today() })} /></div>
+            <div><label className="label" htmlFor="ex-day">Date</label><DateInput id="ex-day" className="input" max={today()} value={form.day} onChange={(e) => setForm({ ...form, day: e.target.value || today() })} /></div>
           </div>
           <div className="flex flex-wrap items-center gap-2 mt-3">
             <span className="text-xs text-muted mr-1">Paid by</span>
@@ -104,9 +105,9 @@ export function Expenses({ period }: { period?: { from: string; to: string } } =
             <div><label className="label">What was paid for</label><input className="input" maxLength={200} value={edit.description} onChange={(e) => setEdit({ ...edit, description: e.target.value })} /></div>
             <div className="grid grid-cols-2 gap-3">
               <div><label className="label">Amount</label><MoneyInput value={edit.amount} onChange={(v) => setEdit({ ...edit, amount: v })} /></div>
-              <div><label className="label">Date</label><input type="date" className="input" max={today()} value={edit.day} onChange={(e) => setEdit({ ...edit, day: e.target.value || today() })} /></div>
+              <div><label className="label">Date</label><DateInput className="input" max={today()} value={edit.day} onChange={(e) => setEdit({ ...edit, day: e.target.value || today() })} /></div>
             </div>
-            <div><label className="label">Category</label><select className="input" value={edit.category} onChange={(e) => setEdit({ ...edit, category: e.target.value })}>{(d?.categories ?? []).map((c: string) => <option key={c}>{c}</option>)}</select></div>
+            <div><label className="label">Category</label><Select className="input" value={edit.category} onChange={(e) => setEdit({ ...edit, category: e.target.value })}>{(d?.categories ?? []).map((c: string) => <option key={c}>{c}</option>)}</Select></div>
             <div className="flex gap-1">{METHODS.map(([m, l]) => <button type="button" key={m} className={'toggle-opt ' + (edit.method === m ? 'on' : '')} onClick={() => setEdit({ ...edit, method: m })}>{l}</button>)}</div>
             <div><label className="label">Note (optional)</label><input className="input" maxLength={500} value={edit.note} onChange={(e) => setEdit({ ...edit, note: e.target.value })} /></div>
             <div className="modal-foot"><span className="text-xs text-muted mr-auto">{why(edit)}</span><button className="btn btn-ghost" onClick={() => setEdit(null)}>Cancel</button><button className="btn btn-primary" disabled={!valid(edit) || save.isPending} onClick={() => save.mutate()}>Save</button></div>

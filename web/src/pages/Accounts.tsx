@@ -1,3 +1,4 @@
+import { DateInput } from '../controls';
 import { useEffect, useState } from 'react';
 import { useQuery } from '@tanstack/react-query';
 import { Link, useNavigate, useOutletContext, useSearchParams } from 'react-router';
@@ -83,9 +84,9 @@ export function Accounts() {
       <PageHeader title="Accounts" subtitle={`${span(r.from, r.to)}${period === 'month' ? ', so far' : ''} · compared with ${r.vs}`}>
         <Segmented<Period> value={period} onChange={(v) => go({ period: v === 'month' ? null : v })} options={[{ value: 'today', label: 'Today' }, { value: 'month', label: 'This month' }, { value: 'last', label: 'Last month' }, { value: 'pick', label: 'Pick dates' }]} />
         {period === 'pick' && <div className="flex items-center gap-1.5">
-          <input type="date" aria-label="From" className="input !w-auto !py-1.5" max={today()} value={r.from} onChange={(e) => okDay(e.target.value) && go({ from: e.target.value })} />
+          <DateInput aria-label="From" className="input !w-auto !py-1.5" max={today()} value={r.from} onChange={(e) => okDay(e.target.value) && go({ from: e.target.value })} />
           <span className="text-muted">to</span>
-          <input type="date" aria-label="To" className="input !w-auto !py-1.5" max={today()} value={r.to} onChange={(e) => okDay(e.target.value) && go({ to: e.target.value })} />
+          <DateInput aria-label="To" className="input !w-auto !py-1.5" max={today()} value={r.to} onChange={(e) => okDay(e.target.value) && go({ to: e.target.value })} />
         </div>}
         {me?.privacy?.canExport && <button className="btn" disabled={!d} onClick={() => listOut(`Downloaded accounts ${r.from} to ${r.to}`, d?.days.length, download)}><Icon name="download" />Download for the accountant</button>}
       </PageHeader>

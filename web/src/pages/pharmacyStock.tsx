@@ -1,3 +1,4 @@
+import { DateInput, Select } from '../controls';
 import { useEffect, useMemo, useState } from 'react';
 import { useQuery, useMutation } from '@tanstack/react-query';
 import { useOutletContext } from 'react-router';
@@ -267,9 +268,9 @@ function ReturnDialog({ medicine, batches, vendorId, onClose }: { medicine?: any
   return (
     <Drawer title="Return stock to the vendor" subtitle={medicine?.name} onClose={onClose} width="max-w-lg">
       <div className="space-y-3">
-        <label className="block"><span className="label">Vendor</span><select className="input" value={v} onChange={(e) => setV(e.target.value)}><option value="">Choose</option>{(vendors.data ?? []).map((x: any) => <option key={x.id} value={x.id}>{x.name}</option>)}</select></label>
-        {!medicine && <label className="block"><span className="label">Medicine</span><select className="input" value={medId} onChange={(e) => setMedId(e.target.value)}><option value="">Choose</option>{(meds.data ?? []).filter((m: any) => m.onHand > 0).map((m: any) => <option key={m.id} value={m.id}>{m.name}</option>)}</select></label>}
-        <label className="block"><span className="label">Batch</span><select className="input" value={batchId} onChange={(e) => setBatchId(e.target.value)}><option value="">Choose</option>{list.map((x: any) => <option key={x.id} value={x.id}>{x.batchNo} · exp {exp(x.expiry)} · {x.qty} on hand</option>)}</select></label>
+        <label className="block"><span className="label">Vendor</span><Select className="input" value={v} onChange={(e) => setV(e.target.value)}><option value="">Choose</option>{(vendors.data ?? []).map((x: any) => <option key={x.id} value={x.id}>{x.name}</option>)}</Select></label>
+        {!medicine && <label className="block"><span className="label">Medicine</span><Select className="input" value={medId} onChange={(e) => setMedId(e.target.value)}><option value="">Choose</option>{(meds.data ?? []).filter((m: any) => m.onHand > 0).map((m: any) => <option key={m.id} value={m.id}>{m.name}</option>)}</Select></label>}
+        <label className="block"><span className="label">Batch</span><Select className="input" value={batchId} onChange={(e) => setBatchId(e.target.value)}><option value="">Choose</option>{list.map((x: any) => <option key={x.id} value={x.id}>{x.batchNo} · exp {exp(x.expiry)} · {x.qty} on hand</option>)}</Select></label>
         <label className="block"><span className="label">Quantity</span><NumInput className={`input ${b && Number(qty) > b.qty ? '!border-rose' : ''}`} max={99999} value={qty} onChange={(e) => setQty(e.target.value)} /></label>
         <label className="block"><span className="label">Reason</span><input className="input" list="rt-reasons" value={reason} maxLength={200} onChange={(e) => setReason(e.target.value)} /><datalist id="rt-reasons"><option>Expiring soon</option><option>Damaged in transit</option><option>Wrong item sent</option><option>Not selling</option></datalist></label>
         {problem && (qty || reason) && <div className="text-xs text-rose">{problem}</div>}
@@ -324,7 +325,7 @@ function GapCard({ countId, line: l, canApprove }: { countId: string; line: any;
         <div className="flex items-center gap-2"><b>{l.name}</b><span className="text-sm text-muted">{l.batchNo} · {exp(l.expiry)}</span>{l.state === 'approved' && <Chip tone="sage">approved · {l.approvedBy}</Chip>}</div>
         <div className="mt-2 text-sm">System <b>{l.system}</b> · counted <b>{l.counted}</b> · <b className={gap < 0 ? 'text-rose' : 'text-sage'}>{gap > 0 ? '+' : ''}{gap}</b>{l.countedBy ? <span className="text-muted"> · counted by {l.countedBy}</span> : null}</div>
         {l.state === 'approved' ? <div className="mt-2 text-sm text-muted">Reason: {l.reason}</div> : canApprove ? <div className="mt-3 space-y-2">
-          <select className="input" aria-label="Reason for the gap" value={reason} onChange={(e) => setReason(e.target.value)}><option value="">Choose a reason</option>{['Sample given by doctor', 'Damaged or expired', 'Counting error', 'Found in store', 'Unexplained loss'].map((r) => <option key={r}>{r}</option>)}</select>
+          <Select className="input" aria-label="Reason for the gap" value={reason} onChange={(e) => setReason(e.target.value)}><option value="">Choose a reason</option>{['Sample given by doctor', 'Damaged or expired', 'Counting error', 'Found in store', 'Unexplained loss'].map((r) => <option key={r}>{r}</option>)}</Select>
           <div className="flex gap-2 justify-end"><button className="btn" disabled={act.isPending} onClick={() => act.mutate('recount')}>Ask for recount</button><button className="btn btn-primary" disabled={!reason || act.isPending} onClick={() => act.mutate('approve')}>Approve correction</button></div>
         </div> : <div className="mt-2 text-sm text-muted">Waiting for the owner.</div>}
       </div>
@@ -436,9 +437,9 @@ function OrderEditor({ go, vendorId: initial, med }: { go: Go; vendorId: string;
       <div className="grid gap-4 xl:grid-cols-[minmax(0,1fr)_320px] xl:items-start">
         <div className="card">
           <div className="grid gap-3 sm:grid-cols-3">
-            <label><span className="label">Vendor</span><select className={`input ${tried && !vendorId ? '!border-rose' : ''}`} value={vendorId} onChange={(e) => setVendorId(e.target.value)}><option value="">Choose</option>{(vendors.data ?? []).filter((x: any) => x.active).map((x: any) => <option key={x.id} value={x.id}>{x.name}</option>)}</select>
+            <label><span className="label">Vendor</span><Select className={`input ${tried && !vendorId ? '!border-rose' : ''}`} value={vendorId} onChange={(e) => setVendorId(e.target.value)}><option value="">Choose</option>{(vendors.data ?? []).filter((x: any) => x.active).map((x: any) => <option key={x.id} value={x.id}>{x.name}</option>)}</Select>
               {(vendors.data ?? []).length === 0 && <button className="mt-1 text-xs text-clay" onClick={() => go({ tab: 'vendors', add: '1' })}>Add a vendor first</button>}</label>
-            <label><span className="label">Deliver by</span><input type="date" className="input" min={today()} value={due} onChange={(e) => setDue(e.target.value)} /></label>
+            <label><span className="label">Deliver by</span><DateInput className="input" min={today()} value={due} onChange={(e) => setDue(e.target.value)} /></label>
             <label><span className="label">Vendor's quote ref (optional)</span><input className="input" maxLength={60} value={ref} onChange={(e) => setRef(e.target.value)} placeholder="WhatsApp, call or quote no." /></label>
           </div>
           {vendorId && <div className="mt-2 text-xs text-muted">{med ? 'Started with the medicine you chose to reorder; add more below.' : 'Pre-filled with the medicines below their reorder level.'} Rates and schemes come from the last order; change only what the vendor quoted differently.{draft.data?.owed?.length ? ` This vendor still owes: ${draft.data.owed.map((o: any) => `${o.qty} ${o.name}`).join(', ')}.` : ''}</div>}
@@ -458,7 +459,7 @@ function OrderEditor({ go, vendorId: initial, med }: { go: Go; vendorId: string;
                   <td><button className="btn btn-ghost btn-icon" aria-label={`Remove ${l.name}`} onClick={() => setLines((ls) => ls.filter((_, k) => k !== i))}><Icon name="x" /></button></td></tr>); })}</tbody></table>
           </div>
           {vendorId && <div className="mt-3 flex flex-wrap items-center gap-3">
-            <select className="input !w-72" aria-label="Add medicine" value="" onChange={(e) => { const x = addable.find((a: any) => a.medicineId === e.target.value); if (x) setLines((ls) => [...ls, toLine({ ...x, qty: x.qty })]); }}><option value="">+ Add medicine</option>{addable.map((x: any) => <option key={x.medicineId} value={x.medicineId}>{x.name} · on hand {x.onHand}</option>)}</select>
+            <Select className="input !w-72" aria-label="Add medicine" value="" onChange={(e) => { const x = addable.find((a: any) => a.medicineId === e.target.value); if (x) setLines((ls) => [...ls, toLine({ ...x, qty: x.qty })]); }}><option value="">+ Add medicine</option>{addable.map((x: any) => <option key={x.medicineId} value={x.medicineId}>{x.name} · on hand {x.onHand}</option>)}</Select>
             <span className="text-xs text-muted">Scheme is free text the app understands: "5 free per 50", "10+1", "buy 12 get 2".</span></div>}
           {tried && problem && <div className="mt-2 text-sm text-rose">{problem}</div>}
         </div>
@@ -523,9 +524,9 @@ function ReceiveView({ go, orderId }: { go: Go; orderId: string | null }) {
         <div className="card">
           <div className="label">From the vendor's bill and the box</div>
           <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
-            {!orderId && <label><span className="label">Vendor</span><select className={`input ${tried && !vendorId ? '!border-rose' : ''}`} value={vendorId} onChange={(e) => setVendorId(e.target.value)}><option value="">Choose</option><option value="opening">Opening stock (no vendor)</option>{(vendors.data ?? []).map((x: any) => <option key={x.id} value={x.id}>{x.name}</option>)}</select></label>}
+            {!orderId && <label><span className="label">Vendor</span><Select className={`input ${tried && !vendorId ? '!border-rose' : ''}`} value={vendorId} onChange={(e) => setVendorId(e.target.value)}><option value="">Choose</option><option value="opening">Opening stock (no vendor)</option>{(vendors.data ?? []).map((x: any) => <option key={x.id} value={x.id}>{x.name}</option>)}</Select></label>}
             {!opening && <><label><span className="label">Vendor bill no.</span><input className={`input ${tried && vendor && !billNo.trim() ? '!border-rose' : ''}`} maxLength={40} value={billNo} onChange={(e) => setBillNo(e.target.value)} /></label>
-              <label><span className="label">Bill date</span><input type="date" className="input" max={today()} value={billDate} onChange={(e) => setBillDate(e.target.value)} /></label>
+              <label><span className="label">Bill date</span><DateInput className="input" max={today()} value={billDate} onChange={(e) => setBillDate(e.target.value)} /></label>
               <label><span className="label">Bill total on paper</span><MoneyInput label="Bill total on paper" value={billTotal} onChange={setBillTotal} /></label>
               <label><span className="label">Round-off / freight / cash discount (₹)</span><input className="input" inputMode="decimal" aria-label="Round-off, freight or cash discount in rupees" placeholder="e.g. -2.40 or 150" value={adj} onChange={(e) => setAdj(e.target.value.replace(/[^0-9.-]/g, '').replace(/(?!^)-/g, ''))} /></label>
               <label><span className="label">Bill photo (required)</span><span className={`input flex cursor-pointer items-center gap-2 ${tried && vendor && !photo ? '!border-rose' : ''}`}><Icon name="export" className="h-4 w-4 text-muted" /><span className="truncate">{photo ? photo.name : 'Take or pick a photo'}</span>
@@ -542,13 +543,13 @@ function ReceiveView({ go, orderId }: { go: Go; orderId: string | null }) {
                   <td className="text-right"><MoneyInput label={`Rate on bill ${l.name}`} className="!w-28" value={l.rate} onChange={(x) => set(i, { rate: x })} /></td>
                   <td className="text-right"><NumInput aria-label={`Discount ${l.name}`} decimal className="input !w-16 !px-2 text-right" max={99} value={l.disc} onChange={(e) => set(i, { disc: e.target.value })} /></td>
                   <td><input aria-label={`Batch ${l.name}`} className={`input !w-28 !px-2 uppercase ${tried && !l.batch.trim() ? '!border-rose' : ''}`} maxLength={30} value={l.batch} onChange={(e) => set(i, { batch: e.target.value.toUpperCase() })} /></td>
-                  <td><input type="month" aria-label={`Expiry ${l.name}`} className={`input !w-36 !px-2 ${tried && (!l.expiry || l.expiry < thisMonth) ? '!border-rose' : soon ? '!border-amber' : ''}`} min={thisMonth} value={l.expiry} onChange={(e) => set(i, { expiry: e.target.value })} />{soon && l.expiry >= thisMonth && <div className="text-[11px] text-[#7a5410]">under 6 months</div>}</td>
+                  <td><DateInput mode="month" aria-label={`Expiry ${l.name}`} className={`input !w-36 !px-2 ${tried && (!l.expiry || l.expiry < thisMonth) ? '!border-rose' : soon ? '!border-amber' : ''}`} min={thisMonth} value={l.expiry} onChange={(e) => set(i, { expiry: e.target.value })} />{soon && l.expiry >= thisMonth && <div className="text-[11px] text-[#7a5410]">under 6 months</div>}</td>
                   <td className="text-right"><MoneyInput label={`MRP on the box ${l.name}`} className={`!w-24 ${tried && !l.mrp ? '!border-rose' : l.mrp && l.oldMrp && toPaise(l.mrp) !== l.oldMrp ? '!border-amber' : ''}`} placeholder="on the box" value={l.mrp} onChange={(x) => set(i, { mrp: x })} />{l.oldMrp ? <div className="text-[11px] text-muted">was {money(l.oldMrp)}</div> : null}</td>
                   <td className="whitespace-nowrap">{!p ? <span className="text-xs text-muted">No order</span> : !c.extra && !c.short ? <Chip tone="sage">matches</Chip> : <span className="space-x-1">{c.extra > 0 && <Chip tone="rose">+{money(c.extra)}</Chip>}{c.short > 0 && <Chip tone="amber">{c.short} free short</Chip>}</span>}</td>
                   <td><button className="btn btn-ghost btn-icon" aria-label={`Remove ${l.name}`} onClick={() => setLines((ls) => ls.filter((_, k) => k !== i))}><Icon name="x" /></button></td></tr>); })}</tbody></table>
           </div>
           <div className="mt-3 flex flex-wrap items-center gap-3">
-            <select className="input !w-72" aria-label="Add item" value="" onChange={(e) => { const m = addable.find((x: any) => x.id === e.target.value); if (m) setLines((ls) => [...ls, { medicineId: m.id, name: m.name, gstBp: m.gstBp, mrp: '', oldMrp: m.mrpPaise, qty: '', free: '0', rate: '', disc: '', batch: '', expiry: '' }]); }}><option value="">+ Add item that arrived</option>{addable.map((m: any) => <option key={m.id} value={m.id}>{m.name}</option>)}</select>
+            <Select className="input !w-72" aria-label="Add item" value="" onChange={(e) => { const m = addable.find((x: any) => x.id === e.target.value); if (m) setLines((ls) => [...ls, { medicineId: m.id, name: m.name, gstBp: m.gstBp, mrp: '', oldMrp: m.mrpPaise, qty: '', free: '0', rate: '', disc: '', batch: '', expiry: '' }]); }}><option value="">+ Add item that arrived</option>{addable.map((m: any) => <option key={m.id} value={m.id}>{m.name}</option>)}</Select>
             {orderId && <label className="flex items-center gap-2 text-sm"><input type="checkbox" className="accent-clay h-4 w-4" checked={keepOpen} onChange={(e) => setKeepOpen(e.target.checked)} />Part delivery: keep the order open for the rest</label>}
           </div>
           <div className="mt-2 text-xs text-muted">The promised column cannot be changed here. Expiry under 6 months turns amber. Type the MRP printed on the box: a new batch can carry a new price. If the bill has a round-off, freight or cash discount, enter it so the total matches.</div>

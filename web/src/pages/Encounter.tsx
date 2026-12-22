@@ -1,3 +1,4 @@
+import { DateInput } from '../controls';
 import { Fragment, lazy, Suspense, useEffect, useRef, useState, type ReactNode } from 'react';
 import { useQuery, useMutation } from '@tanstack/react-query';
 import { useNavigate, useParams, useOutletContext, useSearchParams } from 'react-router';
@@ -257,7 +258,7 @@ function AdvicePicker({ options, have, onToggle, sets = [] }: { options: string[
 
 /** Follow-up: type a number and pick N days / N weeks / N months (or type "3 weeks", or pick a date). */
 function FollowUp({ days, disabled, onChange }: { days: number | null; disabled?: boolean; onChange: (d: number | null) => void }) {
-  const [v, setV] = useState(days ? afterText(days) : ''); const last = useRef(days); const cal = useRef<HTMLInputElement>(null);
+  const [v, setV] = useState(days ? afterText(days) : ''); const last = useRef(days);  
   if (days !== last.current) { last.current = days; if (parseAfter(v) !== days) setV(days ? afterText(days) : ''); }
   const iso = (d: number) => new Date(Date.now() + d * 86400000).toLocaleDateString('en-CA', { timeZone: 'Asia/Kolkata' });
   const today = iso(0);
@@ -266,9 +267,7 @@ function FollowUp({ days, disabled, onChange }: { days: number | null; disabled?
     <div>
       <div className="flex items-center gap-1.5">
         <input aria-label="Follow-up after" className={`input !py-1.5 ${PH}`} placeholder="Type a number, e.g. 2" maxLength={20} value={v} disabled={disabled} onChange={(e) => { setV(e.target.value); if (/^\s*\d+\s*$/.test(e.target.value)) return; /* a bare number waits for days, weeks or months below */ const d = parseAfter(e.target.value); if (d || !e.target.value.trim()) set(d); }} />
-        {/* the calendar opens from a button; the date box itself stays out of sight */}
-        <span className="relative shrink-0"><button type="button" className="btn btn-icon !h-[34px] !w-[38px]" aria-label="Pick the follow-up date" disabled={disabled} onClick={() => { try { cal.current?.showPicker(); } catch { cal.current?.focus(); } }}><CalendarDays className="h-4 w-4" aria-hidden /></button>
-          <input ref={cal} type="date" tabIndex={-1} aria-hidden className="pointer-events-none absolute inset-0 opacity-0" min={today} value={days ? iso(days) : ''} disabled={disabled} onChange={(e) => { const d = e.target.value ? Math.round((Date.parse(e.target.value) - Date.parse(today)) / 86400000) : 0; const n = d > 0 ? Math.min(365, d) : null; setV(n ? afterText(n) : ''); set(n); }} /></span>
+        <DateInput className="btn btn-icon !h-[34px] !w-[38px]" aria-label="Pick the follow-up date" min={today} value={days ? iso(days) : ''} disabled={disabled} onChange={(e) => { const d = e.target.value ? Math.round((Date.parse(e.target.value) - Date.parse(today)) / 86400000) : 0; const n = d > 0 ? Math.min(365, d) : null; setV(n ? afterText(n) : ''); set(n); }}><CalendarDays className="h-4 w-4" aria-hidden /></DateInput>
       </div>
       <div className="mt-2 flex flex-wrap gap-1.5">{((() => { const n = Math.max(1, Math.min(365, parseInt(v, 10) || 1)); const pl = (w: string) => `${n} ${w}${n === 1 ? '' : 's'}`;
         if (!/^\s*\d+\s*$/.test(v)) return [[7, '1 week'], [14, '2 weeks'], [21, '3 weeks'], [30, '1 month']] as [number, string][]; // nothing typed yet: the usual choices
@@ -384,12 +383,13 @@ export function Encounter() {
     // d: the data to send when it was changed in the same tick (the reason given at Finish), before React has re-rendered
     mutationFn: ({ complete, d, back, reviewed }: { complete: boolean; back?: boolean; reviewed?: boolean; d?: Record<string, any> }) => patch(`/encounters/${id}`, { reviewed: !!reviewed, data: d ?? data, prescription: cleanRx(), recommendations: recs.filter((r) => r.kind !== 'investigation' || (r.notes && r.status !== 'done')), complete, screened: !!back && screening }),
     onMutate: () => edits.current,
-    onSuccess: (_e, { complete, back }, sentAt) => {
+    onSuccess: (_e: any, { complete, back }, sentAt) => {
+      if (complete || back) qc.setQueryData(['encounter', id], _e); // leaving the pad: reopening it must not start from the old lines
       if (!restore) try { localStorage.removeItem(localKey); } catch { /* private mode */ } // still offered back: the copy stays until the doctor picks
       if (complete) { setErrors([]); setShowMissing(false); setSigning(false); } if (sentAt === edits.current) dirty.current = false; setSaveFailed(false); setSavedAt(fmtTime(new Date().toISOString()));
       ['queue', 'frontdesk', 'timeline'].forEach((k) => qc.invalidateQueries({ queryKey: [k] }));
       qc.invalidateQueries({ queryKey: ['print', id] }); // print never shows what was there before this save
-      if (complete && held) { toast('Consultation completed'); openPrint({ title: 'Results sheet', rx: id, mode: 'results' }); nav('/today', { viewTransition: true }); }
+      if (complete && held) { toast(_e.status === 'completed' ? 'Consultation completed' : 'Held open for the new tests'); openPrint({ title: 'Prescription', rx: id }); nav('/today', { viewTransition: true }); }
       else if (complete) { toast(willHold ? 'Prescription issued · held open for the reports' : 'Consultation completed'); openPrint({ title: 'Prescription', rx: id }); nav(canFinish ? '/today' : '/queue', { viewTransition: true }); }
       else if (back && held) { toast('Kept open for the rest of the reports'); nav('/today', { viewTransition: true }); }
       else if (back) { toast('Intake saved · ready for the doctor'); nav('/queue', { viewTransition: true }); }
@@ -491,12 +491,14 @@ export function Encounter() {
   if (!enc.data || !timeline.data) return <div className="card"><Skeleton rows={5} /></div>;
   const e = enc.data; const p = e.patient; const held = e.status === 'awaiting_reports'; const readOnly = e.status === 'completed' || (held && !canFinish);
   const testRecs: any[] = e.recommendations.filter((r: any) => r.kind === 'investigation' && r.status !== 'cancelled'); const testsIn = testRecs.filter((r: any) => r.status === 'done').length; const testsOpen = testRecs.length > testsIn;
-  const willHold = !held && recs.some((r) => r.kind === 'investigation' && r.notes && r.status !== 'done'); // what Finish will do with the tests on the pad right now
+  // what Finish will do with the tests on the pad right now; on a held pad only a test added since it was held keeps it open (the server's rule)
+  const heldFor: string[] = e.provenance?.heldTests ?? e.recommendations.filter((r: any) => e.signedAt && r.createdAt <= e.signedAt).map((r: any) => r.id);
+  const willHold = recs.some((r) => r.kind === 'investigation' && r.notes && r.status !== 'done' && (!held || !r.id || !heldFor.includes(r.id)));
   const set = (s: string, k: string, v: any) => { setErrors((er) => er.filter((x) => x.path !== `${s}.${k}`)); setData((d) => ({ ...d, [s]: { ...(d[s] ?? {}), [k]: v } })); };
   const err = (s: string, k: string) => missingList.find((x) => x.path === `${s}.${k}`)?.message; // missingList is built below; err runs at render time
   const lastRx: RxItem[] = (lastDone?.prescription ?? []).map(strip);
   const isReview = isDoctor && !!lastDone && lastRx.length > 0;
-  const visitNo = previous.length + 1;
+  const lastSeen = previous.map((x: any) => x.createdAt).sort().at(-1);
   const onHand = (i: RxItem) => (i.medicineId && stock.data ? stock.data[i.medicineId] ?? 0 : null);
   const addRx = (item: RxItem) => { if (rx.some((r) => r.name && r.name.trim().toLowerCase() === item.name.trim().toLowerCase())) return toast('Already on the prescription', 'info'); setRx((cur) => [...cur.filter((r) => r.name), dosed(item)]); };
   const addRxByName = (name: string) => { const m = meds.find((x: any) => x.name === name); addRx({ name, medicineId: m?.id ?? null, dose: m?.defaults?.dose, route: m?.defaults?.route, frequency: m?.defaults?.frequency, durationDays: m?.defaults?.durationDays, instructions: m?.defaults?.instructions }); };
@@ -600,8 +602,9 @@ export function Encounter() {
     // allergy, pregnancy or a serious interaction: a reason for each first (kept in data.overrides, never printed)
     if (unanswered.length) { setChecking(unanswered); return; }
     if (held) { // after the reports: the prescription was signed when it went out
-      if (!testsOpen) return save.mutate({ complete: true });
-      const left = testRecs.filter((r: any) => r.status !== 'done').map((r: any) => r.notes || 'a test').join(', ');
+      const open = recs.filter((r) => r.kind === 'investigation' && r.notes && r.status !== 'done');
+      if (willHold || !open.length) return save.mutate({ complete: true });
+      const left = open.map((r) => r.notes).join(', ');
       // results not added yet: Complete means the doctor saw them another way (paper reports); said out loud first
       void ask({ title: `No result added for ${left}. Complete anyway?`, body: 'Complete marks them as seen (for example the patient brought the paper reports) and closes the consultation. The desk can still add those reports later. To wait for them instead, choose Keep open for the rest.', confirmLabel: 'Complete', cancelLabel: 'Go back' }).then((ok) => { if (ok) save.mutate({ complete: true }); });
       return;
@@ -683,7 +686,7 @@ export function Encounter() {
           <select aria-label={`${s.name}: severity`} className="cell-in !w-32" value={s.severity ?? ''} disabled={readOnly} onChange={(ev) => setSyms(syms.map((x, j) => (j === i ? { ...x, severity: ev.target.value || undefined } : x)))}><option value="">Severity</option>{SEVERITIES.map((sv) => <option key={sv}>{sv}</option>)}</select>
           <input aria-label={`${s.name}: note`} className={`cell-in !flex-[2_1_140px] ${PH}`} placeholder="Note" maxLength={120} value={s.note ?? ''} disabled={readOnly} onChange={(ev) => setSyms(syms.map((x, j) => (j === i ? { ...x, note: ev.target.value } : x)))} />
         </Row>)}
-        {!readOnly && <SearchLine placeholder="Start typing a symptom · “itching 2 weeks”" options={symField?.options ?? []} invalid={!!err('complaint', 'chief_complaint')} onAdd={(t) => smartAdd(t, 'symptom')} sets={setsFor('symptom')} common={notHave(symField?.options ?? [], syms.map((x) => x.name))} />}
+        {!readOnly && <SearchLine autoFocus={!matchMedia('(pointer: coarse)').matches} placeholder="Start typing a symptom · “itching 2 weeks”" options={symField?.options ?? []} invalid={!!err('complaint', 'chief_complaint')} onAdd={(t) => smartAdd(t, 'symptom')} sets={setsFor('symptom')} common={notHave(symField?.options ?? [], syms.map((x) => x.name))} />}
         {err('complaint', 'chief_complaint') && <div className="mt-1 text-xs text-rose">At least one symptom is required</div>}
       </div></Card>,
     diagnosis: <Card key="diagnosis" id="diagnosis" title="Diagnosis" required={canFinish && padOf('diagnosis').required} invalid={bad('diagnosis')} meta={isDoctor ? undefined : 'the doctor decides; leave it if unsure'} actions={cardActs('diagnosis')}>
@@ -761,37 +764,38 @@ export function Encounter() {
         {!readOnly && isDoctor && <span className="ml-auto flex items-center gap-0.5"><SectionTemplates compact kind="notes" sub="N" what="notes" sets={sets.data ?? []} onPick={(x) => setSetNote(applySet(x))} onClear={null} /><SaveTemplate what="notes" onSave={() => saveSection('notes')} /></span>}</div>
         <textarea aria-label="Additional notes" className="input min-h-[72px]" maxLength={2000} placeholder="Enter any specific note here · printed on the prescription" value={data.plan?.notes ?? ''} disabled={readOnly} onChange={(ev) => set('plan', 'notes', ev.target.value)} /></div>
     </div></section> : null,
-    procedures: isDoctor ? <Card key="procedures" id="procedures" title="Surgeries / Procedures" meta="Defaults are filled in. Type over any value that differs for this patient." actions={!readOnly && recs.some((r) => r.kind === 'procedure') ? <button type="button" data-act="clear" title="Clear the procedures" aria-label="Clear the procedures" className="btn btn-ghost !min-h-7 gap-1 !px-2 text-[12px] text-muted hover:text-rose" onClick={() => clearSection('the procedures', () => setRecs(recs.filter((r) => r.kind !== 'procedure')))}><Eraser className="h-3.5 w-3.5" aria-hidden />Clear</button> : undefined}>
+    procedures: isDoctor ? <Card key="procedures" id="procedures" title="Surgeries / Procedures" actions={!readOnly && recs.some((r) => r.kind === 'procedure') ? <button type="button" title="Remove every procedure" aria-label="Clear all procedures" className="btn btn-ghost !min-h-7 !px-2 text-[13px] font-semibold text-clay hover:underline" onClick={() => clearSection('the procedures', () => setRecs(recs.filter((r) => r.kind !== 'procedure')))}>Clear all</button> : undefined}>
       {(() => {
         const setRec = (k: number, p: Partial<Rec>) => setRecs(recs.map((x, j) => (j === k ? { ...x, ...p } : x)));
         // the clinic's standard for a procedure: what a row shows until the doctor types over it
         const stdOf = (r: Rec) => { const pr = (cfg?.procedures ?? []).find((x: any) => x.id === r.procedureId); const first = sessionsOf(pr)[0];
           return { sessions: pr?.typicalSittings ?? 1, minutes: first?.minutes ?? pr?.typicalMinutes ?? 30, gap: gapFor(r.procedureId), doctor: first?.doctorMinutes as number | undefined, price: stdTotal(pr, Math.max(1, r.sittings ?? pr?.typicalSittings ?? 1)), priceFor: (n: number) => stdTotal(pr, Math.max(1, n)) }; };
-        const GRID = 'grid grid-cols-[minmax(150px,1.5fr)_80px_92px_92px_80px_140px_34px_34px] items-start gap-x-2';
+        const GRID = 'grid grid-cols-[minmax(160px,1fr)_84px_104px_104px_104px_130px_72px_34px] items-start gap-x-2';
+        const suf = (u: string, child: React.ReactNode) => <div className="relative">{child}<span className="pointer-events-none absolute right-2.5 top-1/2 -translate-y-1/2 text-[12px] text-muted">{u}</span></div>;
         const CHG = '!border-clay-line !bg-clay-soft font-semibold';
         const procRow = (r: Rec, k: number, inPkg: boolean) => {
           const s = stdOf(r); const key = r.procedureId ?? String(k); const noteOpen = notesOpen[key] ?? !!r.notes;
           const dSess = !inPkg && (r.sittings ?? s.sessions) !== s.sessions; const dMin = !!r.minutes && r.minutes !== s.minutes; const dGap = (r.sittings ?? 0) > 1 && r.gapDays != null && r.gapDays !== s.gap;
           const dDoc = !!r.doctorMinutes && r.doctorMinutes !== s.doctor; const dPrice = !inPkg && !!r.amountPaise && r.amountPaise !== s.price;
           const custom = [dSess, dMin, dGap, dDoc, dPrice].filter(Boolean).length;
-          const hint = (on: boolean, text: string) => on && text ? <div className="mt-0.5 text-center text-[11px] font-semibold text-clay-ink">{text}</div> : null;
+          const n = r.sittings ?? s.sessions; const totalPaise = r.amountPaise ? r.amountPaise : s.price; const multi = n > 1;
           return (
             <div key={k} className="border-t border-line px-3 py-2.5 first:border-t-0">
               <div className={GRID}>
-                <div className="min-w-0 pt-1.5"><b className="rx-name block">{procName(r.procedureId)}</b>
+                <div className="min-w-0"><div className="flex min-h-9 flex-wrap items-center gap-x-2"><b className="rx-name">{procName(r.procedureId)}</b>
                   {inPkg ? <span className="text-[12px] font-semibold text-muted">In the package</span>
-                    : custom > 0 ? <span className="text-[12px] font-semibold text-clay-ink">Customised · {custom}{!readOnly && <> · <button type="button" className="underline" onClick={() => setRec(k, { sittings: s.sessions, minutes: undefined, doctorMinutes: undefined, gapDays: s.gap, amountPaise: null })}>Reset</button></>}</span>
-                    : <span className="text-[12px] font-semibold text-sage">Standard</span>}</div>
-                <div>{inPkg ? <div className="cell-in !border-transparent text-center">{r.sittings}</div>
-                  : <NumInput aria-label="Sessions" max={50} className={`cell-in text-center ${dSess ? CHG : ''}`} value={r.sittings ?? s.sessions} disabled={readOnly} onChange={(ev) => setRec(k, { sittings: Number(ev.target.value) || s.sessions })} />}{hint(dSess, `Std ${s.sessions}`)}</div>
-                <div title="How long the patient and the room are taken for each session"><NumInput aria-label="Patient time, minutes per session" max={600} className={`cell-in text-center ${dMin ? CHG : ''}`} value={r.minutes ?? s.minutes} disabled={readOnly} onChange={(ev) => { const n = Number(ev.target.value) || undefined; setRec(k, { minutes: n === s.minutes ? undefined : n }); }} />{hint(dMin, `Std ${s.minutes}`)}</div>
-                <div title="How long the doctor is needed in each session, from its start. Reception books the doctor for only this long. Empty: the procedure's own, else the whole session."><NumInput aria-label="Doctor time, minutes per session (optional)" max={600} className={`cell-in text-center ${dDoc ? CHG : ''}`} placeholder={s.doctor ? String(s.doctor) : '—'} value={r.doctorMinutes ?? ''} disabled={readOnly} onChange={(ev) => setRec(k, { doctorMinutes: Number(ev.target.value) || undefined })} />{hint(dDoc, s.doctor ? `Std ${s.doctor}` : '')}</div>
-                <div>{(r.sittings ?? 0) > 1 ? <NumInput aria-label="Days between sessions" max={365} className={`cell-in text-center ${dGap ? CHG : ''}`} value={r.gapDays ?? s.gap} disabled={readOnly} onChange={(ev) => setRec(k, { gapDays: Number(ev.target.value) || s.gap })} /> : <div className="cell-in !border-transparent text-center text-muted">—</div>}{hint(dGap, `Std ${s.gap}`)}</div>
+                    : custom > 0 && <><span className="rounded-[7px] bg-clay-soft px-2 py-0.5 text-[12px] font-semibold text-clay-ink">Customised</span>{!readOnly && <button type="button" className="text-[12.5px] font-semibold text-clay hover:underline" onClick={() => setRec(k, { sittings: s.sessions, minutes: undefined, doctorMinutes: undefined, gapDays: s.gap, amountPaise: null })}>Reset to standard</button>}</>}</div>
+                  {!inPkg && custom > 0 && <div className="text-[12.5px] text-muted">Standard: {s.sessions} {s.sessions === 1 ? 'session' : 'sessions'} · {s.minutes} min · {money(s.priceFor(s.sessions))}</div>}</div>
+                <div>{inPkg ? <div className="cell-in !border-transparent text-right">{r.sittings}</div>
+                  : <NumInput aria-label="Sessions" max={50} className={`cell-in text-right ${dSess ? CHG : ''}`} value={r.sittings ?? ''} placeholder={String(s.sessions)} disabled={readOnly} onChange={(ev) => setRec(k, { sittings: ev.target.value ? Number(ev.target.value) : undefined })} onBlur={() => { if (!r.sittings) setRec(k, { sittings: s.sessions }); }} />}</div>
+                <div title="Days between sessions">{suf('days', <NumInput aria-label="Days between sessions" max={365} className={`cell-in !pr-11 text-right ${dGap ? CHG : ''}`} value={multi ? (r.gapDays ?? '') : ''} placeholder={multi ? String(s.gap) : ''} disabled={readOnly || !multi} onChange={(ev) => setRec(k, { gapDays: Number(ev.target.value) || undefined })} />)}</div>
+                <div title="How long the patient and the room are taken for each session">{suf('min', <NumInput aria-label="Patient time, minutes per session" max={600} className={`cell-in !pr-10 text-right ${dMin ? CHG : ''}`} value={r.minutes ?? ''} placeholder={String(s.minutes)} disabled={readOnly} onChange={(ev) => { const x = Number(ev.target.value) || undefined; setRec(k, { minutes: x === s.minutes ? undefined : x }); }} />)}</div>
+                <div title="How long the doctor is needed in each session, from its start. Reception books the doctor for only this long. Empty: the procedure's own, else the whole session.">{suf('min', <NumInput aria-label="Doctor time, minutes per session" max={600} className={`cell-in !pr-10 text-right ${dDoc ? CHG : ''}`} value={r.doctorMinutes ?? ''} disabled={readOnly} onChange={(ev) => setRec(k, { doctorMinutes: Number(ev.target.value) || undefined })} />)}</div>
                 <div>{inPkg ? <div className="cell-in !border-transparent text-xs text-muted">In the package</div>
-                  : <label title="The total for all sessions. Type over it to give this patient your own price." className="flex items-center gap-1 text-sm text-ink-2">₹<NumInput aria-label="Amount, total for all sessions" max={10000000} className={`cell-in ${dPrice ? CHG : ''}`} value={String((r.amountPaise ? r.amountPaise : s.price) / 100 || '')} disabled={readOnly}
-                    onChange={(ev) => { const p = ev.target.value ? Math.round(Number(ev.target.value) * 100) : null; setRec(k, { amountPaise: !p || p === s.price ? null : p }); }} /></label>}
-                  {dPrice && <div className="mt-0.5 w-fit rounded bg-amber-soft px-1.5 text-[11px] font-semibold text-amber" title="The standard price, set in Settings">Set {money(s.price)}</div>}</div>
-                <button type="button" className={`btn btn-ghost btn-icon !h-9 !w-9 ${r.notes ? 'text-clay-ink' : ''}`} aria-label={`Note for ${procName(r.procedureId)}`} aria-expanded={noteOpen} onClick={() => setNotesOpen({ ...notesOpen, [key]: !noteOpen })}><Icon name="edit" className="h-3.5 w-3.5" /></button>
+                  : <><label title="The total for all sessions. Type over it to give this patient your own price." className="relative block"><span className="pointer-events-none absolute left-2.5 top-1/2 -translate-y-1/2 text-sm text-muted">₹</span><NumInput aria-label="Amount, total for all sessions" max={10000000} className={`cell-in !pl-6 text-right ${dPrice ? CHG : ''}`} value={String(totalPaise / 100 || '')} disabled={readOnly}
+                    onChange={(ev) => { const p = ev.target.value ? Math.round(Number(ev.target.value) * 100) : null; setRec(k, { amountPaise: !p || p === s.price ? null : p }); }} /></label>
+                    <div className="mt-1 text-right text-[12px] text-muted">{multi ? `${money(Math.round(totalPaise / n))} per session` : 'One session'}</div></>}</div>
+                <button type="button" className={`btn btn-ghost !h-9 gap-1.5 !px-2 text-[13px] ${r.notes ? 'text-clay-ink' : 'text-ink-2'}`} aria-label={`Note for ${procName(r.procedureId)}`} title={r.notes ? 'Edit note' : 'Add a note'} aria-expanded={noteOpen} onClick={() => setNotesOpen({ ...notesOpen, [key]: !noteOpen })}><MessageSquareText className="h-4 w-4" aria-hidden />Note</button>
                 <span className="grid place-items-center">{!readOnly && <button type="button" className="btn btn-ghost btn-icon !h-9 !w-9" aria-label={`Remove ${procName(r.procedureId)}`} onClick={() => removeProc(k)}><Icon name="x" className="h-3.5 w-3.5" /></button>}</span>
               </div>
               {noteOpen && <input aria-label="Notes" className={`cell-in mt-2 ${PH}`} placeholder="Notes" value={r.notes ?? ''} disabled={readOnly} onChange={(ev) => setRec(k, { notes: ev.target.value })} />}
@@ -808,8 +812,8 @@ export function Encounter() {
         const total = procs.filter((r) => !r.package).reduce((t, r) => t + (r.amountPaise && r.amountPaise > 0 ? r.amountPaise : stdOf(r).priceFor(r.sittings ?? 1)), 0)
           + groups.reduce((t, g) => { const p0 = procs.find((r) => r.package?.group === g)!.package!; const k = pkgs.find((x) => x.id === p0.id); return t + (p0.pricePaise ?? k?.pricePaise ?? 0); }, 0);
         const head = (t: string, sub?: string) => <div><div>{t}</div>{sub && <div className="text-[11px] font-normal text-muted">{sub}</div>}</div>;
-        return <div className="overflow-x-auto"><div className="min-w-[780px]">
-          {procs.length > 0 && <div className={`${GRID} !items-end border-b border-line px-3 pb-1.5 text-[12.5px] font-semibold text-ink-2`}>{head('Procedure')}{head('Sessions')}{head('Patient time', 'min each')}{head('Doctor time', 'min · optional')}{head('Gap', 'days')}{head('Total price', 'all sessions')}<span /><span /></div>}
+        return <div className="overflow-x-auto"><div className="min-w-[860px]">
+          {procs.length > 0 && <div className={`${GRID} !items-end border-b border-line px-3 pb-1.5 text-[12.5px] font-semibold text-ink-2`}><span>Procedure</span><span className="text-right">Sessions</span><span className="text-right">Every</span><span className="text-right">Patient time</span><span className="text-right">Doctor time</span><span className="text-right">Price</span><span /><span /></div>}
           {groups.map((g) => { const rows = recs.map((r, k) => [r, k] as const).filter(([r]) => r.kind === 'procedure' && r.package?.group === g);
             const p0 = rows[0][0].package!; const k = pkgs.find((x) => x.id === p0.id); const name = p0.name ?? k?.name ?? 'Package';
             const price = p0.pricePaise ?? k?.pricePaise; const full = p0.listPaise ?? (k ? fullPrice(k, cfg?.procedures ?? []) : 0); const months = p0.validMonths ?? k?.validMonths;
@@ -824,10 +828,10 @@ export function Encounter() {
                 {rows.map(([r, k]) => procRow(r, k, true))}
               </div>); })}
           {recs.map((r, k) => r.kind !== 'procedure' || r.package ? null : procRow(r, k, false))}
-          {procs.length > 0 && <div className="flex items-center justify-between border-t border-line px-3 pt-2.5 text-sm"><span className="text-muted">{procs.length} {procs.length === 1 ? 'procedure' : 'procedures'}</span><b>Total {money(total)}</b></div>}
+          {procs.length > 1 && <div className="flex items-center justify-between border-t border-line px-3 pt-2.5 text-sm"><span className="text-muted">{procs.length} {procs.length === 1 ? 'procedure' : 'procedures'}</span><b>Total {money(total)}</b></div>}
         </div></div>;
       })()}
-      {!readOnly && <SearchLine placeholder="Search procedures or packages" options={[...pkgs.map((k) => `${k.name} (package)`), ...(cfg?.procedures ?? []).map((x: any) => x.name)]}
+      {!readOnly && <SearchLine placeholder="Add a procedure or package" options={[...pkgs.map((k) => `${k.name} (package)`), ...(cfg?.procedures ?? []).map((x: any) => x.name)]}
         common={[...pkgs.filter((k) => !recs.some((r) => r.package?.id === k.id)).map((k) => `${k.name} (package)`), ...(cfg?.procedures ?? []).filter((x: any) => !recs.some((r) => r.kind === 'procedure' && r.procedureId === x.id)).map((x: any) => x.name)]} onAdd={(t) => {
         const k = pkgs.find((x) => `${x.name} (package)`.toLowerCase() === t.toLowerCase() || x.name.toLowerCase() === t.toLowerCase());
         if (k) {
@@ -952,9 +956,12 @@ export function Encounter() {
   // the clinic's pad settings still say which show; records and canvas are the doctor's, always there
   const vitalCells: [string, string, string][] = vitalFields(cfg?.tenant?.settings).filter((x) => vd[x.key] !== undefined && vd[x.key] !== null && vd[x.key] !== '').map((x) => [x.label, `${vd[x.key]}${x.unit && x.key !== 'bp' ? ` ${x.unit}` : ''}`, vitalFlag(x.key, vd[x.key])]);
   { const b = bmiOf(Number(vd.weight_kg) || null, Number(vd.height_cm ?? p.history?.heightCm) || null); if (b) vitalCells.push(['BMI', String(b), vitalFlag('bmi', b)]); }
-  // medical history on the row itself: only the categories with something recorded, allergies first and in red, then the note
-  const histRows = (cfg?.historyCategories ?? []).map((c: any) => ({ label: c.short ?? c.label, allergy: /allerg/i.test(c.key), names: (Array.isArray(p.history?.[c.key]) ? p.history[c.key] : []).map((x: any) => x.name).filter(Boolean) as string[] }))
-    .filter((r: any) => r.names.length).sort((a: any, b: any) => Number(b.allergy) - Number(a.allergy));
+  // medical history on the row itself: allergies first as one red row (all the allergy categories together), then the other categories that have something, then the note
+  const isAllergy = (c: any) => /allerg/i.test(c.key);
+  const namesOf = (c: any): string[] => (Array.isArray(p.history?.[c.key]) ? p.history[c.key] : []).map((x: any) => x.name).filter(Boolean);
+  const allergyList: string[] = [...new Set<string>((cfg?.historyCategories ?? []).filter(isAllergy).flatMap((c: any) => namesOf(c)))];
+  const allergyRow = allergyList.length ? [{ label: 'Allergies', allergy: true, names: allergyList }] : (String(p.allergies ?? '').trim() ? [{ label: 'Allergies', allergy: true, names: String(p.allergies).split(/[,;]/).map((s) => s.trim()).filter(Boolean) }] : []);
+  const histRows = [...allergyRow, ...(cfg?.historyCategories ?? []).filter((c: any) => !isAllergy(c)).map((c: any) => ({ label: c.short ?? c.label, allergy: false, names: namesOf(c) as string[] })).filter((r: any) => r.names.length)];
   const histNote = typeof p.history?.notes === 'string' ? p.history.notes.trim() : '';
   const privNote = typeof data.notes?.private === 'string' ? data.notes.private.trim() : '';
   const leftKeys = ['vitals', 'history', 'notes', 'reports', 'canvas'].filter((k) => (['reports', 'canvas', 'notes'].includes(k) ? isDoctor : true) && (['reports', 'canvas'].includes(k) || order.includes(k)));
@@ -963,7 +970,7 @@ export function Encounter() {
   const doRestore = () => { if (!restore) return; setData(restore.data); setRx(restore.rx); setRecs(restore.recs); setRestore(null); setSaveFailed('kept'); toast(`Restored what you typed at ${restoreAt}. It saves now.`); setTimeout(() => window.dispatchEvent(new Event('app:save-now')), 50); };
   const dropRestore = () => { try { localStorage.removeItem(localKey); } catch { /* private mode */ } setRestore(null); };
   const age = ageText(p);
-  const patientLine = [age ? `${age} ${p.sex ?? ''}` : null, p.patientNo, p.phone, visitNo === 1 ? 'first visit' : `visit ${visitNo}`, isReview ? `review of ${joinList(lastDone.data?.assessment?.diagnosis) || 'last visit'}` : null, arrivalText ? `screened: ${arrivalText}` : null].filter(Boolean).join(' · ');
+  const patientLine = [age ? `${age} ${p.sex ?? ''}` : null, p.patientNo, p.phone, previous.length === 0 ? 'First visit' : `Returning · last seen ${fmtDate(lastSeen)}`, isReview ? `review of ${joinList(lastDone.data?.assessment?.diagnosis) || 'last visit'}` : null, arrivalText ? `Came in with: ${arrivalText}` : null].filter(Boolean).join(' · ');
 
   return (
     <div className={`pad-calm space-y-3 pb-4 ${side && LEFT[side] ? 'drawer-open' : ''}`} style={side && LEFT[side] ? ({ '--drawer-w': `${LEFT[side].width === 'max-w-xl' ? 560 : 640}px` } as React.CSSProperties) : undefined}>
@@ -975,7 +982,6 @@ export function Encounter() {
           <BackButton to="/dashboard" />
           <div className="min-w-0"><div className="flex items-center gap-1.5 truncate text-[16px] font-semibold leading-tight">{p.fullName}<FlagChips flags={p.flags} /></div>
             <div className="truncate text-xs text-muted" title={patientLine}>{patientLine}</div></div>
-          {p.allergies && <span className="chip chip-rose shrink-0 !py-1">Allergy: {p.allergies}</span>}
           {pregnant && <span className="chip chip-rose shrink-0 !py-1">{pregnant}</span>}
           <span className="ml-auto flex shrink-0 items-center gap-2 text-xs text-muted">{screening && <Chip tone="sky">Screening · back to the queue next</Chip>}{e.status === 'completed' && <Chip tone="sage">completed</Chip>}
             {/* Clear, Save and Finish sit with the patient, always in reach; ⋯ keeps Preview */}
@@ -986,7 +992,7 @@ export function Encounter() {
             {isDoctor && <button type="button" className="btn btn-ghost btn-sm text-muted hover:text-rose" title="Clear the whole pad" onClick={() => clearSection('the whole pad', () => { setSyms([]); setDxs([]); setData((d) => ({ ...d, exam: {}, plan: {}, notes: {}, referral: {} })); setRx([]); setRecs(recs.filter((r) => r.kind === 'investigation' && r.status === 'done')); })}><Eraser className="h-4 w-4" aria-hidden />Clear</button>}
             <button type="button" className="btn btn-sm" disabled={save.isPending} onClick={() => save.mutate({ complete: false })}><Save className="h-4 w-4" aria-hidden />Save</button>
             {held && testsOpen && <button type="button" className="btn btn-sm btn-primary" disabled={save.isPending} onClick={() => save.mutate({ complete: false, back: true, reviewed: true })}>Keep open for the rest</button>}
-            <button type="button" className={`btn btn-sm ${held && testsOpen ? '' : 'btn-primary'}`} disabled={save.isPending} onClick={finish}>{held ? 'Complete' : willHold ? 'Finish · hold for reports' : amended ? 'Finish amendment' : 'Finish prescription'}<Icon name="chevR" className="h-4 w-4" /></button>
+            <button type="button" className={`btn btn-sm ${held && testsOpen ? '' : 'btn-primary'}`} disabled={save.isPending} onClick={finish}>{willHold ? 'Finish · hold for reports' : held ? 'Complete' : amended ? 'Finish amendment' : 'Finish prescription'}<Icon name="chevR" className="h-4 w-4" /></button>
           </>}
           {readOnly && canFinish && e.status === 'completed' && <button type="button" className="btn btn-sm" onClick={() => { void amend(); }}>Amend</button>}
           {readOnly && <button type="button" className="btn btn-sm btn-primary" onClick={() => openPrint({ title: 'Prescription', rx: id })}><Icon name="print" className="h-4 w-4" />Print Rx</button>}
@@ -1037,9 +1043,9 @@ export function Encounter() {
         {screening && !padOf('history').show && cards.history}
         {/* the junior's screening of this visit, read-only for the doctor: it belongs to today, not to Past visits */}
         {!screening && !screenOn && <ScreeningCard complaintText={arrivalText} lists={lists} answers={answers} history={hist} by="This visit" />}
-        {!readOnly && <div className="flex items-center gap-2.5 text-[13px]"><button type="button" role="switch" aria-checked={screening || screenOn} aria-label="Screening questions" disabled={screening} title={screening ? 'Reception sent this patient for screening' : undefined} onClick={() => setScreenOn(!screenOn)}
+        {!readOnly && <div className="flex items-center gap-2.5 px-1 py-2.5 text-[13px]"><button type="button" role="switch" aria-checked={screening || screenOn} aria-label="Screening questions" disabled={screening} title={screening ? 'Reception sent this patient for screening' : undefined} onClick={() => setScreenOn(!screenOn)}
           className={`relative h-6 w-11 shrink-0 rounded-full transition-colors disabled:opacity-70 ${screening || screenOn ? 'bg-sage' : 'bg-ink/20'}`}><span className={`absolute top-0.5 h-5 w-5 rounded-full bg-white transition-all ${screening || screenOn ? 'left-[22px]' : 'left-0.5'}`} /></button>
-          <span className="font-medium">Screening questions</span><span className="text-muted">{screening ? 'on: reception asked for screening' : screenOn ? 'on' : 'off: switch on to ask them'}</span></div>}
+          <span className="font-medium">Screening questions</span><span className="text-muted">{screening ? 'On: reception asked for screening' : screenOn ? 'On' : 'Off'}</span></div>}
 
         <div className="pad-grid grid items-start gap-3 lg:grid-cols-[minmax(240px,300px)_minmax(0,1fr)]">
           {/* Tatva's left column: the patient's basic info, each opening its own drawer */}
@@ -1052,7 +1058,7 @@ export function Encounter() {
                   <span className="shrink-0 text-[12.5px] font-semibold text-clay">{v || tiles ? 'Edit' : readOnly ? 'View' : '+ Add'}</span>
                 </span>
                 {/* vitals: only the ones taken, each in its own small tile */}
-                {k === 'history' && histRows.length > 0 && <span className="mt-2.5 grid grid-cols-[76px_minmax(0,1fr)] items-start gap-x-2 gap-y-1.5 text-[12.5px]">{histRows.map((r: any) => <Fragment key={r.label}><span className={`pt-[3px] ${r.allergy ? 'font-semibold text-rose' : 'text-muted'}`}>{r.label}</span><span className="flex flex-wrap gap-1">{r.names.map((n: string) => <span key={n} className={`rounded-[6px] px-2 py-0.5 font-medium ring-1 ${r.allergy ? 'bg-rose-soft text-rose ring-rose/30' : 'bg-field ring-line'}`}>{n}</span>)}</span></Fragment>)}</span>}
+                {k === 'history' && histRows.length > 0 && <span className="mt-2.5 grid grid-cols-[max-content_minmax(0,1fr)] items-start gap-x-2 gap-y-1.5 text-[12.5px]">{histRows.map((r: any) => <Fragment key={r.label}><span className={`whitespace-nowrap pt-[3px] ${r.allergy ? 'font-semibold text-rose' : 'text-muted'}`}>{r.label}</span><span className="flex flex-wrap gap-1">{r.names.map((n: string) => <span key={n} className={`rounded-[6px] px-2 py-0.5 font-medium ring-1 ${r.allergy ? 'bg-rose-soft text-rose ring-rose/30' : 'bg-field ring-line'}`}>{n}</span>)}</span></Fragment>)}</span>}
                 {k === 'history' && histNote && <span className="mt-2 block border-t border-line pt-1.5 text-[12.5px] text-muted">{histNote}</span>}
                 {k === 'notes' && privNote && <span className="mt-2 line-clamp-3 whitespace-pre-line text-[13px] leading-snug" title={privNote}>{privNote}</span>}
                 {k === 'vitals' && tiles && <span className="mt-2.5 grid grid-cols-3 gap-1.5">{vitalCells.map(([l, val, fl]) => { const red = !!fl; return <span key={l} className={`min-w-0 rounded-[8px] px-2 py-1.5 ring-1 ${red ? 'bg-rose-soft ring-rose/30' : 'bg-field ring-line'}`} title={red ? `${l} ${fl}` : undefined}><span className={`block truncate text-[10.5px] font-medium uppercase tracking-wide ${red ? 'text-rose' : 'text-muted'}`}>{l}{red ? ` · ${fl}` : ''}</span><span className={`block truncate text-[13.5px] font-bold ${red ? 'text-rose' : ''}`}>{val}</span></span>; })}</span>}
@@ -1139,6 +1145,6 @@ function CompactField({ f, value, onChange, disabled, invalid }: { f: Field; val
   const cls = `input ${invalid ? '!border-rose' : ''}`;
   return <div className="flex items-center gap-2"><span className="w-20 shrink-0 text-xs text-muted">{f.label}{f.unit ? ` (${f.unit})` : ''}</span><div className="min-w-0 flex-1 sm:max-w-xs">
     {f.type === 'number' ? <NumInput decimal max={100000} className={cls} value={value ?? ''} disabled={disabled} onChange={(e) => onChange(e.target.value === '' ? undefined : Number(e.target.value))} />
-      : f.type === 'date' ? <input type="date" className={cls} value={value ?? ''} disabled={disabled} onChange={(e) => onChange(e.target.value)} />
+      : f.type === 'date' ? <DateInput className={cls} value={value ?? ''} disabled={disabled} onChange={(e) => onChange(e.target.value)} />
       : <input className={cls} value={value ?? ''} placeholder={f.placeholder} disabled={disabled} onChange={(e) => onChange(e.target.value)} />}</div></div>;
 }

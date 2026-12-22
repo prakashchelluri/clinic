@@ -1,10 +1,11 @@
+import { DateInput } from '../controls';
 import { useRef, useState, type DragEvent } from 'react';
 import { useQuery, useMutation } from '@tanstack/react-query';
 import { useNavigate, useOutletContext } from 'react-router';
 import { can } from '../App';
 import { ProcedureDrawer } from '../procDrawer';
 import { get, patch, qc, errText, ApiError } from '../api';
-import { fmtTime, Floating, cap, Icon, Segmented, Skeleton, Tabs, ask, toast } from '../ui';
+import { fmtTime, slotText, Floating, cap, Icon, Segmented, Skeleton, Tabs, ask, toast } from '../ui';
 import { told } from '../apptDrawer';
 import { RoomBooking } from '../roomBooking';
 import { spanLabel, freeCount } from '../calFree';
@@ -92,7 +93,7 @@ export function DaySchedule({ today, visitsToday, doctors, rooms, selectedId, ki
   const bar = (
     <div className="fd-sch-bar">
       <button type="button" className="btn btn-icon !h-8 !w-8" aria-label={week ? 'Previous week' : 'Previous day'} onClick={() => setDay(shift(day, -step))}><Icon name="chevL" className="h-4 w-4" /></button>
-      <label className="fd-sch-date"><span>{week ? `${dayName(from)} – ${dayName(shift(from, 6))}` : isToday ? `Today · ${dayName(day)}` : dayName(day)}</span><input type="date" aria-label="Pick a day" value={day} onChange={(e) => e.target.value && setDay(e.target.value)} /></label>
+      <DateInput className="fd-sch-date" aria-label="Pick a day" value={day} onChange={(e) => e.target.value && setDay(e.target.value)}>{week ? `${dayName(from)} – ${dayName(shift(from, 6))}` : isToday ? `Today · ${dayName(day)}` : dayName(day)}</DateInput>
       <button type="button" className="btn btn-icon !h-8 !w-8" aria-label={week ? 'Next week' : 'Next day'} onClick={() => setDay(shift(day, step))}><Icon name="chevR" className="h-4 w-4" /></button>
       <Segmented<'day' | 'week'> size="sm" value={mode} onChange={(m) => { setMode(m); if (m === 'day') setDay(today); }} options={[{ value: 'day', label: 'Day' }, { value: 'week', label: 'Week' }]} />
       {!week && !isToday && <button type="button" className="btn btn-sm" onClick={() => setDay(today)}>Back to today</button>}
@@ -194,7 +195,7 @@ export function DaySchedule({ today, visitsToday, doctors, rooms, selectedId, ki
   const inRow = (p: any, r: { start: string; end: string }) => (list ? rowOf(p.startTime) === r : p.startTime < r.end && p.endTime > r.start);
   const share = (p: any, r: { start: string; end: string }): [number, number] => { const a = toMin(r.start), len = toMin(r.end) - a || 60; const s = Math.max(toMin(p.startTime), a), e = Math.min(toMin(p.endTime), toMin(r.end));
     return [(s - a) / len, Math.max(0.15, (e - s) / len)]; };
-  const sitChip = (p: any, c: Col, r?: { start: string; end: string }): ChipP => { const base = SITTING[p.state] ?? 'booked'; const k: Kind = base === 'booked' && gone(c.day, rowOf(p.startTime)?.end ?? p.startTime) ? 'late' : base; return { id: p.id, k, proc: true, name: p.patient, sub: p.procedure ?? 'Procedure', tag: '', info: [`${fmtTime(p.startTime)}–${fmtTime(p.endTime)}`, p.room].filter(Boolean).join(' · '), who: p.doctor ?? '', at: r && !list ? share(p, r) : undefined, onClick: () => setProcId(p.id) }; };
+  const sitChip = (p: any, c: Col, r?: { start: string; end: string }): ChipP => { const base = SITTING[p.state] ?? 'booked'; const k: Kind = base === 'booked' && gone(c.day, rowOf(p.startTime)?.end ?? p.startTime) ? 'late' : base; return { id: p.id, k, proc: true, name: p.patient, sub: `${p.procedure ?? 'Procedure'} · ${slotText(p.startTime, p.endTime)}`, tag: '', info: [slotText(p.startTime, p.endTime), p.room].filter(Boolean).join(' · '), who: p.doctor ?? '', at: r && !list ? share(p, r) : undefined, onClick: () => setProcId(p.id) }; };
   const bookChip = (b: any, c: Col, r?: { start: string; end: string }): ChipP => ({ id: b.id, k: 'booked', book: true, name: b.purpose ?? b.note ?? 'Booked', sub: b.patient ?? (b.purpose ? b.note : undefined) ?? undefined, tag: '', info: `${fmtTime(b.startTime)}–${fmtTime(b.endTime)}`, who: '', at: r && !list ? share(b, r) : undefined,
     onClick: () => setRoomAt({ at: { roomId: b.roomId, day: c.day, startTime: b.startTime, endTime: b.endTime }, booking: b }) });
   // the key as a filter: Procedure narrows to procedures; the statuses add up (Completed + Didn't come shows both)

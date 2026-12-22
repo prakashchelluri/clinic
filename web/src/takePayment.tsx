@@ -1,10 +1,11 @@
+import { Select } from './controls';
 import { useMemo, useRef, useState } from 'react';
 import { useMutation, useQuery } from '@tanstack/react-query';
-import { useOutletContext } from 'react-router';
+import { Link, useOutletContext } from 'react-router';
 import { get, post, qc, errText } from './api';
 import { can } from './App';
 import { Icon, Modal, MoneyInput, Section, ask, money, toPaise, toast, fmtDate } from './ui';
-import { printReceipt } from './invoices';
+import { showPaid } from './paid';
 import { stdTotal } from './procedureSettings';
 
 /** The money codes the server sends, in the desk's words. */
@@ -198,10 +199,10 @@ function BillForm({ patientId, patientName, ahead, onlyBill, tickTests, invoiceN
     }),
     onSuccess: (r: any) => {
       refresh(); qc.invalidateQueries({ queryKey: ['advance'] });
-      const first = patientName.split(' ')[0];
-      const took = [...(later || allAdv ? [] : parts.map((p, i) => [amt(p, i), MODE_NAME[p.method] ?? p.method] as const).filter(([a]) => a > 0).map(([a, m]) => `${money(a)} ${m}`)), ...(advUse ? [`${money(advUse)} from the advance`] : [])];
-      const head = took.length ? `${took.join(' + ')} · ${first}` : `Bill saved for ${first}`;
-      toast(`${head}${r.keptAsAdvancePaise ? ` · ${money(r.keptAsAdvancePaise)} kept as advance` : ''}${r.waitingForApproval ? ` · ${money(r.offPaise)} discount sent for approval` : ''}${r.balancePaise ? ` · ${money(r.balancePaise)} still due` : ''}`, 'ok', r.receiptNo ? { label: 'Receipt', run: () => printReceipt(r.receiptNo) } : undefined);
+      const note = [
+        r.keptAsAdvancePaise ? `${money(r.keptAsAdvancePaise)} kept as advance` : '', r.waitingForApproval ? `${money(r.offPaise)} discount sent for approval` : '', r.balancePaise ? `${money(r.balancePaise)} still due` : '',
+      ].filter(Boolean).join(' · ');
+      showPaid({ receiptNo: r.receiptNo, bills: r.bills, note, title: r.receiptNo ? undefined : advUse ? `${money(advUse)} paid from advance` : 'Invoice saved' });
       onClose();
     },
     onError: (e: any) => { toast(moneyErr(e), 'err'); if (e?.body?.code === 'ALREADY_INVOICED') { refresh(); qc.invalidateQueries({ queryKey: ['bills'] }); onClose(); } },
@@ -294,8 +295,8 @@ function BillForm({ patientId, patientName, ahead, onlyBill, tickTests, invoiceN
         : !allAdv && <div className="space-y-2">{parts.map((p, i) => (
           <div key={i} className="space-y-1.5">
             <div className="grid grid-cols-[92px_minmax(0,1fr)_28px] items-center gap-1.5">
-              <select className="input !px-2" aria-label={`Method of payment ${i + 1}`} value={p.method} onChange={(e) => setPart(i, { method: e.target.value as Part['method'] })}>{modes.map(([m, lb]) => <option key={m} value={m}>{lb}</option>)}</select>
-              <MoneyInput value={p.amount} label={`Amount by ${MODE_NAME[p.method] ?? p.method}`} placeholder={i === 0 && parts.length === 1 ? String(toPay / 100) : '0'} onChange={(v) => setPart(i, { amount: v })} />
+              <Select className="input !px-2" aria-label={`Method of payment ${i + 1}`} value={p.method} onChange={(e) => setPart(i, { method: e.target.value as Part['method'] })}>{modes.map(([m, lb]) => <option key={m} value={m}>{lb}</option>)}</Select>
+              <MoneyInput value={p.amount === '' && i === 0 && parts.length === 1 && toPay > 0 ? String(toPay / 100) : p.amount} label={`Amount by ${MODE_NAME[p.method] ?? p.method}`} placeholder="0" onChange={(v) => setPart(i, { amount: v })} />
               {parts.length > 1 ? <button type="button" className="btn btn-ghost btn-sm !px-1.5" aria-label="Remove this payment" onClick={() => setParts(parts.filter((_, j) => j !== i))}><Icon name="x" className="h-3.5 w-3.5" /></button> : <span />}
             </div>
             {p.method !== 'cash' && p.method !== 'advance' && <input className="input" maxLength={60} aria-label={p.method === 'emi' ? 'Approval code' : p.method === 'upi' ? 'UPI transaction ID' : 'Reference'} placeholder={p.method === 'emi' ? 'Approval code' : p.method === 'upi' ? 'UPI transaction ID' : 'Reference'} value={p.reference} onChange={(e) => setPart(i, { reference: e.target.value })} />}
@@ -348,12 +349,21 @@ export function DiscountAsks() {
   const decide = useMutation({ mutationFn: (b: { id: string; action: 'approve' | 'reject' }) => post(`/discount-asks/${b.id}/decide`, { action: b.action }),
     onSuccess: (r: any) => { refresh(); toast(r.status === 'approved' ? 'Discount approved: it comes off the bill' : 'Said no: the full amount stays due'); }, onError: (e) => toast(moneyErr(e), 'err') });
   const rows: any[] = q.data ?? [];
-  return <>{rows.map((a) => <div key={a.id} className="row flex-wrap">
-    <span className="flex h-11 min-w-14 items-center justify-center rounded-xl bg-amber/15 px-2 text-[15px] font-extrabold tabular-nums">{a.pct}%</span>
-    <div className="min-w-[220px] flex-1"><div className="text-[14px] font-semibold">Discount {money(a.offPaise)} for {a.patient.fullName}</div>
-      <div className="text-xs text-muted">{a.invoices?.length ? <b className="text-ink">{a.invoices.join(', ')} · </b> : null}{a.lines.map((l: any) => l.what).join(', ')} · list {money(a.listPaise)} → {money(a.listPaise - a.offPaise)} · asked by {a.askedBy}, {fmtDate(a.createdAt)}</div>
-      <div className="text-xs text-muted">“{a.reason}” · {a.paidPaise ? `${money(a.paidPaise)} taken on that bill` : 'nothing taken on that bill'}</div></div>
-    <span className="flex gap-2"><button className="btn btn-sm" disabled={decide.isPending} onClick={() => ask({ title: `Say no to ${money(a.offPaise)} off for ${a.patient.fullName}?`, body: `${a.invoices?.join(', ') ?? ''} · the full amount stays due.`, confirmLabel: 'Say no', tone: 'danger' }).then((ok) => ok && decide.mutate({ id: a.id, action: 'reject' }))}>Say no</button><button className="btn btn-sm btn-primary" disabled={decide.isPending} onClick={() => ask({ title: `Approve ${money(a.offPaise)} off for ${a.patient.fullName}?`, body: `${a.invoices?.join(', ') ?? ''} · a credit note takes it off the invoice.`, confirmLabel: 'Approve' }).then((ok) => ok && decide.mutate({ id: a.id, action: 'approve' }))}>Approve</button></span>
-  </div>)}</>;
+  return <>{rows.map((a) => {
+    const inv = a.invoices?.length ? a.invoices.join(', ') : 'the bill';
+    const final = a.listPaise - a.offPaise;
+    return <div key={a.id} className="row flex-wrap">
+      <span className="flex h-11 min-w-14 items-center justify-center rounded-xl bg-amber/15 px-2 text-[15px] font-extrabold tabular-nums">{a.pct}%</span>
+      <div className="min-w-[220px] flex-1">
+        <div className="text-[14px] font-semibold">{a.patient.fullName} asks for {money(a.offPaise)} off · {inv}</div>
+        <div className="text-[13px] text-ink-2">{a.lines.map((l: any) => l.what).join(', ')}: {money(a.listPaise)} → <b className="text-ink">{money(final)}</b> final price</div>
+        <div className="text-xs text-muted">{a.paidPaise ? `${money(a.paidPaise)} already paid` : 'Nothing paid yet'} · Reason: “{a.reason}” · Asked by {a.askedBy}, {fmtDate(a.createdAt)}</div>
+        <Link to={`/patients/${a.patientId}`} className="mt-1 inline-block text-[12.5px] font-semibold text-clay hover:underline">View patient profile</Link>
+      </div>
+      <div className="flex w-full justify-end gap-2 pt-1">
+        <button className="btn btn-sm" disabled={decide.isPending} onClick={() => ask({ title: `Decline the ${money(a.offPaise)} discount for ${a.patient.fullName}?`, body: `The full price of ${money(a.listPaise)} stays on ${inv}.`, confirmLabel: 'Decline', cancelLabel: 'Back' }).then((ok) => ok && decide.mutate({ id: a.id, action: 'reject' }))}>Decline</button>
+        <button className="btn btn-sm btn-primary" disabled={decide.isPending} onClick={() => ask({ title: `Approve the ${money(a.offPaise)} discount for ${a.patient.fullName}?`, body: `${inv} will show the final price of ${money(final)}.`, confirmLabel: 'Approve discount', cancelLabel: 'Back' }).then((ok) => ok && decide.mutate({ id: a.id, action: 'approve' }))}>Approve discount</button>
+      </div>
+    </div>; })}</>;
 }
 export const useDiscountAsks = (enabled: boolean) => useQuery({ queryKey: ['discount-asks', 'pending'], queryFn: () => get('/discount-asks'), enabled, refetchInterval: 60000 });

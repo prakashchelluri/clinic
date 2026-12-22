@@ -143,6 +143,7 @@ test('counter: issue a prescription in full, short or not at all; split payment;
   assert.equal(after.status, 'part'); assert.deepEqual(after.items.map((i: any) => [i.issuedQty, i.left]), [[1, 2], [1, 0], [0, 1]]);
   assert.equal(after.items[2].notIssuedReason, 'Out of stock');
   const rcpt = (await P('GET', `/pharmacy/sale/${bill.id}`)).json();
+  assert.ok(rcpt.clinic.address, 'the address saved in Settings prints on the bill');
   assert.equal(rcpt.payments.length, 2); assert.deepEqual(rcpt.notIssued.map((x: any) => [x.name, x.left]), [[iso.name, 2], [ada.name, 1]]);
 
   // the balance comes back later: the rest of the isotretinoin, same prescription

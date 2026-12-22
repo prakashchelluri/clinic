@@ -1,5 +1,6 @@
 // Settings › Procedures & packages › a procedure › Form. The builder is the form itself: drag a field type onto a section,
 // click a field to set its name, unit, width and rules on the right. Saving makes a new version; done sessions keep theirs.
+import { Select } from '../controls';
 import { useEffect, useMemo, useState } from 'react';
 import { useOutletContext, useParams } from 'react-router';
 import { useMutation, useQuery } from '@tanstack/react-query';
@@ -72,9 +73,9 @@ export function ProcFormBuilder() {
           <h1 className="text-[17px] font-semibold">{proc?.name ?? 'Procedure'} · Form</h1>
           <p className="text-[12.5px] text-muted">What the doctor sees and fills at each session. {saved.data?.version ? `Version ${saved.data.version}, saved ${fmtDate(String(saved.data.savedAt).slice(0, 10))}. ` : ''}Changes apply to sessions started after you save; done sessions keep theirs.</p>
         </div>
-        <select className="input !w-auto" aria-label="Copy from another procedure" value="" onChange={(e) => copyFrom(e.target.value)}>
+        <Select className="input !w-auto" aria-label="Copy from another procedure" value="" onChange={(e) => copyFrom(e.target.value)}>
           <option value="">Copy from another procedure…</option>{others.map((p) => <option key={p.id} value={p.id}>{p.name}</option>)}
-        </select>
+        </Select>
         <button type="button" className={`btn ${trying ? 'btn-ink' : ''}`} aria-pressed={trying} onClick={() => { setTrying(!trying); setSel(null); setTryVals({}); }}><Icon name="eye" className="h-4 w-4" />{trying ? 'Back to editing' : 'Try it'}</button>
         <button type="button" className="btn btn-primary" disabled={!dirty || save.isPending} onClick={() => save.mutate()}><Icon name="check" className="h-4 w-4" />Save form</button>
       </header>
@@ -127,8 +128,8 @@ export function ProcFormBuilder() {
               <input aria-label={`${p.name} quantity`} className="w-12 rounded border border-line bg-surface px-1 text-center" inputMode="numeric" value={p.qty} disabled={trying}
                 onChange={(e) => edit((f) => { f.products![i].qty = Math.max(1, Math.min(999, Number(e.target.value.replace(/\D/g, '')) || 1)); })} />
               {!trying && <button type="button" aria-label={`Remove ${p.name}`} className="text-muted hover:text-ink" onClick={() => edit((f) => { f.products!.splice(i, 1); })}><Icon name="x" className="h-3.5 w-3.5" /></button>}</span>)}
-            {!trying && <select className="input !w-auto" aria-label="Add a product" value="" onChange={(e) => { const m = meds.find((x) => x.id === e.target.value); if (m && !products.some((p) => p.medicineId === m.id)) edit((f) => { (f.products ??= []).push({ medicineId: m.id, name: m.name, qty: 1 }); }); }}>
-              <option value="">＋ Add a product…</option>{meds.filter((m) => m.active !== false && !products.some((p) => p.medicineId === m.id)).map((m) => <option key={m.id} value={m.id}>{m.name}</option>)}</select>}
+            {!trying && <Select className="input !w-auto" aria-label="Add a product" value="" onChange={(e) => { const m = meds.find((x) => x.id === e.target.value); if (m && !products.some((p) => p.medicineId === m.id)) edit((f) => { (f.products ??= []).push({ medicineId: m.id, name: m.name, qty: 1 }); }); }}>
+              <option value="">＋ Add a product…</option>{meds.filter((m) => m.active !== false && !products.some((p) => p.medicineId === m.id)).map((m) => <option key={m.id} value={m.id}>{m.name}</option>)}</Select>}
           </section>
         </main>
 
@@ -162,7 +163,7 @@ function FieldSettings({ f, set, remove }: { f: FormField; set: (p: Partial<Form
   return (
     <div className="space-y-4">
       <div><label className="label" htmlFor="fs-name">Name</label><input id="fs-name" className="input" value={f.label} maxLength={80} onChange={(e) => set({ label: e.target.value })} /></div>
-      <div><label className="label" htmlFor="fs-type">Type</label><select id="fs-type" className="input" value={f.type} onChange={(e) => { const t = e.target.value as FormField['type']; set({ type: t, ...(hasOptions(t) && !f.options?.length ? { options: ['Option 1', 'Option 2'] } : {}) }); }}>{types.map((t) => <option key={t.type} value={t.type}>{t.label}</option>)}</select></div>
+      <div><label className="label" htmlFor="fs-type">Type</label><Select id="fs-type" className="input" value={f.type} onChange={(e) => { const t = e.target.value as FormField['type']; set({ type: t, ...(hasOptions(t) && !f.options?.length ? { options: ['Option 1', 'Option 2'] } : {}) }); }}>{types.map((t) => <option key={t.type} value={t.type}>{t.label}</option>)}</Select></div>
       {f.type === 'number' && <div><label className="label" htmlFor="fs-unit">Unit</label><input id="fs-unit" className="input" maxLength={20} placeholder="None" value={f.unit ?? ''} onChange={(e) => set({ unit: e.target.value })} />
         <div className="mt-1.5 flex flex-wrap gap-1">{UNITS.map((u) => <button key={u} type="button" className={`toggle-opt !min-h-[26px] !px-2 ${f.unit === u ? 'on' : ''}`} onClick={() => set({ unit: u })}>{u}</button>)}</div></div>}
       {hasOptions(f.type) && <div><label className="label" htmlFor="fs-opts">Choices, one per line</label><textarea id="fs-opts" className="input min-h-[96px]" value={opts}

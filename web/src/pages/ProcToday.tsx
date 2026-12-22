@@ -1,3 +1,4 @@
+import { DateInput } from '../controls';
 import { useState } from 'react';
 import { useMutation, useQuery } from '@tanstack/react-query';
 import { useOutletContext, useSearchParams } from 'react-router';
@@ -67,7 +68,7 @@ export function ProcToday() {
     <div className="fd-sheet fd-sch overflow-hidden anim-fade-up">
       <div className="flex flex-wrap items-center gap-2 px-4 py-3">
         <button type="button" className="btn btn-icon !h-8 !w-8" aria-label="Previous day" onClick={() => setDay(addDay(day, -1))}><Icon name="chevL" className="h-4 w-4" /></button>
-        <label className="fd-sch-date"><span>{day === t ? `Today · ${longDay(day)}` : day === addDay(t, 1) ? `Tomorrow · ${longDay(day)}` : longDay(day)}</span><input type="date" aria-label="Pick a day" value={day} onChange={(e) => e.target.value && setDay(e.target.value)} /></label>
+        <DateInput className="fd-sch-date" aria-label="Pick a day" value={day} onChange={(e) => e.target.value && setDay(e.target.value)}>{day === t ? `Today · ${longDay(day)}` : day === addDay(t, 1) ? `Tomorrow · ${longDay(day)}` : longDay(day)}</DateInput>
         <button type="button" className="btn btn-icon !h-8 !w-8" aria-label="Next day" onClick={() => setDay(addDay(day, 1))}><Icon name="chevR" className="h-4 w-4" /></button>
         {day !== t && <button type="button" className="btn btn-sm" onClick={() => setDay(t)}>Today</button>}
         <span className="ml-auto text-[13.5px] text-muted">{live.length ? `${live.length} session${live.length === 1 ? '' : 's'}${notYes ? ` · ${notYes} not confirmed` : ''}` : ''}</span>

@@ -309,15 +309,38 @@ function trapTab(panel: HTMLElement, e: KeyboardEvent) {
   if (!e.shiftKey && (cur === z || !panel.contains(cur))) { e.preventDefault(); a.focus(); return true; }
   return false;
 }
-/** Focus the first field (not on touch screens, where it would open the keyboard); remember and restore the previous focus. */
+/** The cursor starts on the first field of a form (not on touch screens, where it would open the keyboard). A field that arrives
+ *  late (the form was still loading) takes it over, until the person types or clicks. A field that asked for focus itself keeps it. */
+export function useFirstField(panel: React.RefObject<HTMLElement | null>, active = true) {
+  useEffect(() => {
+    const p = panel.current;
+    if (!active || !p || matchMedia('(pointer: coarse)').matches) return;
+    const pick = () => p.querySelector<HTMLElement>('[data-autofocus]') ?? [...p.querySelectorAll<HTMLElement>('input:not([type=checkbox]):not([type=radio]):not([type=hidden]):not([type=file]):not([disabled]):not([readonly]),textarea:not([disabled]):not([readonly]),select:not([disabled])')].find((x) => x.offsetParent !== null);
+    let mine: Element | null = null; // the field this hook put the cursor in
+    const go = () => {
+      const cur = document.activeElement;
+      if (cur && cur !== document.body && cur !== p && cur !== mine) return;
+      const el = pick();
+      if (el && el !== cur) { mine = el; el.focus({ preventScroll: true }); }
+    };
+    go();
+    const seen = new MutationObserver(go);
+    const events = ['keydown', 'pointerdown', 'input'];
+    const stop = () => { seen.disconnect(); events.forEach((e) => p.removeEventListener(e, stop)); };
+    seen.observe(p, { childList: true, subtree: true, attributes: true, attributeFilter: ['disabled'] });
+    events.forEach((e) => p.addEventListener(e, stop));
+    return stop;
+  }, [active]);
+}
+/** A dialog takes the cursor (first field, else itself) and gives it back when it closes. */
 function useDialogFocus(panel: React.RefObject<HTMLDivElement | null>, active = true) {
   useEffect(() => {
     if (!active || !panel.current) return;
     const p = panel.current; const prev = document.activeElement as HTMLElement | null;
-    const first = matchMedia('(pointer: coarse)').matches ? null : p.querySelector<HTMLElement>('[data-autofocus],input:not([type=checkbox]):not([type=radio]):not([type=hidden]):not([disabled]),textarea:not([disabled]),select:not([disabled])');
-    if (!p.contains(document.activeElement)) (first ?? p).focus({ preventScroll: true });
+    if (!p.contains(document.activeElement)) p.focus({ preventScroll: true });
     return () => { if (prev && document.contains(prev)) prev.focus({ preventScroll: true }); };
   }, [active]);
+  useFirstField(panel, active);
 }
 const SIZE: Record<string, string> = { 'max-w-sm': 'sm:max-w-[440px]', 'max-w-md': 'sm:max-w-[440px]', 'max-w-lg': 'sm:max-w-[560px]', 'max-w-xl': 'sm:max-w-[560px]', 'max-w-2xl': 'sm:max-w-[720px]', 'max-w-3xl': 'sm:max-w-[760px]', 'max-w-4xl': 'sm:max-w-[900px]', 'max-w-5xl': 'sm:max-w-[1040px]', 'max-w-6xl': 'sm:max-w-[1160px]' };
 
@@ -408,7 +431,7 @@ export function DialogHost() {
       <div ref={panel} tabIndex={-1} className="modal-panel sm:max-w-[420px]" onClick={(e) => e.stopPropagation()}>
         <span className="modal-grab" aria-hidden />
         <div className="modal-body !pt-6">
-          {!p.field && <span className={`mb-3 grid h-9 w-9 place-items-center rounded-[10px] text-base font-bold ${danger ? 'bg-rose-soft text-rose' : 'bg-amber-soft text-amber'}`} aria-hidden>!</span>}
+          {!p.field && danger && <span className={`mb-3 grid h-9 w-9 place-items-center rounded-[10px] text-base font-bold ${danger ? 'bg-rose-soft text-rose' : 'bg-amber-soft text-amber'}`} aria-hidden>!</span>}
           <h2 id={id} className="text-[16px] font-semibold leading-snug">{p.title}</h2>
           {p.body && <div className="mt-2 text-[13.5px] leading-snug text-ink-2">{p.body}</div>}
           {p.field && <div className="mt-4"><label className="label" htmlFor={id + 'f'}>{p.field.label}{p.field.required ? '' : ' (optional)'}</label>
@@ -471,6 +494,13 @@ export const fmtTime = (t: string) => {
   const m =/^(\d{1,2}):(\d{2})(?::\d{2})?$/.exec(t);
   if (m) { const h = Number(m[1]); return `${h % 12 || 12}:${m[2]} ${h < 12 ? 'am' : 'pm'}`; }
   return new Date(t).toLocaleTimeString('en-IN', { hour: 'numeric', minute: '2-digit', hour12: true, timeZone: 'Asia/Kolkata' }).replace(/\s?([AaPp])\.?[Mm]\.?/, (_, a: string) => ` ${a.toLowerCase()}m`);
+};
+/** The full slot a procedure holds: "6:00–6:45 pm · 45 min"; 60 min is "1 hour", longer is "1 h 15 min". */
+export const slotText = (start: string, end: string) => {
+  const [sh, sm] = start.split(':').map(Number), [eh, em] = end.split(':').map(Number);
+  const m = eh * 60 + em - (sh * 60 + sm);
+  const dur = m < 60 ? `${m} min` : m % 60 === 0 ? `${m / 60} ${m === 60 ? 'hour' : 'hours'}` : `${Math.floor(m / 60)} h ${m % 60} min`;
+  return `${fmtTime(start)}–${fmtTime(end)} · ${dur}`;
 };
 /** "14 Dec, 2:00 pm" from an ISO time stamp, in clinic time. */
 export const fmtWhen = (iso: string) => `${new Date(iso).toLocaleDateString('en-IN', { day: 'numeric', month: 'short', timeZone: 'Asia/Kolkata' })}, ${fmtTime(iso)}`;

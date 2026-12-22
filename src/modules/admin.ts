@@ -18,10 +18,26 @@ const DEFAULT_ROLES_FOR = (k: string) => DEFAULT_ROLES[k] ?? [];
 const Name = z.string().trim().min(1).max(100);
 const clinicRoles = async (tx: any, tenantId: string) => rolesFor((await tx.select().from(tenant).where(eq(tenant.id, tenantId)).then((r: any) => r[0]))?.settings);
 
+const mm = (max: number) => z.number().int().min(0).max(max);
+const margins = z.object({ top: mm(100), bottom: mm(100), left: mm(40), right: mm(40) }).strict();
+const head = z.enum(['app', 'image', 'preprinted']);
+const line = z.string().trim().max(200);
+// money papers: a letterhead or pre-printed sheet only makes sense on A4 or A5
+const docIn = (sizes: [string, ...string[]]) => z.object({ size: z.enum(sizes), head, margins,
+  show: z.object({ logo: z.boolean(), patient: z.boolean(), signature: z.boolean(), receivedBy: z.boolean(), notTaken: z.boolean() }).strict(),
+  footer: line, pharmacyTitle: line, pharmacyFooter: line }).strict().refine((v) => v.head === 'app' || v.size === 'A4' || v.size === 'A5', 'LETTERHEAD_NEEDS_A4_OR_A5');
+const PaperIn = z.object({
+  rx: z.object({ size: z.enum(['A4', 'A5']), head, margins, show: z.object({ doctor: z.boolean(), signature: z.boolean(), contact: z.boolean(), address: z.boolean() }).strict() }).strict().optional(),
+  invoice: docIn(['auto', 'A4', 'A5']).optional(), bill: docIn(['auto', '80mm', '58mm', 'A4', 'A5']).optional(),
+}).strict();
+const PAPERS = ['rx', 'invoice', 'bill'] as const;
+
 /** Clinic settings: everything the owner changes without a developer. */
 export function adminRoutes(app: FastifyInstance) {
   route(app, 'patch', '/admin/clinic', 'config.write', async (req, tx) => {
     const body = z.object({ name: Name.optional(), settings: z.record(z.string(), z.any()).optional() }).parse(req.body);
+    // how each paper prints; strict, so the letterhead picture cannot be typed in as an address
+    if (body.settings?.print?.paper !== undefined) body.settings.print.paper = PaperIn.parse(body.settings.print.paper);
     if (body.settings?.photos?.areas !== undefined) body.settings.photos.areas = z.array(z.string().trim().min(1).max(40)).min(1).max(40).parse(body.settings.photos.areas);
     if (body.settings?.packages !== undefined) body.settings.packages = PackagesIn.parse(body.settings.packages); // bundles of procedures at one price
     if (body.settings?.calendarTextSize !== undefined) body.settings.calendarTextSize = z.enum(['small', 'normal', 'large']).parse(body.settings.calendarTextSize);
@@ -211,9 +227,9 @@ export function adminRoutes(app: FastifyInstance) {
   // and a replaced or removed picture stops being served because its address no longer matches the clinic's settings.
   const PIC_EXT: Record<string, string> = { 'image/png': 'png', 'image/jpeg': 'jpg' };
   const PicIn = z.object({ mime: z.enum(['image/png', 'image/jpeg']), dataBase64: z.string().min(1) });
-  async function savePicture(req: any, name: string, b: z.infer<typeof PicIn>) {
+  async function savePicture(req: any, name: string, b: z.infer<typeof PicIn>, maxMb = 1) {
     const bytes = Buffer.from(b.dataBase64.replace(/^data:[^;]+;base64,/, ''), 'base64');
-    if (bytes.length > 1024 * 1024) throw new HttpError(413, 'TOO_LARGE');
+    if (bytes.length > maxMb * 1024 * 1024) throw new HttpError(413, 'TOO_LARGE');
     const file = `${name}-${randomBytes(6).toString('hex')}.${PIC_EXT[b.mime]}`;
     await putFile(`${req.ctx.tenantId}/brand/${file}`, bytes, b.mime);
     return `${originOf(req)}/api/public/brand/${req.ctx.tenantId}/${file}`;
@@ -233,6 +249,19 @@ export function adminRoutes(app: FastifyInstance) {
     await setSettings(tx, req, (s) => { const print = { ...(s.print ?? {}) }; delete print.logoUrl; return { ...s, print }; });
     return { logoUrl: null };
   });
+  // the clinic's full-page letterheads, one for each kind of paper, printed behind the text
+  for (const paper of PAPERS) {
+    const setImage = (tx: any, req: any, url: string | null) => setSettings(tx, req, (s) => {
+      const cur = { ...(s.print?.paper?.[paper] ?? {}) }; if (url) cur.imageUrl = url; else delete cur.imageUrl;
+      return { ...s, print: { ...(s.print ?? {}), paper: { ...(s.print?.paper ?? {}), [paper]: cur } } };
+    });
+    route(app, 'post', `/admin/clinic/letterhead/${paper}`, 'config.write', async (req, tx) => {
+      const url = await savePicture(req, 'letterhead', PicIn.parse(req.body), 3);
+      await setImage(tx, req, url);
+      return { imageUrl: url };
+    });
+    route(app, 'delete', `/admin/clinic/letterhead/${paper}`, 'config.write', async (req, tx) => { await setImage(tx, req, null); return { imageUrl: null }; });
+  }
   route(app, 'post', '/admin/practitioners/:id/signature', 'config.write', async (req, tx) => {
     const id = (req.params as any).id; const b = PicIn.parse(req.body);
     const p = await tx.select({ id: practitioner.id }).from(practitioner).where(and(eq(practitioner.id, id), eq(practitioner.tenantId, req.ctx.tenantId))).then((r) => r[0]);
@@ -248,9 +277,9 @@ export function adminRoutes(app: FastifyInstance) {
   });
   app.get('/public/brand/:tenant/:file', async (req, reply) => {
     const { tenant: tid, file } = req.params as any;
-    if (!/^[0-9a-f-]{36}$/.test(tid) || !/^(logo|sig-[0-9a-f-]{36})-[0-9a-f]{12}\.(png|jpg)$/.test(file)) throw new HttpError(404, 'NOT_FOUND');
+    if (!/^[0-9a-f-]{36}$/.test(tid) || !/^(logo|letterhead|sig-[0-9a-f-]{36})-[0-9a-f]{12}\.(png|jpg)$/.test(file)) throw new HttpError(404, 'NOT_FOUND');
     const ten = await db.select({ settings: tenant.settings }).from(tenant).where(eq(tenant.id, tid)).then((r) => r[0]);
-    const s: any = ten?.settings ?? {}; const live = [s.print?.logoUrl, ...Object.values(s.signatures ?? {})].filter(Boolean) as string[];
+    const s: any = ten?.settings ?? {}; const live = [s.print?.logoUrl, ...Object.values(s.print?.paper ?? {}).map((x: any) => x?.imageUrl), ...Object.values(s.signatures ?? {})].filter(Boolean) as string[];
     if (!live.some((u) => u.endsWith(`/${tid}/${file}`))) throw new HttpError(404, 'NOT_FOUND');
     const bytes = await getFile(`${tid}/brand/${file}`);
     if (!bytes) throw new HttpError(404, 'FILE_MISSING');

@@ -1,3 +1,4 @@
+import { Select } from './controls';
 import { useState } from 'react';
 import { useMutation } from '@tanstack/react-query';
 import { patch, errText, qc } from './api';
@@ -22,7 +23,7 @@ export function DosingFields({ form, value, onChange }: { form: string; value: S
     {box('mg', liquid ? 'Strength (mg)' : `Strength (mg per ${form === 'cap' ? 'capsule' : 'tablet'})`, 100000)}
     {liquid && box('per', 'In how many ml', 1000)}
     {box('mgPerKg', 'Dose (mg per kg)', 1000)}
-    <label className="block"><span className="label">The mg per kg is</span><select className="input" aria-label="Per dose or per day" value={v.basis} onChange={(e) => set('basis', e.target.value)}><option value="dose">For each dose</option><option value="day">For the whole day</option></select></label>
+    <label className="block"><span className="label">The mg per kg is</span><Select className="input" aria-label="Per dose or per day" value={v.basis} onChange={(e) => set('basis', e.target.value)}><option value="dose">For each dose</option><option value="day">For the whole day</option></Select></label>
     {box('maxMg', v.basis === 'day' ? 'Maximum a day (mg)' : 'Maximum a dose (mg)', 100000)}
     {form === 'syrup' && box('bottleMl', 'Bottle size (ml)', 5000)}
   </div>;
