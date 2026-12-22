@@ -6,21 +6,21 @@ import { useNavigate } from 'react-router';
 import { get, patch, qc, errText } from '../api';
 import { openPrint } from '../printPreview';
 import { orderedTests, blockedTests } from '../testPricing';
-import { useLabTests } from '../blockedTests';
-import { Tabs, money, toast } from '../ui';
+import { useLabTests, useLabTestsError } from '../blockedTests';
+import { LoadError, Tabs, money, toast } from '../ui';
 
 type Props = {
   visits: any[]; reports: any[]; canPay: boolean;
   dueOf: (v: any) => number;
-  onCollect: (v: any, tests: boolean) => void; onOpen: (id: string) => void; onCheckIn: (order: any) => void; busy: boolean;
+  onCollect: (v: any, tests: boolean) => void; onOpen: (id: string) => void; onCheckIn: (order: any) => void; busy: boolean; /** set when the reports list never loaded */ reportsFailed?: () => void;
 };
 
 const openRecs = (v: any, kind: string): any[] => (v.recommendations ?? []).filter((r: any) => r.status === 'open' && r.kind === kind);
 
-export function PostConsultation({ visits, reports, canPay, dueOf, onCollect, onOpen, onCheckIn, busy }: Props) {
+export function PostConsultation({ visits, reports, canPay, dueOf, onCollect, onOpen, onCheckIn, busy, reportsFailed }: Props) {
   const nav = useNavigate();
   const [tab, setTab] = useState<'todo' | 'reports'>('todo');
-  const labTests = useLabTests();
+  const labTests = useLabTests(); const labRetry = useLabTestsError();
   // the same queries the checkout drawer uses, so what is already billed is not asked for again
   const ids = [...new Set<string>(visits.filter((v) => openRecs(v, 'investigation').length).map((v) => v.patient.id))];
   const lines = useQueries({ queries: ids.map((id) => ({ queryKey: ['timeline', id], queryFn: () => get(`/patients/${id}/timeline`), enabled: canPay })) });
@@ -37,8 +37,12 @@ export function PostConsultation({ visits, reports, canPay, dueOf, onCollect, on
   const step = (v: any): { note: string; label: string; run?: () => void } => {
     const tests = openRecs(v, 'investigation'); const procs = openRecs(v, 'procedure'); const review = openRecs(v, 'followup')[0];
     const note = [tests.length && `Tests: ${tests.map((r) => r.notes).filter(Boolean).join(', ') || tests.length}`, procs.length && `Procedure: ${procs.map((r) => r.procedure ?? 'procedure').join(', ')}`, review && 'Review visit'].filter(Boolean).join(' · ') || 'Payment';
-    const data = lines[ids.indexOf(v.patient.id)]?.data as any;
-    if (canPay && tests.length && !data) return { note, label: 'Loading' };
+    const line = lines[ids.indexOf(v.patient.id)]; const data = line?.data as any;
+    // without the bill or the price list, never offer the slip as if nothing were to be collected
+    if (canPay && tests.length && (!data || labRetry)) {
+      const bill = !data && line?.isError;
+      return bill || labRetry ? { note: `${note} · Couldn't load what is due`, label: 'Retry', run: () => { if (bill) void line.refetch(); labRetry?.(); } } : { note, label: 'Loading' };
+    }
     const states = tests.length && canPay ? orderedTests(tests, { tests: labTests, charges: data.charges }) : [];
     const testSum = states.reduce((n, s) => n + (s.status === 'ready' ? s.paise! : 0), 0);
     const blocked = blockedTests(states);
@@ -66,7 +70,7 @@ export function PostConsultation({ visits, reports, canPay, dueOf, onCollect, on
             <button type="button" className="btn btn-sm shrink-0" disabled={!s.run} onClick={s.run}>{s.label}</button>
           </div>); })
       ) : (
-        reports.length === 0 ? <div className="px-4 py-3 text-[13px] text-muted">No reports pending</div> : <div className="max-h-[360px] overflow-y-auto">{reports.map((o) => { const got = o.tests.filter((t: any) => t.receivedAt).length; return (
+        reports.length === 0 ? reportsFailed ? <LoadError what="the reports" className="!py-3" onRetry={reportsFailed} /> : <div className="px-4 py-3 text-[13px] text-muted">No reports pending</div> : <div className="max-h-[360px] overflow-y-auto">{reports.map((o) => { const got = o.tests.filter((t: any) => t.receivedAt).length; return (
           <div key={o.encounterId} className="flex items-center gap-2 border-t border-line px-3 py-2.5">
             <span className="min-w-0 flex-1"><span className="block text-[14px] font-medium">{o.patient.fullName}</span>
               <span className="block text-[12px] text-muted">{[o.patient.patientNo, o.patient.phone && `••• ${String(o.patient.phone).slice(-4)}`, `${got} of ${o.tests.length} in`].filter(Boolean).join(' · ')}</span></span>

@@ -6,9 +6,10 @@ import { Link, useNavigate, useOutletContext, useParams } from 'react-router';
 import { useMutation, useQuery } from '@tanstack/react-query';
 import { get, patch, post, put, qc, today, errText, useConfig } from '../api';
 import { can } from '../App';
-import { BackButton, Chip, Icon, Skeleton, ask, toast, fmtDate, fmtTime, money, useFirstField } from '../ui';
+import { BackButton, Chip, Icon, LoadError, Skeleton, ask, toast, fmtDate, fmtTime, money, useFirstField } from '../ui';
 import { ConsentDialog, ConsentChip, ConsentNote, confirmDone, owingToast } from '../procDrawer';
 import { PaymentStrip } from '../takePayment';
+import { Stale } from '../stale';
 import { PhotoCapture, usePhotos } from '../photos';
 import { FieldInput, missingRequired, showValue, spanOf, type FormField, type FormSchema } from '../procForm';
 
@@ -71,7 +72,7 @@ export function ProcSessionPage() {
   const [shoot, setShoot] = useState<'before' | 'after' | null>(null);
   const history = useMemo(() => (s?.earlier ?? []).slice().reverse(), [s]); // oldest first, for "was 16, 16, 18"
 
-  if (q.isError) return <div className="p-6 text-sm text-rose">Couldn't load. {errText(q.error)} <button className="btn btn-sm ml-1" onClick={() => q.refetch()}>Retry</button></div>;
+  if (q.isError && !q.data) return <LoadError what="this session" onRetry={() => q.refetch()} />;
   if (!s || !vals) return <Skeleton rows={8} />;
   const p = s.patient; const [stLabel, stTone] = STATE[s.state] ?? [s.state, ''];
   const label = `${s.procedure ?? 'Procedure'} · session ${s.sittingNo}${s.plan?.sittings ? ` of ${s.plan.sittings}` : ''}`;
@@ -82,6 +83,7 @@ export function ProcSessionPage() {
 
   return (
     <div className="-mx-4 -my-4 flex min-h-[calc(100vh-64px)] flex-col sm:-mx-6 lg:-mx-8">
+      {q.isError && <Stale className="m-2" onRetry={() => q.refetch()} />}
       <header className="flex flex-wrap items-center gap-3 border-b border-line bg-surface px-4 py-3 sm:px-6">
         <BackButton to={`/patients/${p.id}?sec=plans`} />
         <div className="min-w-0 flex-1">
@@ -140,7 +142,7 @@ export function ProcSessionPage() {
             {s.consent && <ConsentNote c={s.consent} />}{s.consentNeeded && <p className="text-[12.5px] text-muted">Asked when the session starts.</p>}</section>
 
           <section className="card-flat space-y-2 p-4"><div className="flex items-center gap-2"><h2 className="flex-1 text-[14px] font-semibold">Photos</h2><Link className="text-[12.5px] text-clay underline" to={`/patients/${p.id}?sec=photos`}>Compare</Link></div>
-            <p className="text-[12.5px] text-muted">{mine.length ? `${mine.length} photo${mine.length === 1 ? '' : 's'} of this session` : 'None of this session yet'}</p>
+            <p className="text-[12.5px] text-muted">{mine.length ? `${mine.length} photo${mine.length === 1 ? '' : 's'} of this session` : photos.isError && !photos.data ? <>Couldn't load the photos. <button type="button" className="underline" onClick={() => photos.refetch()}>Retry</button></> : 'None of this session yet'}</p>
             {canAct && ['confirmed', 'in_progress', 'completed'].includes(s.state) && <div className="flex gap-2"><button type="button" className="btn btn-sm" onClick={() => setShoot('before')}><Icon name="spark" className="h-3.5 w-3.5" />Before</button>{s.state !== 'confirmed' && <button type="button" className="btn btn-sm" onClick={() => setShoot('after')}><Icon name="spark" className="h-3.5 w-3.5" />After</button>}</div>}</section>
 
           {s.plan && <section className="card-flat space-y-1 p-4"><h2 className="text-[14px] font-semibold">The plan</h2>

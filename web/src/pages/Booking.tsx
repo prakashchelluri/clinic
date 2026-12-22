@@ -1,12 +1,13 @@
 import { DateInput, Select } from '../controls';
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { useQuery, useMutation } from '@tanstack/react-query';
 import { get, post, patch, today, uuid, ApiError, errText, useConfig } from '../api';
-import { fmtTime, Drawer, Avatar, Chip, Empty, Icon, Skeleton, toast, NumInput, ask } from '../ui';
+import { fmtTime, Drawer, Avatar, Chip, Empty, Icon, LoadError, Skeleton, toast, NumInput, ask } from '../ui';
 import { FlagChips } from '../flags';
 import { normPhone, searchText, looksLikePhone } from '../phone';
 import { told } from '../apptDrawer';
 import { procHours } from '../procBlocks';
+import { Stale } from '../stale';
 
 const shift = (d: string, n: number) => { const x = new Date(d + 'T00:00:00Z'); x.setUTCDate(x.getUTCDate() + n); return x.toISOString().slice(0, 10); };
 const dayLabel = (d: string) => new Date(d + 'T00:00:00').toLocaleDateString('en-IN', { weekday: 'short', day: 'numeric', month: 'short' });
@@ -28,7 +29,8 @@ export function NewBooking({ cfg, me, initialPatient, initialDay, initialDoc, on
       const now = new Intl.DateTimeFormat('en-GB', { timeZone: 'Asia/Kolkata', hour: '2-digit', minute: '2-digit', hour12: false }).format(new Date());
       for (let i = 0; i < 30 && !off; i++) {
         const d = shift(want, i);
-        const ws: any[] = await get(`/sessions?day=${d}${doc ? `&practitionerId=${doc}` : ''}`).catch(() => []);
+        const ws: any[] | null = await get(`/sessions?day=${d}${doc ? `&practitionerId=${doc}` : ''}`).catch(() => null);
+        if (!ws) return; // could not look: never report "no free time"; the day's own list shows the failure
         if (ws.some((w) => w.free > 0 && (d > today() || w.endTime > now))) { if (!off) { setDay(d); setMoved(i ? { from: want, to: d } : null); } return; }
       }
       if (!off) setMoved({ from: want, to: null });
@@ -54,7 +56,8 @@ export function NewBooking({ cfg, me, initialPatient, initialDay, initialDoc, on
           <span className="text-sm text-muted">{dayLabel(day)}</span>
         </div>
         {moved && <div className="rounded-xl bg-amber-soft px-3.5 py-2.5 text-sm text-amber" role="status">{moved.to ? <>No free time on <b>{dayLabel(moved.from)}</b> (holiday, leave or full), so this opens on <b>{dayLabel(moved.to)}</b>, the next day with room.</> : <>No free time for this doctor in the 30 days from <b>{dayLabel(moved.from)}</b>. Try another doctor.</>}</div>}
-        {ws.isLoading ? <Skeleton rows={2} /> : windows.length === 0 ? <Empty icon="calendar" title="No time free this day" hint="Try the next day, or another doctor." /> : (
+        {ws.isError && ws.data && <Stale onRetry={() => ws.refetch()} />}
+        {ws.isError && !ws.data ? <LoadError what="the free times" onRetry={() => ws.refetch()} /> : ws.isLoading ? <Skeleton rows={2} /> : windows.length === 0 ? <Empty icon="calendar" title="No time free this day" hint="Try the next day, or another doctor." /> : (
           <div role="radiogroup" aria-label="Time" className="grid grid-cols-3 gap-2 sm:grid-cols-4">
             {windows.map((w) => {
               const tone = w.free <= 0 ? 'rose' : w.free <= 2 ? 'amber' : 'sage';
@@ -150,10 +153,18 @@ export function BookForm({ session, arriveEarly, onDone, initialPatient, noCheck
   const [pFlags, setPFlags] = useState<any>(null);
   const pickP = (p: any) => { setPatientId(p.id); setName(p.fullName); setPFlags(p.flags); setNewOk(false); setErr(null); setAnother(false); };
   const [another, setAnother] = useState(false); // the patient has a visit on another day and the desk chose "Book another visit"
+  // One key while this booking is unanswered: pressing again returns the first booking. Another person, time or visit type is a new key.
+  const attempt = useRef({ sig: '', key: '' });
+  const keyFor = () => {
+    const sig = JSON.stringify([session.id, patientId ?? [newName, newPhone], svcId, repeat && [everyWeeks, countN]]);
+    if (attempt.current.sig !== sig) attempt.current = { sig, key: uuid() };
+    return attempt.current.key;
+  };
   const book = useMutation({
     mutationFn: (opt: { overbook?: boolean; another?: boolean }) => post('/appointments', { sessionId: session.id, patientId, newPatient: patientId ? undefined : { fullName: newName, phone: newPhone || undefined }, serviceId: svcId || undefined, note: note.trim() || undefined,
-      repeat: repeat ? { everyWeeks, count: countN } : undefined, notify, overbook: !!opt.overbook, another: !!(opt.another ?? another), idempotencyKey: uuid() }),
+      repeat: repeat ? { everyWeeks, count: countN } : undefined, notify, overbook: !!opt.overbook, another: !!(opt.another ?? another), idempotencyKey: keyFor() }),
     onSuccess: (r: any) => {
+      attempt.current = { sig: '', key: '' };
       const extra = r.series ? ` · ${r.series.created.length} repeat${r.series.created.length === 1 ? '' : 's'} booked${r.series.skipped.length ? `, ${r.series.skipped.length} not booked (${r.series.skipped.map((s: any) => dayLabel(s.day)).join(', ')})` : ''}` : '';
       toast(`Booked ${fmtTime(r.window.startTime)}–${fmtTime(r.window.endTime)} · arrive by ${fmtTime(minus(r.window.startTime, r.arriveEarlyMinutes))}${extra}${r.reusedPatient ? ' · on the existing profile' : ''}. ${told(r.whatsapp)}`);
       setErr(null); setQ(''); setName(''); setPhone(''); setNote(''); setPatientId(undefined); setRepeat(false); setNewOk(false); setAnother(false); onDone();

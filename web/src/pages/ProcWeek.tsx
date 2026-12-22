@@ -3,9 +3,10 @@ import { useMutation, useQuery } from '@tanstack/react-query';
 import { useOutletContext, useSearchParams } from 'react-router';
 import { get, patch, post, today, errText } from '../api';
 import { can } from '../App';
-import { Chip, Floating, Icon, Modal, Skeleton, ask, toast } from '../ui';
+import { Chip, Floating, Icon, LoadError, Modal, Skeleton, ask, toast } from '../ui';
 import { ScheduleModal } from './Worklist';
-import { LoadError } from '../procBoard';
+import { pollEvery } from '../live';
+import { Stale } from '../stale';
 import { ProcedureDrawer } from '../procDrawer';
 import { useBoxDrag, type DragItem } from '../procDrag';
 import { refreshProcedures } from './ProcToday';
@@ -57,7 +58,7 @@ export function ProcWeek() {
   const [landed, setLanded] = useState<string | null>(null);
   const land = (id: string) => { setLanded(id); setTimeout(() => setLanded(null), 700); };
 
-  const q = useQuery({ queryKey: ['psessions', 'week', mon], queryFn: () => get(`/procedure-sessions?from=${mon}&to=${addDay(mon, 6)}&active=1`), refetchInterval: 20000 });
+  const q = useQuery({ queryKey: ['psessions', 'week', mon], queryFn: () => get(`/procedure-sessions?from=${mon}&to=${addDay(mon, 6)}&active=1`), refetchInterval: pollEvery(20000) });
   const wk = useQuery({ queryKey: ['pweek', mon], queryFn: () => get(`/procedure-weeks/${mon}`) });
   const send = useMutation({ mutationFn: () => post(`/procedure-weeks/${mon}/send`), onSuccess: (r: any) => { setReview(false); refreshProcedures(); toast(`Sent ${r.sent} session${r.sent === 1 ? '' : 's'} for approval. A new booking in this week stays as ‘Not sent’ until you send it. Rescheduled sessions go to the doctor immediately.`); }, onError: (e) => toast(errText(e), 'err') });
   const confirm = useMutation({ mutationFn: ({ id, confirmed }: any) => post(`/procedure-sessions/${id}/confirm`, { confirmed }), onSuccess: () => { refreshProcedures(); toast('Noted: the patient said yes', 'info'); }, onError: (e) => toast(errText(e), 'err') });
@@ -150,7 +151,9 @@ export function ProcWeek() {
             {canWrite && <button type="button" className="btn btn-primary" disabled={!sendable.length} title={sendWhy || undefined} onClick={() => setReview(true)}><Icon name="check" />{sendable.length ? `Send ${sendable.length} for doctor approval` : 'Send for doctor approval'}</button>}
             {canWrite && sendWhy && <span className="w-full text-right text-[12.5px] text-muted">{sendWhy}{wk.data?.sent ? '. New bookings stay as ‘Not sent’ until you send them. Rescheduled sessions go to the doctor immediately.' : ''}</span>}
           </div>
-          {q.isLoading ? <div className="p-4"><Skeleton rows={6} /></div> : q.isError && !q.data ? <div className="p-4"><LoadError onRetry={() => q.refetch()} /></div> : (
+          {[q, wk].some((x) => x.isError && x.data) && <Stale className="mx-4 mb-2" onRetry={() => { void q.refetch(); void wk.refetch(); }} />}
+          {wk.isError && !wk.data && <LoadError what="who is away and whether the week was sent" className="!py-2" onRetry={() => wk.refetch()} />}
+          {q.isLoading ? <div className="p-4"><Skeleton rows={6} /></div> : q.isError && !q.data ? <LoadError what="the sessions" onRetry={() => q.refetch()} /> : (
             <div className="overflow-x-auto">
               <div className="pw-week" style={{ gridTemplateColumns: `84px repeat(${days.length}, minmax(0, 1fr))` }}>
                 <span className="hd" style={{ borderLeft: 0, gridRow: 1, gridColumn: 1 }} />

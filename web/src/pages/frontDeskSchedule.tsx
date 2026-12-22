@@ -5,7 +5,10 @@ import { useNavigate, useOutletContext } from 'react-router';
 import { can } from '../App';
 import { ProcedureDrawer } from '../procDrawer';
 import { get, patch, qc, errText, ApiError } from '../api';
-import { fmtTime, slotText, Floating, cap, Icon, Segmented, Skeleton, Tabs, ask, toast } from '../ui';
+import { fmtTime, slotText, Floating, cap, Icon, LoadError, Segmented, Skeleton, TableScroll, Tabs, ask, toast } from '../ui';
+import { Info } from 'lucide-react';
+import { pollEvery } from '../live';
+import { Stale } from '../stale';
 import { told } from '../apptDrawer';
 import { RoomBooking } from '../roomBooking';
 import { spanLabel, freeCount } from '../calFree';
@@ -62,8 +65,8 @@ export function DaySchedule({ today, visitsToday, doctors, rooms, selectedId, ki
   const [showPast, setShowPast] = useState(false); const [opened, setOpened] = useState<Set<string>>(new Set());
   const isToday = day === today; const from = monday(day);
   const showFree = shown.free !== false; // empty places in each hour, on unless switched off below the calendar
-  const cal = useQuery({ queryKey: ['calendar', day, 'all'], queryFn: () => get(`/calendar?day=${day}`), refetchInterval: isToday ? 15000 : false, enabled: !week });
-  const range = useQuery({ queryKey: ['calendar', 'range', from, 'all'], queryFn: () => get(`/calendar/range?from=${from}&days=7`), refetchInterval: 30000, enabled: week });
+  const cal = useQuery({ queryKey: ['calendar', day, 'all'], queryFn: () => get(`/calendar?day=${day}`), refetchInterval: isToday ? pollEvery(15000) : false, enabled: !week });
+  const range = useQuery({ queryKey: ['calendar', 'range', from, 'all'], queryFn: () => get(`/calendar/range?from=${from}&days=7`), refetchInterval: pollEvery(30000), enabled: week });
   const other = useQuery({ queryKey: ['frontdesk', day], queryFn: () => get(`/frontdesk?day=${day}`), enabled: !isToday && !week }); // another day's checked-in patients
   const docOn = (id: string) => shown[`d:${id}`] !== false; // doctors on unless switched off
   const roomOn = (id: string) => shown[`r:${id}`] ?? shown.rooms === true; // rooms off unless switched on (one by one; 'rooms' was the old all-rooms switch)
@@ -90,42 +93,53 @@ export function DaySchedule({ today, visitsToday, doctors, rooms, selectedId, ki
   // what the closed button says: up to two names, else counts, so the bar stays one line
   const n = (k: number, one: string) => `${k} ${one}${k === 1 ? '' : 's'}`;
   const tick = (c: { key: string; label: string; on: boolean }) => <label key={c.key} className="flex cursor-pointer items-center gap-2.5 rounded-[8px] px-2.5 py-2 text-[13.5px] hover:bg-paper-2"><input type="checkbox" className="accent-ink h-4 w-4" checked={c.on} onChange={(e) => setShown(c.key, e.target.checked)} />{c.label}</label>;
+  const [keyOpen, setKeyOpen] = useState(false); const keyBtn = useRef<HTMLButtonElement>(null);
+  const hidden = docList.filter((c) => !c.on).length;
   const bar = (
     <div className="fd-sch-bar">
       <button type="button" className="btn btn-icon !h-8 !w-8" aria-label={week ? 'Previous week' : 'Previous day'} onClick={() => setDay(shift(day, -step))}><Icon name="chevL" className="h-4 w-4" /></button>
       <DateInput className="fd-sch-date" aria-label="Pick a day" value={day} onChange={(e) => e.target.value && setDay(e.target.value)}>{week ? `${dayName(from)} – ${dayName(shift(from, 6))}` : isToday ? `Today · ${dayName(day)}` : dayName(day)}</DateInput>
       <button type="button" className="btn btn-icon !h-8 !w-8" aria-label={week ? 'Next week' : 'Next day'} onClick={() => setDay(shift(day, step))}><Icon name="chevR" className="h-4 w-4" /></button>
       <Segmented<'day' | 'week'> size="sm" value={mode} onChange={(m) => { setMode(m); if (m === 'day') setDay(today); }} options={[{ value: 'day', label: 'Day' }, { value: 'week', label: 'Week' }]} />
-      {!week && !isToday && <button type="button" className="btn btn-sm" onClick={() => setDay(today)}>Back to today</button>}
+      {!week && !isToday && <button type="button" className="btn btn-sm" aria-label="Back to today" title="Back to today" onClick={() => setDay(today)}>Today</button>}
       {/* the doctors as pills: tap one to show or hide that doctor's column */}
-      {docList.length > 0 && <div className="flex flex-wrap items-center gap-1.5" role="group" aria-label="Doctors">{docList.map((c) => <button key={c.key} type="button" aria-pressed={c.on} title={c.on ? 'Shown · tap to hide' : 'Hidden · tap to show'} className={`toggle-opt !px-3 !py-1 ${c.on ? 'on' : ''}`} onClick={() => setShown(c.key, !c.on)}>{c.label}{c.status && <span className="ml-1.5 text-[12px] text-muted">· {c.status}</span>}</button>)}</div>}
+      {docList.length > 0 && <div className="fd-sch-docs" role="group" aria-label="Doctors">{docList.map((c) => <button key={c.key} type="button" aria-pressed={c.on} title={c.on ? 'Shown · tap to hide' : 'Hidden · tap to show'} className={`toggle-opt !px-3 !py-1 ${c.on ? 'on' : ''}`} onClick={() => setShown(c.key, !c.on)}>{c.label}{c.status && <span className="ml-1.5 text-[12px] text-muted">· {c.status}</span>}</button>)}</div>}
       <span className="ml-auto" />
       {/* one Filter (v63): which visits, whose calendars, free slots; the button says what is narrowed */}
       <button ref={pickBtn} type="button" className="btn btn-sm max-w-[280px]" aria-haspopup="true" aria-expanded={pickOpen} onClick={() => setPickOpen(!pickOpen)}>
-        <Icon name="filter" className="h-3.5 w-3.5 shrink-0 text-muted" /><span className="min-w-0 truncate">{[kindF === 'consult' ? 'Consults' : kindF === 'proc' ? 'Procedures' : null, onR.length ? (onR.length === 1 ? onR[0].label : n(onR.length, 'room')) : null].filter(Boolean).join(' · ') || 'Filter'}</span>
+        <Icon name="filter" className="h-3.5 w-3.5 shrink-0 text-muted" /><span className="min-w-0 truncate">{[kindF === 'consult' ? 'Consults' : kindF === 'proc' ? 'Procedures' : null, onR.length ? (onR.length === 1 ? onR[0].label : n(onR.length, 'room')) : null, hidden ? `${n(hidden, 'doctor')} hidden` : null].filter(Boolean).join(' · ') || 'Filter'}</span>
         <Icon name="chevR" className="h-3.5 w-3.5 shrink-0 rotate-90 text-muted" /></button>
       <Floating anchor={pickBtn} open={pickOpen} onClose={() => setPickOpen(false)} width={260}>
         <div className="max-h-[60vh] overflow-y-auto p-1.5">
           <div className="px-2.5 pb-1 pt-1.5 text-[12px] font-medium text-muted">Visits</div>
           {([['all', 'All visits'], ['consult', 'Consults only'], ['proc', 'Procedures only']] as const).map(([v, l]) => <label key={v} className="flex cursor-pointer items-center gap-2.5 rounded-[6px] px-2.5 py-2 text-[13.5px] hover:bg-paper-2"><input type="radio" name="fd-kind" className="accent-ink h-4 w-4" checked={kindF === v} onChange={() => setShown('kind', v)} />{l}</label>)}
+          {/* at laptop width the toolbar hides the doctor pills; the same switches are here */}
+          {docList.length > 0 && <div><div className="mt-1 border-t border-line px-2.5 pb-1 pt-2.5 text-[12px] font-medium text-muted">Doctors</div>{docList.map((c) => tick({ ...c, label: c.status ? `${c.label} · ${c.status}` : c.label }))}</div>}
           {roomList.length > 0 && <><div className="mt-1 border-t border-line px-2.5 pb-1 pt-2.5 text-[12px] font-medium text-muted">Rooms</div>{roomList.map(tick)}</>}
           {onBook && <><div className="mt-1 border-t border-line" />{tick({ key: 'free', label: 'Show free slots', on: showFree })}</>}
         </div>
       </Floating>
+      {!list && <button ref={keyBtn} type="button" className={`btn btn-sm btn-icon !h-8 !w-8 ${keyF.size ? '!text-clay' : ''}`} aria-label="Colour key" title={keyF.size ? 'Colour key: showing only some' : 'Colour key'} aria-haspopup="dialog" aria-expanded={keyOpen} onClick={() => setKeyOpen(!keyOpen)}><Info className="h-4 w-4" aria-hidden /></button>}
       {tools}
     </div>);
   const keyRow = (
-    <div className="fd-hkey" role="group" aria-label="Show only">
-      {KEY.map((x) => { const on = keyF.has(x.id); return <button key={x.id} type="button" aria-pressed={on} className={`fd-key ${on ? 'on' : keyF.size ? 'off' : ''}`} title={on ? 'Showing these · tap to stop' : 'Show only these'}
+    <div className="fd-hkey" role="group" aria-label="Colour key: show only" onKeyDown={(e) => { if (e.key === 'Escape') keyBtn.current?.focus(); }}>
+      {KEY.map((x, i) => { const on = keyF.has(x.id); return <button key={x.id} type="button" autoFocus={i === 0} aria-pressed={on} className={`fd-key ${on ? 'on' : keyF.size ? 'off' : ''}`} title={on ? 'Showing these · tap to stop' : 'Show only these'}
         onClick={() => { const n = new Set(keyF); if (on) n.delete(x.id); else n.add(x.id); setKeyF(n); }}>
         {x.sw ? <i className={x.sw} /> : x.id === 'proc' ? <Icon name="syringe" className="fd-proc-ic h-3.5 w-3.5" /> : <span className="fd-warn">!</span>}{x.label}</button>; })}
       {keyF.size > 0 && <button type="button" className="fd-key clear" onClick={() => setKeyF(new Set())}>Show all</button>}
     </div>);
   let docTabs: React.ReactNode = null; // set below once the week is loaded
-  const sheet = (inner: React.ReactNode) => <div className="fd-sheet fd-sch overflow-hidden">{bar}{docTabs}{!list && keyRow}{inner}
+  const source = week ? range : cal; const stale = source.isError && !!source.data;
+  const sheet = (inner: React.ReactNode) => <div className="fd-sheet fd-sch overflow-hidden">{bar}{docTabs}
+    <Floating anchor={keyBtn} open={keyOpen && !list} onClose={() => setKeyOpen(false)} width={220}>{keyRow}</Floating>
+    {stale && <Stale className="m-2" onRetry={() => void source.refetch()} />}
+    {!week && !isToday && other.isError && <LoadError what="who checked in that day" className="!py-2" onRetry={() => other.refetch()} />}
+    {inner}
     {procId && <ProcedureDrawer key={procId} id={procId} canAct={can(perms ?? [], 'worklist.write')} onClose={() => setProcId(null)} />}
     {roomAt && cfg && <RoomBooking key={roomAt.booking?.id ?? roomAt.at.roomId + roomAt.at.day + roomAt.at.startTime} cfg={cfg} at={roomAt.at} booking={roomAt.booking} onClose={() => setRoomAt(null)} />}</div>;
   const days: any[] | undefined = week ? range.data : cal.data && [cal.data];
+  if (!days && source.isError) return sheet(<LoadError what="the calendar" onRetry={() => source.refetch()} />);
   if (!days || (!week && !isToday && other.isLoading)) return sheet(<div className="p-4"><Skeleton rows={4} /></div>);
 
   const now = new Date(); const nowM = now.getHours() * 60 + now.getMinutes();
@@ -214,17 +228,17 @@ export function DaySchedule({ today, visitsToday, doctors, rooms, selectedId, ki
     const items = cols.flatMap((c) => rows.flatMap((r) => cell(c, r).chips.map((p) => ({ ...p, day: c.day, r }))));
     if (!week) items.sort((a, b) => a.r.start.localeCompare(b.r.start)); // a day reads by the hour across doctors; a week reads day by day
     return sheet(!items.length ? <div className="py-10 text-center text-muted">No patients booked {week ? 'this week' : isToday ? 'today' : 'on this day'}.</div> : (
-      <div className="overflow-x-auto"><table className="fd-table">
-        <thead><tr>{week && <th>Day</th>}<th>Time</th><th>Patient</th><th>With</th><th>Status</th></tr></thead>
+      <TableScroll label="Calendar list"><table className="fd-table">
+        <thead><tr>{week && <th>Day</th>}<th>Time</th><th>Patient</th><th>With</th><th className="!text-center">Status</th></tr></thead>
         <tbody>{items.map((p) => (
           <tr key={p.day + p.id} className={`cursor-pointer ${selectedId === p.id ? 'bg-surface-2' : 'hover:bg-surface-2'}`} onClick={p.onClick}>
             {week && <td className="whitespace-nowrap">{dayName(p.day)}</td>}
             <td className="whitespace-nowrap text-muted">{hourLabel(p.r.start, p.r.end)}</td>
             <td><button type="button" className="text-left font-semibold hover:underline" >{p.name}</button>{p.tag && <span className="ml-2 text-[12px] text-muted">{p.tag}</span>}</td>
             <td>{p.who}</td>
-            <td className={p.k === 'cancelled' ? 'text-muted' : ''}><i className={`sw fd-k-${p.next ? 'next' : p.k}`} />{p.warn && <span className="fd-warn mr-1.5">!</span>}{p.next ? 'Next' : LABEL[p.k]}</td>
+            <td className={`text-center ${p.k === 'cancelled' ? 'text-muted' : ''}`}><i className={`sw fd-k-${p.next ? 'next' : p.k}`} />{p.warn && <span className="fd-warn mr-1.5">!</span>}{p.next ? 'Next' : LABEL[p.k]}</td>
           </tr>))}</tbody>
-      </table></div>));
+      </table></TableScroll>));
   }
 
   const nowRow = cols.some((c) => c.day === today) ? rows.findIndex((r) => toMin(r.start) <= nowM && nowM < toMin(r.end)) : -1;

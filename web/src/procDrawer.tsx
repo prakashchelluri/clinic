@@ -2,7 +2,8 @@ import { useState } from 'react';
 import { useMutation, useQuery } from '@tanstack/react-query';
 import { useNavigate, useOutletContext } from 'react-router';
 import { get, patch, post, qc, today, errText, useMe } from './api';
-import { Chip, Drawer, Icon, Skeleton, ask, money, toast } from './ui';
+import { Chip, Drawer, Icon, LoadError, Skeleton, ask, money, toast } from './ui';
+import { Stale } from './stale';
 import { FlagChips } from './flags';
 import { PhotoCapture, usePhotos } from './photos';
 import { ScheduleModal } from './pages/Worklist';
@@ -95,7 +96,8 @@ export function ProcedureDrawer({ id, canAct, onClose, extra }: { id: string; ca
   return (
     <Drawer title={p ? <span className="flex flex-wrap items-center gap-2">{p.fullName}<FlagChips flags={p.flags} /></span> : 'Procedure session'} subtitle={p ? [p.patientNo, [p.ageYears, p.sex].filter(Boolean).join(' '), p.phone].filter(Boolean).join(' · ') : undefined} width="max-w-md" onClose={onClose}>
       <div className="flex flex-1 flex-col gap-4">
-        {q.isError ? <div className="text-sm text-rose">Couldn't load. {errText(q.error)} <button className="btn btn-sm ml-1" onClick={() => q.refetch()}>Retry</button></div> :!s ? <Skeleton rows={6} /> : (<>
+        {q.isError && s && <Stale className="" onRetry={() => q.refetch()} />}
+        {!s ? q.isError ? <LoadError what="this session" onRetry={() => q.refetch()} /> : <Skeleton rows={6} /> : (<>
           {/* the sitting's state and money as one row of tags (who it is sits in the drawer's title) */}
           <div>
             <div className="flex flex-wrap items-center gap-1.5 [&_.chip]:whitespace-nowrap">

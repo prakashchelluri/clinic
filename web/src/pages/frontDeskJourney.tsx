@@ -6,7 +6,7 @@ import { can } from '../App';
 import { TakePayment } from '../takePayment';
 import { openPrint } from '../printPreview';
 import { FlagChips } from '../flags';
-import { Chip, Drawer, Floating, Icon, Num, money, fmtTime, slotText } from '../ui';
+import { Chip, Drawer, Floating, Icon, LoadError, Num, money, fmtTime, slotText } from '../ui';
 import { ReportDialog, type Order } from './TestReports';
 import '../frontdesk.css';
 
@@ -40,9 +40,10 @@ const WAIT_TARGET_MIN = 30;
 
 /** Send in, with an arrow that walks through the door. */
 export function SendIn({ ok, why, onClick, small = true }: { ok: boolean; why: string; onClick: () => void; small?: boolean }) {
-  return <button className={`fd-send btn ${small ? 'btn-sm' : ''} btn-primary`} disabled={!ok} title={why} onClick={onClick}>
+  return <><button className={`fd-send btn ${small ? 'btn-sm' : ''} btn-primary`} disabled={!ok} title={why} onClick={onClick}>
     <span className="fd-door"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.6" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M4 12h12M11 6l6 6-6 6" /></svg></span>
-    {!ok && why.startsWith('Room') ? 'Room full' : 'Send in'}</button>;
+    {!ok && why.startsWith('Room') ? 'Room full' : 'Send in'}</button>
+    {!ok && why !== 'Send the patient in to the doctor' && <span className="self-center text-[12.5px] font-medium text-amber">{why}</span>}</>;
 }
 
 /** The stage tiles: one ink drop slides and stretches to the chosen stage; a count that goes up pulses once. */
@@ -84,8 +85,8 @@ function Step({ i = 0, state, title, meta, last, children }: { i?: number; state
 }
 
 /** One patient's day, top to bottom; the open tasks sit inside the step they belong to. */
-export function JourneyPanel({ v, order, screening, inLine, arrangeSlot, canDesk, onSendIn, onToJunior, canSend, onClose, action }: {
-  v: any; order?: any; screening: 'off' | 'first' | 'required'; inLine: number; arrangeSlot: ((part: 'tests' | 'procedures' | 'rest') => React.ReactNode) | null; canDesk: boolean; /** the doctor's one button (Start consultation…) */ action?: React.ReactNode;
+export function JourneyPanel({ v, order, screening, inLine, arrangeSlot, canDesk, onSendIn, onToJunior, canSend, onClose, action, keyHint }: {
+  /** show the desk's F9 on the bill button */ keyHint?: boolean; v: any; order?: any; screening: 'off' | 'first' | 'required'; inLine: number; arrangeSlot: ((part: 'tests' | 'procedures' | 'rest') => React.ReactNode) | null; canDesk: boolean; /** the doctor's one button (Start consultation…) */ action?: React.ReactNode;
   onSendIn: (id: string) => void; onToJunior?: (id: string) => void; canSend: (v: any) => { ok: boolean; why: string }; onClose: () => void;
 }) {
   const nav = useNavigate();
@@ -132,9 +133,9 @@ export function JourneyPanel({ v, order, screening, inLine, arrangeSlot, canDesk
       <div className="flex flex-1 flex-col gap-4">
 
       {action}
-      <PatientActions patientId={v.patient.id} name={v.patient.fullName} />
+      <PatientActions patientId={v.patient.id} name={v.patient.fullName} billKey={keyHint} />
       {/* what the patient came with, on its own; vitals live on the patient profile */}
-      {complaints.length > 0 && <section><div className="mb-1.5 text-[12.5px] font-semibold text-muted">Complaints</div><div className="flex flex-wrap gap-1.5">{complaints.map((c) => <span key={c} className="chip">{c}</span>)}</div></section>}
+      {complaints.length > 0 && <section><div className="mb-1.5 text-[12.5px] font-semibold text-muted">Complaints</div><div className="flex flex-wrap gap-1.5">{complaints.map((c) => <Chip key={c}>{c}</Chip>)}</div></section>}
       <ol className="m-0 list-none p-0">
         <Step i={0} state="done" title="Checked in" meta={`${hhmm(v.arrivedAt)} · ${v.category}`} />
         {screened && <Step i={1} state={vit[0]} title={junior ?? 'Junior doctor'} meta={vit[1]}>{toJunior && <div className="mt-2">{toJunior}</div>}</Step>}
@@ -170,7 +171,7 @@ export function JourneyPanel({ v, order, screening, inLine, arrangeSlot, canDesk
 /** The two things the desk does for any patient on the calendar without leaving the Dashboard: bill them, and type in a lab result that came in. */
 export type MoreItem = { label: string; icon?: any; onClick: () => void; danger?: boolean; gapBefore?: boolean };
 /** Under the main button: Create bill and Add lab results always shown, every other action of the drawer under More. */
-export function PatientActions({ patientId, name, more = [] }: { patientId: string; name: string; more?: MoreItem[] }) {
+export function PatientActions({ patientId, name, more = [], billKey }: { patientId: string; name: string; more?: MoreItem[]; billKey?: boolean }) {
   const [moreOpen, setMoreOpen] = useState(false); const moreBtn = useRef<HTMLButtonElement>(null);
   const { perms } = useOutletContext<any>() ?? {};
   const canBill = can(perms ?? [], 'payment.record'); const canLab = can(perms ?? [], 'document.write');
@@ -179,12 +180,13 @@ export function PatientActions({ patientId, name, more = [] }: { patientId: stri
   // the patient's tests still waiting for a result
   const waiting = (orders.data?.orders ?? []).filter((o) => o.patient.id === patientId).flatMap((o) => o.tests.filter((t) => !t.receivedAt && !t.reviewedAt).map((t) => ({ o, t })));
   if (!canBill && !canLab && !more.length) return null;
+  const ordersFailed = orders.isError && !orders.data; // not the same as "no tests waiting"
   const addLab = () => waiting.length === 1 ? setLab({ o: waiting[0].o, t: waiting[0].t.id }) : setPicking(!picking);
   return (
     <div className="space-y-2">
       <div className="flex gap-2 [&>.btn]:flex-1">
-        {canBill && <button type="button" className="btn justify-center" onClick={() => setBilling(true)}><Icon name="plus" className="h-3.5 w-3.5" />Create bill</button>}
-        {canLab && <button type="button" className="btn justify-center" disabled={!waiting.length} title={waiting.length ? '' : 'No tests waiting for a result'} aria-expanded={waiting.length > 1 ? picking : undefined} onClick={addLab}><Icon name="plus" className="h-3.5 w-3.5" />Add lab results</button>}
+        {canBill && <button type="button" className="btn justify-center" onClick={() => setBilling(true)}><Icon name="plus" className="h-3.5 w-3.5" />Create bill{billKey && <kbd className="kbd ml-1">F9</kbd>}</button>}
+        {canLab && <button type="button" className="btn justify-center" disabled={!waiting.length} title={waiting.length || ordersFailed ? '' : 'No tests waiting for a result'} aria-expanded={waiting.length > 1 ? picking : undefined} onClick={addLab}><Icon name="plus" className="h-3.5 w-3.5" />Add lab results</button>}
         {more.length > 0 && <><button ref={moreBtn} type="button" className="btn !flex-none" aria-haspopup="menu" aria-expanded={moreOpen} onClick={() => setMoreOpen(!moreOpen)}>More<Icon name="chevR" className="h-3.5 w-3.5 rotate-90" /></button>
           <Floating anchor={moreBtn} open={moreOpen} onClose={() => setMoreOpen(false)} width={240}>
             <div role="menu" className="p-1.5">{more.map((m) => <div key={m.label}>{m.gapBefore && <div className="my-1.5 border-t border-line" />}
@@ -192,6 +194,7 @@ export function PatientActions({ patientId, name, more = [] }: { patientId: stri
                 {m.icon && <Icon name={m.icon} className={`h-4 w-4 ${m.danger ? '' : 'text-muted'}`} />}{m.label}</button></div>)}</div>
           </Floating></>}
       </div>
+      {canLab && ordersFailed && <LoadError what="the waiting tests" className="!py-1" onRetry={() => orders.refetch()} />}
       {picking && waiting.length > 1 && <div className="rounded-[10px] border border-line p-1">{waiting.map(({ o, t }) =>
         <button key={t.id} type="button" className="flex w-full items-center justify-between rounded-[8px] px-3 py-2 text-left text-[13.5px] hover:bg-surface-2" onClick={() => { setPicking(false); setLab({ o, t: t.id }); }}>
           <b className="font-semibold">{t.name}</b><span className="text-[12px] text-muted">{t.expectedOn ? `expected ${new Date(t.expectedOn).toLocaleDateString('en-IN', { day: 'numeric', month: 'short' })}` : 'pending'}</span></button>)}</div>}

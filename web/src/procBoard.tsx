@@ -3,15 +3,15 @@ import { useQuery } from '@tanstack/react-query';
 import { useNavigate, useOutletContext } from 'react-router';
 import { get, qc, today } from './api';
 import { can } from './App';
-import { Drawer, Empty, Icon, PageSearchBox, Skeleton, fmtDate, fmtTime, money, usePageSearch } from './ui';
+import { Drawer, Empty, Icon, LoadError as Failed, PageSearchBox, Skeleton, TableScroll, fmtDate, fmtTime, money, usePageSearch } from './ui';
 import { FlagChips } from './flags';
 import { ScheduleModal } from './pages/Worklist';
 import { CourseDialog } from './courses';
+import { pollEvery } from './live';
+import { Stale } from './stale';
 
 /** A failed request is not an empty day: say so, with Retry. */
-export const LoadError = ({ onRetry }: { onRetry: () => void }) => (
-  <div className="card flex flex-wrap items-center gap-3 text-sm" role="alert"><span className="text-rose font-medium">Couldn't load. Check the internet connection.</span><button className="btn btn-sm ml-auto" onClick={onRetry}>Retry</button></div>
-);
+export const LoadError = ({ onRetry }: { onRetry: () => void }) => <Failed className="card" onRetry={onRetry} />;
 /** Clash kinds from the server, in plain words. */
 const CLASH: Record<string, string> = { room: 'Room in use', doctor: 'Already busy', off_hours: 'Outside working hours', room_blocked: 'Room closed', break: 'Doctor on break', leave: 'Doctor on leave', other: 'Doctor not available', patient: 'This patient already has a session' };
 export const clashLabel = (k: string) => CLASH[k] ?? k;
@@ -58,8 +58,8 @@ export function CourseList() {
   const [f, setF] = useState<Stage | 'all'>('all'); const [sel, setSel] = useState<string | null>(null);
   const [act, setAct] = useState<'schedule' | 'course' | 'pay' | null>(null);
   const [q] = usePageSearch('Search by name, phone or patient ID');
-  const r = useQuery({ queryKey: ['procedure-plans'], queryFn: () => get('/procedure-plans'), refetchInterval: 30000 });
-  if (r.isError && !r.data) return <LoadError onRetry={() => r.refetch()} />;
+  const r = useQuery({ queryKey: ['procedure-plans'], queryFn: () => get('/procedure-plans'), refetchInterval: pollEvery(30000) });
+  if (r.isError && !r.data) return <Failed what="the courses" className="card" onRetry={() => r.refetch()} />;
   if (!r.data) return <Skeleton rows={6} />;
   // a plan with nothing booked yet is a follow-up, not a treatment in progress
   const all: any[] = (r.data.plans as any[]).filter((p) => p.stage !== 'advised' && p.stage !== 'due').sort((a, b) => ORDER.indexOf(a.stage) - ORDER.indexOf(b.stage) || String(a.next?.day ?? a.dueOn ?? '').localeCompare(String(b.next?.day ?? b.dueOn ?? '')));
@@ -78,15 +78,16 @@ export function CourseList() {
   if (!all.length) return <div className="card"><Empty icon="check" title="No procedure courses yet" hint="They appear here when the doctor advises a procedure." /></div>;
   return (
     <div className="space-y-3">
+      {r.isError && <Stale className="" onRetry={() => r.refetch()} />}
       <div className="flex flex-wrap items-center gap-2" role="group" aria-label="Show courses">
         <PageSearchBox placeholder="Search by name, phone or patient ID" className="order-last ml-auto !h-9 w-full sm:w-[300px]" />
         {FILTERS.map(([k, t]) => { const n = k === 'all' ? found.length : found.filter((p) => p.stage === k).length;
           return <button key={k} title={MEANS[k]} className={`toggle-opt ${f === k ? 'on' : ''}`} aria-pressed={f === k} onClick={() => { setF(k); setSel(null); }}>{t} <b className="ml-1">{n}</b></button>; })}
       </div>
       <div className="text-[12.5px] text-muted">{f === 'all' ? 'Overdue: a session was missed or its date has passed. Procedures not yet booked are on Follow-ups.' : MEANS[f]}</div>
-      <div className="card !p-0 overflow-x-auto">
+      <TableScroll label="Treatment plans" className="card !p-0">
         <table className="w-full text-sm">
-          <thead><tr className="bg-surface-2 text-left text-[11px] font-bold uppercase tracking-wider text-muted"><th className="px-4 py-2.5">Patient</th><th className="px-4">Procedure</th><th className="px-4">Progress</th><th className="px-4">Next session</th>{showMoney && <th className="px-4">Payment</th>}<th className="px-4">Done by</th><th className="px-4"><span className="sr-only">Next step</span></th></tr></thead>
+          <thead><tr className="bg-surface-2 text-left text-[11px] font-bold uppercase tracking-wider text-muted"><th className="px-4 py-2.5">Patient</th><th className="px-4">Procedure</th><th className="px-4">Progress</th><th className="px-4 text-center">Next session</th>{showMoney && <th className="px-4">Payment</th>}<th className="px-4">Done by</th><th className="px-4"><span className="sr-only">Next step</span></th></tr></thead>
           <tbody>
             {rows.map((p) => { const s = standing(p); const m = moneyLine(p);
               return (
@@ -94,7 +95,7 @@ export function CourseList() {
                   <td className="px-4 py-3"><button className="text-left font-bold" onClick={(e) => { e.stopPropagation(); setSel(p.id); }}>{p.patient.fullName}</button> <FlagChips flags={p.patient.flags} /><div className="text-xs text-muted">{p.patient.phone ?? p.patient.patientNo}</div></td>
                   <td className="px-4">{p.procedure}<div className="text-xs text-muted">{p.sittings} session{p.sittings === 1 ? '' : 's'}{p.gapDays ? ` · every ${p.gapDays} days` : ''}</div></td>
                   <td className="px-4"><Dots p={p} /><div className="text-xs text-muted">{p.doneSittings} of {p.sittings} done</div></td>
-                  <td className="px-4"><b className={s.tone}>{s.t}</b><div className="text-xs text-muted">{s.sub}</div></td>
+                  <td className="px-4 text-center"><b className={s.tone}>{s.t}</b><div className="text-xs text-muted">{s.sub}</div></td>
                   {showMoney && <td className="px-4" title={m?.[2]}>{m?.[0]}<div className="text-xs text-muted">{m?.[1]}{m?.[2] && <span aria-hidden> ⓘ</span>}</div></td>}
                   <td className="px-4">{p.doctor ?? '—'}</td>
                   <td className="px-4 text-right">{step(p)}</td>
@@ -102,7 +103,7 @@ export function CourseList() {
             {!rows.length && <tr><td colSpan={7} className="px-4 py-10 text-center text-sm text-muted">No treatment plans here{needle ? ` for “${q.trim()}”` : ''}.</td></tr>}
           </tbody>
         </table>
-      </div>
+      </TableScroll>
       {d && !act && <CourseSide p={d} canBook={can(perms, 'worklist.write')} onClose={() => setSel(null)} onSchedule={() => setAct('schedule')} onCourse={() => setAct('course')} onPay={() => setAct('pay')} onRecord={() => nav(`/patients/${d.patient.id}`)} />}
       {d && act === 'schedule' && <ScheduleModal rec={{ id: d.id, procedureId: d.procedureId, sittings: d.sittings, dueOn: d.dueOn, patient: d.patient }} sitting={d.next ?? undefined} onClose={() => { setAct(null); refresh(); }} />}
       {d && (act === 'course' || act === 'pay') && <CourseDialog payNow={act === 'pay'} rec={{ id: d.id, procedureId: d.procedureId, procedure: d.procedure, sittings: d.sittings, amountPaise: d.amountPaise, package: d.package, patient: d.patient }} patientId={d.patient.id} patientName={d.patient.fullName} onClose={() => { setAct(null); refresh(); }} />}

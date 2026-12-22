@@ -497,7 +497,15 @@ export function schedulingRoutes(app: FastifyInstance) {
     const body = ApptIn.parse(req.body); const t = req.ctx.tenantId; const origin = originOf(req);
     if (body.idempotencyKey) {
       const dup = await tx.select().from(appointment).where(and(eq(appointment.tenantId, t), eq(appointment.idempotencyKey, body.idempotencyKey))).then((r) => r[0]);
-      if (dup) return dup;
+      // the same shape as the first answer: the desk reads the window and the message outcome from it
+      if (dup) {
+        const w = await tx.select().from(session).where(and(eq(session.id, dup.sessionId), eq(session.tenantId, t))).then((r) => r[0]);
+        const conf = await tx.select({ status: message.status, error: message.error }).from(message).where(and(eq(message.tenantId, t), eq(message.appointmentId, dup.id), eq(message.kind, 'confirmation'))).then((r) => r[0]);
+        const repeated = dup.seriesId === dup.id;
+        const rest = repeated ? await tx.select({ day: session.day }).from(appointment).innerJoin(session, eq(session.id, appointment.sessionId)).where(and(eq(appointment.tenantId, t), eq(appointment.seriesId, dup.id), sql`${appointment.id} <> ${dup.id}`)).orderBy(asc(session.day)) : [];
+        const cfg = bookingSettings((await tx.query.tenant.findFirst({ where: (tn, { eq }) => eq(tn.id, t) }))?.settings);
+        return { ...dup, whatsapp: msgOutcome(conf), reusedPatient: false, series: repeated ? { created: rest.map((r) => r.day), skipped: [] } : undefined, window: { day: w.day, startTime: w.startTime, endTime: w.endTime }, arriveEarlyMinutes: cfg.arriveEarlyMinutes };
+      }
     }
     const s = await tx.select().from(session).where(and(eq(session.id, body.sessionId), eq(session.tenantId, t))).for('update').then((r) => r[0]);
     if (!s) throw new HttpError(404, 'SESSION_NOT_FOUND');

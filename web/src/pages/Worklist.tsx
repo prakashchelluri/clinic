@@ -4,18 +4,20 @@ import { useQuery, useMutation } from '@tanstack/react-query';
 import { useOutletContext, useSearchParams } from 'react-router';
 import { get, post, qc, today, errText } from '../api';
 import { can } from '../App';
+import { pollEvery } from '../live';
+import { Stale } from '../stale';
 import { ProcToday } from './ProcToday';
 import { ProcWeek } from './ProcWeek';
 import { CourseList, clashLabel } from '../procBoard';
 import { performersOf } from '../procBlocks';
-import { Drawer, Chip, Icon, PageHeader, Skeleton, Tabs, fmtDate, fmtTime, toast } from '../ui';
+import { Drawer, Chip, Icon, LoadError, PageHeader, SearchInput, Skeleton, Tabs, fmtDate, fmtTime, toast } from '../ui';
 
 type View = 'today' | 'week' | 'courses';
 /** Procedures: today's sittings by the hour, the week the coordinator plans and sends to the doctors, and every course on one board. */
 export function Worklist() {
   const [sp, setSp] = useSearchParams(); const { perms } = useOutletContext<any>();
   // the Week plan tab counts the sessions still to send for the doctor's approval (the desk and the coordinator)
-  const mc = useQuery({ queryKey: ['followups', 'menu'], queryFn: () => get('/followups/menu-counts'), enabled: can(perms, 'worklist.write'), refetchInterval: 30000 });
+  const mc = useQuery({ queryKey: ['followups', 'menu'], queryFn: () => get('/followups/menu-counts'), enabled: can(perms, 'worklist.write'), refetchInterval: pollEvery(30000) });
   const tab = sp.get('tab');
   // older links: schedule = today, plans = week (Pending schedules), board = courses
   const view: View = tab === 'week' || tab === 'plans' ? 'week' : tab === 'courses' || tab === 'board' ? 'courses' : 'today';
@@ -72,7 +74,8 @@ export function ScheduleModal({ rec, sitting, at, onClose, cfg: cfgP }: { rec: a
         {(() => { const dm = rec.doctorMinutes ?? proc?.sessions?.[(existing.data ?? []).filter((s: any) => s.state !== 'cancelled').length]?.doctorMinutes; return dm ? <div className="text-xs text-muted">The doctor is needed for about {dm} min of this session, from its start; the doctor can still be booked for the rest of it.</div> : null; })()}
         <div>
           <label className="label">Free slots by room</label>
-          {slots.isLoading ? <Skeleton rows={2} /> : Object.keys(byRoom).length === 0 ? <div className="text-sm text-muted">No free slot in a suitable room on this day. Try another day or duration, or set a time manually below.</div> : (
+          {slots.isError && slots.data && <Stale onRetry={() => slots.refetch()} />}
+          {slots.isError && !slots.data ? <LoadError what="the free slots" onRetry={() => slots.refetch()} /> : slots.isLoading ? <Skeleton rows={2} /> : Object.keys(byRoom).length === 0 ? <div className="text-sm text-muted">No free slot in a suitable room on this day. Try another day or duration, or set a time manually below.</div> : (
             <div className="space-y-2">{Object.entries(byRoom).map(([room, list]) => (
               <div key={room} className="flex items-start gap-3"><div className="w-40 shrink-0 text-sm font-medium pt-1.5">{room}</div>
                 <div className="flex flex-wrap gap-1">{list.map((s: any) => <button key={s.roomId + s.startTime} className={`toggle-opt ${pick?.roomId === s.roomId && pick?.startTime === s.startTime ? 'on' : ''}`} onClick={() => { setPick({ roomId: s.roomId, startTime: s.startTime }); setConf(null); }}>{s.startTime}</button>)}</div></div>))}</div>
@@ -102,8 +105,9 @@ export function ScheduleProcedure({ cfg, onClose, at, head }: { cfg: any; onClos
   return (
     <Drawer title="Schedule procedure" subtitle="Find the patient, then pick the procedure the doctor prescribed" onClose={onClose} width="max-w-lg">
       <div className="space-y-3">{head}
-        <input autoFocus aria-label="Find the patient" className="input" placeholder="Patient name, phone or P-number" value={q} onChange={(e) => setQ(e.target.value)} />
-        {plans.isLoading ? <Skeleton rows={3} /> : open.length === 0 ? <div className="py-6 text-center text-[14px] text-muted">{f ? 'No prescribed procedure for this patient.' : 'No prescribed procedures are waiting.'}<div className="mt-1 text-[13px]">The doctor prescribes procedures on the consultation pad.</div></div>
+        <SearchInput autoFocus className="w-full" placeholder="Patient name, phone or P-number" value={q} onChange={setQ} />
+        {plans.isError && plans.data && <Stale className="" onRetry={() => plans.refetch()} />}
+        {plans.isError && !plans.data ? <LoadError what="the prescribed procedures" onRetry={() => plans.refetch()} /> : plans.isLoading ? <Skeleton rows={3} /> : open.length === 0 ? <div className="py-6 text-center text-[14px] text-muted">{f ? 'No prescribed procedure for this patient.' : 'No prescribed procedures are waiting.'}<div className="mt-1 text-[13px]">The doctor prescribes procedures on the consultation pad.</div></div>
           : <div className="overflow-hidden rounded-[10px] border border-line">{open.slice(0, 40).map((r: any) => (
             <button key={r.id} type="button" className="flex w-full items-center gap-3 border-t border-line px-3.5 py-3 text-left first:border-t-0 hover:bg-surface-2" onClick={() => setPick(r)}>
               <span className="min-w-0 flex-1"><b className="block truncate text-[14.5px] font-semibold">{r.patient.fullName}</b>

@@ -77,7 +77,12 @@ export function visitRoutes(app: FastifyInstance) {
     const paying = () => parts.reduce((s, p) => s + p.amountPaise, 0);
     if (body.idempotencyKey) {
       const dup = await tx.select().from(visit).where(and(eq(visit.tenantId, t), eq(visit.idempotencyKey, body.idempotencyKey))).then((r) => r[0]);
-      if (dup) return dup;
+      // the same answer as the first time, receipt included: the desk pressed again after an answer that never arrived
+      if (dup) {
+        const ch = await tx.select().from(charge).where(and(eq(charge.tenantId, t), eq(charge.visitId, dup.id), sql`${charge.description} like 'Consultation%'`)).then((r) => r[0]);
+        const paid = ch ? await tx.select({ receiptNo: payment.receiptNo }).from(payment).where(and(eq(payment.tenantId, t), eq(payment.chargeId, ch.id), gt(payment.amountPaise, 0))).orderBy(asc(payment.receivedAt)).limit(1).then((r) => r[0]) : undefined;
+        return { ...dup, charge: ch, receiptNo: paid?.receiptNo ?? null };
+      }
     }
     const open = await tx.select({ opNumber: visit.opNumber }).from(visit).where(and(eq(visit.tenantId, t), eq(visit.patientId, body.patientId), eq(visit.day, day), sql`${visit.status} not in ('done','left')`)).limit(1);
     if (open.length) throw new HttpError(409, 'ALREADY_CHECKED_IN', { opNumber: open[0].opNumber });
