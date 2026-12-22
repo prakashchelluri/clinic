@@ -27,9 +27,15 @@ export function dosesPerDay(freq: string | null | undefined): number | null {
   if (/alternate/.test(f)) return 0.5; if (/weekly/.test(f)) return 1 / 7;
   return null;
 }
-/** Units to dispense: units per dose × doses a day × days, rounded up; 1 for creams and lotions; null when it cannot be worked out. */
-export function qtyFor(i: { dose?: string | null; frequency?: string | null; durationDays?: number | null; route?: string | null }): number | null {
+/** Units to dispense: units per dose × doses a day × days, rounded up; 1 for creams and lotions; null when it cannot be worked out.
+ *  A syrup is counted in bottles: ml per dose × doses a day × days ÷ bottle size, and one bottle when the size is not known. */
+export function qtyFor(i: { dose?: string | null; frequency?: string | null; durationDays?: number | null; route?: string | null }, med?: DoseMed | null): number | null {
   if (i.route && /topical|local|apply/i.test(i.route)) return 1;
+  const ml = (i.dose ?? '').trim().match(/^(\d+(?:\.\d+)?)\s*ml$/i)?.[1];
+  if (med?.form === 'syrup' || (ml && !med)) {
+    const bottle = med?.defaults?.bottleMl; if (!bottle || !ml) return 1;
+    const n = dosesPerDay(i.frequency); return n === null || !i.durationDays ? null : Math.max(1, Math.ceil((n * Number(ml) * i.durationDays) / bottle));
+  }
   const per = dosesPerDay(i.frequency); if (per === null || !i.durationDays) return null;
   return Math.ceil(per * unitsPerDose(i.dose) * i.durationDays);
 }
@@ -38,6 +44,34 @@ export function unitsPerDose(dose: string | null | undefined): number {
   const d = (dose ?? '').trim().toLowerCase().replace('½', '0.5');
   const m = d.match(/^(\d+(?:\.\d+)?)\s*(?:tabs?|tablets?|caps?|capsules?|units?|drops?|puffs?|sachets?)?$/);
   return m ? Number(m[1]) || 1 : 1;
+}
+
+// --- weight-based dosing: set up once per medicine, worked out from the patient's weight ---
+/** Strength is `mg` in `per` ml for a liquid, and `mg` in one tablet or capsule. `maxMg` caps the dose, or the day's total when basis is 'day'. */
+export type Dosing = { mg: number; per?: number; mgPerKg: number; basis: 'dose' | 'day'; maxMg?: number };
+export type DoseMed = { form?: string | null; defaults?: { dose?: string; dosing?: Dosing | null; bottleMl?: number } | null };
+export const LIQUID_FORMS = ['syrup', 'inj'];
+/** Forms dosed by body weight. Creams, gels and lotions go by the area treated, so they are not here. */
+export const weighable = (form: string | null | undefined) => ['tab', 'cap', ...LIQUID_FORMS].includes(form ?? '');
+export type Dose = { text: string; why: string } | { need: 'weight' | 'frequency' | 'smaller' };
+/** The dose for this patient, or what is missing; null when the medicine has no dosing set up.
+ *  Rounds down (ml to 0.1, tablets to a half, capsules whole) with a little leeway, so a maximum is not overshot. */
+export function doseFor(med: DoseMed | null | undefined, weightKg: number, frequency?: string | null): Dose | null {
+  const d = med?.defaults?.dosing; if (!d?.mg || !d.mgPerKg || !weighable(med?.form)) return null;
+  if (!(weightKg > 0)) return { need: 'weight' };
+  const times = d.basis === 'day' ? dosesPerDay(frequency) : 1;
+  if (times === null || times < 1) return { need: 'frequency' }; // a daily total cannot be split over "SOS" or "weekly"
+  const raw = weightKg * d.mgPerKg; const capped = d.maxMg ? Math.min(raw, d.maxMg) : raw; const target = capped / times;
+  const liquid = LIQUID_FORMS.includes(med!.form!); const each = liquid ? d.mg / (d.per || 1) : d.mg; const step = liquid ? 0.1 : med!.form === 'cap' ? 1 : 0.5;
+  const units = Number((Math.floor(target / each / step + (liquid ? 1e-6 : 0.1)) * step).toFixed(1));
+  if (!units) return { need: 'smaller' };
+  const n = (x: number) => Number(x.toFixed(1));
+  const why = [`${n(weightKg)} kg × ${d.mgPerKg} mg/kg${d.basis === 'day' ? ' a day' : ''} = ${n(raw)} mg`, capped < raw ? `capped at ${d.maxMg} mg` : '', times > 1 ? `${n(target)} mg each of ${times} doses` : '', n(units * each) !== n(target) ? `gives ${n(units * each)} mg` : ''].filter(Boolean).join(' · ');
+  return { text: `${units} ${liquid ? 'ml' : med!.form === 'cap' ? 'cap' : 'tab'}`, why };
+}
+/** What goes in "Unit per dose": the worked-out dose, blank while something is missing; the medicine's own default when it has no dosing. */
+export function autoDose(med: DoseMed | null | undefined, weightKg: number, frequency?: string | null): string | undefined {
+  const r = doseFor(med, weightKg, frequency); return r === null ? med?.defaults?.dose : 'text' in r ? r.text : '';
 }
 
 // The safety checks (allergy, same medicine twice, pregnancy, interactions) live in rxSafety.ts; re-exported for older imports.

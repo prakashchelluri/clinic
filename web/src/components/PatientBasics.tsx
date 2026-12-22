@@ -55,20 +55,20 @@ export function SexPick({ value, onChange }: { value: string; onChange: (v: stri
 }
 
 /** Date of birth, age (years, months or weeks), sex and address. A date of birth fills the age; an age in months or weeks is saved as an estimated date of birth. */
-export function BasicDetails({ value, onChange, idPrefix = 'bd', addressHint }: { value: Basics; onChange: (patch: Partial<Basics>) => void; idPrefix?: string; addressHint?: string }) {
+export function BasicDetails({ value, onChange, idPrefix = 'bd', addressHint, required = false }: { value: Basics; onChange: (patch: Partial<Basics>) => void; idPrefix?: string; addressHint?: string; required?: boolean }) {
   const id = (k: string) => `${idPrefix}-${k}`;
   return <>
     <div className="grid items-end gap-3.5 sm:grid-cols-[170px_minmax(0,1fr)]">
       <div><label htmlFor={id('dob')} className="label">Date of birth</label><input id={id('dob')} type="date" className="input" min="1900-01-01" max={today()} value={value.dob}
         onChange={(e) => { const d = e.target.value; onChange(d && d <= today() ? { dob: d, ...ageParts(d) } : { dob: d }); }} /></div>
-      <div><label htmlFor={id('age')} className="label">Age</label>
+      <div><Label htmlFor={id('age')} required={required}>Age</Label>
         <div className="flex items-center gap-2">
           <input id={id('age')} className="input !w-[84px]" inputMode="numeric" placeholder="Age" disabled={!!value.dob} value={value.age}
             onChange={(e) => { const v = e.target.value.replace(/\D/g, '').slice(0, 3); const max = value.unit === 'y' ? 120 : value.unit === 'm' ? 24 : 52; onChange({ age: v && Number(v) > max ? String(max) : v }); }} />
           <div className="flex gap-1" role="group" aria-label="Age unit">{UNITS.map(([u, l]) => <button key={u} type="button" disabled={!!value.dob} aria-pressed={value.unit === u} className={`toggle-opt ${value.unit === u ? 'on' : ''}`} onClick={() => onChange({ unit: u })}>{l}</button>)}</div>
         </div></div>
     </div>
-    <div><span className="label">Sex</span><SexPick value={value.sex} onChange={(sex) => onChange({ sex })} /></div>
+    <div><span className="label">{required ? <Required>Sex</Required> : 'Sex'}</span><SexPick value={value.sex} onChange={(sex) => onChange({ sex })} /></div>
     <div><label htmlFor={id('addr')} className="label">Address</label><input id={id('addr')} className="input" maxLength={200} placeholder={addressHint || 'House, street, area, town'} value={value.address} onChange={(e) => onChange({ address: e.target.value })} /></div>
   </>;
 }

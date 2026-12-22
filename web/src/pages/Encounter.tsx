@@ -3,13 +3,14 @@ import { useQuery, useMutation } from '@tanstack/react-query';
 import { useNavigate, useParams, useOutletContext, useSearchParams } from 'react-router';
 import { get, patch, post, qc, ApiError, errText } from '../api';
 import { can } from '../App';
-import { LayoutTemplate, Save, Eraser, History as HistoryIcon, CalendarDays, HeartPulse, ClipboardList, Activity, Stethoscope, ScanSearch, Pill, MessageSquareText, FlaskConical, TestTubes, CalendarClock, Syringe, NotebookPen, ArrowRightLeft, Camera, FolderOpen, PenLine, FileText, type LucideIcon } from 'lucide-react';
+import { LayoutTemplate, Save, Eraser, History as HistoryIcon, CalendarDays, Calculator, HeartPulse, ClipboardList, Activity, Stethoscope, ScanSearch, Pill, MessageSquareText, FlaskConical, TestTubes, CalendarClock, Syringe, NotebookPen, ArrowRightLeft, Camera, FolderOpen, PenLine, FileText, type LucideIcon } from 'lucide-react';
 import { BackButton, Chip, Drawer, Empty, Floating, fmtTime, Icon, Modal, MoreMenu, Skeleton, Tabs, fmtDate, money, toast, NumInput, ask } from '../ui';
 import { type Pkg, fullPrice } from '../packages';
 import { openPrint } from '../printPreview';
 import { EncounterModal, UploadButton, asList, joinList } from '../encounterDetail';
 import { usePhotos, PhotoCapture, PhotoCompare, RemovePhoto } from '../photos';
-import { parseRxLine, qtyFor, ageText, parseDuration, parseAfter, afterText } from '../rxLine';
+import { DoseDrawer } from '../dosing';
+import { parseRxLine, qtyFor, autoDose, doseFor, ageText, parseDuration, parseAfter, afterText } from '../rxLine';
 import { allergyHit, rxProblems, needsReason, pregnancyFlag, firstName, type Override } from '../rxSafety';
 import { PrintRx } from './PrintRx';
 import { FlagChips, CarefulBanner } from '../flags';
@@ -54,7 +55,7 @@ const asSym = (v: any): Sym[] => (Array.isArray(v) ? v.map((x) => (typeof x === 
 const asDx = (v: any): Dx[] => (Array.isArray(v) ? v.map((x) => (typeof x === 'string' ? { name: x } : x)) : v ? [{ name: String(v) }] : []);
 const isReviewVisit = (v: any, cfg: any) => { const code = v?.category; if (!code) return false; if (['REN', 'FREE'].includes(code)) return true; const cat = (cfg?.feeCategories ?? []).find((c: any) => c.code === code); return !!cat && (cat.amountPaise === 0 || /review|renew|follow/i.test(cat.name ?? '')); };
 const PH = 'placeholder:italic placeholder:opacity-60'; // a placeholder that cannot be mistaken for a value
-const withQty = (i: RxItem): RxItem => (i._qtyTouched || i.qty ? i : { ...i, qty: qtyFor(i) ?? undefined });
+const withQty = (i: RxItem, med?: any): RxItem => (i._qtyTouched || i.qty ? i : { ...i, qty: qtyFor(i, med) ?? undefined });
 /** Each section's icon and colour (an icon, not letters). */
 const ICON: Record<string, [LucideIcon, string]> = { records: [FolderOpen, '#6F8F78'], reports: [FolderOpen, '#6F8F78'], canvas: [PenLine, '#C53B14'], vitals: [HeartPulse, '#5B8DB8'], symptoms: [Activity, '#C53B14'], diagnosis: [Stethoscope, '#8A2E10'], exam: [ScanSearch, '#6F8F78'], medicines: [Pill, '#4F7396'], advice: [MessageSquareText, '#B98B6E'], tests: [FlaskConical, '#7A6FB0'], results: [TestTubes, '#B8860B'], followup: [CalendarClock, '#6F8F78'], procedures: [Syringe, '#285C9C'], notes: [NotebookPen, '#8B929C'], addnotes: [FileText, '#8B929C'], referral: [ArrowRightLeft, '#5B8DB8'], history: [ClipboardList, '#8A2E10'], photos: [Camera, '#6F8F78'] };
 const SecIcon = ({ id, big }: { id: string; big?: boolean }) => { const [I, color] = ICON[id] ?? [FileText, '#8B929C']; return <span className={`sec-ic grid shrink-0 place-items-center rounded-[8px] ${big ? 'h-8 w-8' : 'h-7 w-7'}`} style={{ background: `color-mix(in srgb, ${color} 14%, var(--color-surface))`, color: `color-mix(in srgb, ${color} 75%, var(--color-ink))` }} aria-hidden><I className="h-4 w-4" strokeWidth={2} /></span>; };
@@ -254,25 +255,6 @@ function AdvicePicker({ options, have, onToggle, sets = [] }: { options: string[
   );
 }
 
-/** Paediatric dose: weight x mg per kg, divided by the strength, as ml or tablets. The doctor types the mg/kg; nothing here is prescribed for them. */
-function DoseCalc({ weight, names, onApply, onClose }: { weight: string; names: string[]; onApply: (row: number, dose: string) => void; onClose: () => void }) {
-  const [kg, setKg] = useState(weight); const [mgkg, setMgkg] = useState(''); const [mg, setMg] = useState(''); const [per, setPer] = useState('5'); const [unit, setUnit] = useState<'ml' | 'tablet'>('ml'); const [row, setRow] = useState(0);
-  const need = (Number(kg) || 0) * (Number(mgkg) || 0); const amount = unit === 'ml' ? (need / ((Number(mg) || 0) / (Number(per) || 1)) || 0) : need / (Number(mg) || 0) || 0;
-  const r = unit === 'ml' ? Math.round(amount * 10) / 10 : Math.round(amount * 4) / 4; const ok = need > 0 && Number.isFinite(r) && r > 0;
-  const text = ok ? `${r} ${unit === 'ml' ? 'ml' : r === 1 ? 'tablet' : 'tablets'}` : '';
-  return <Modal title="Dose calculator" subtitle="Child dose from weight. Check it before it goes on the prescription." onClose={onClose} width="max-w-md">
-    <div className="grid grid-cols-2 gap-3">
-      <label className="block"><span className="label">Weight (kg)</span><NumInput className="input" aria-label="Weight in kg" value={kg} onChange={(e) => setKg(e.target.value)} /></label>
-      <label className="block"><span className="label">Dose (mg per kg)</span><NumInput className="input" aria-label="mg per kg" value={mgkg} onChange={(e) => setMgkg(e.target.value)} /></label>
-      <label className="block"><span className="label">Strength (mg)</span><NumInput className="input" aria-label="Strength in mg" value={mg} onChange={(e) => setMg(e.target.value)} /></label>
-      <label className="block"><span className="label">In</span><select className="input" aria-label="Per" value={unit === 'ml' ? per : 'tablet'} onChange={(e) => { if (e.target.value === 'tablet') setUnit('tablet'); else { setUnit('ml'); setPer(e.target.value); } }}><option value="5">5 ml</option><option value="1">1 ml</option><option value="tablet">1 tablet</option></select></label>
-    </div>
-    <div className="mt-3 rounded-lg bg-field px-3 py-2.5 text-[14.5px]">{ok ? <>Needs <b>{Math.round(need)} mg</b> per dose, which is <b>{text}</b>.</> : <span className="text-muted">Fill weight, dose and strength.</span>}</div>
-    {names.length > 0 && <label className="mt-3 block"><span className="label">Write it in</span><select className="input" aria-label="Medicine row" value={row} onChange={(e) => setRow(Number(e.target.value))}>{names.map((n, i) => <option key={i} value={i}>{n || `Row ${i + 1}`}</option>)}</select></label>}
-    <div className="modal-foot"><button className="btn btn-ghost" onClick={onClose}>Close</button><button className="btn btn-primary" disabled={!ok || !names.length} onClick={() => { onApply(row, text); onClose(); }}>Use this dose</button></div>
-  </Modal>;
-}
-
 /** Follow-up: type a number and pick N days / N weeks / N months (or type "3 weeks", or pick a date). */
 function FollowUp({ days, disabled, onChange }: { days: number | null; disabled?: boolean; onChange: (d: number | null) => void }) {
   const [v, setV] = useState(days ? afterText(days) : ''); const last = useRef(days); const cal = useRef<HTMLInputElement>(null);
@@ -456,7 +438,22 @@ export function Encounter() {
   });
   const addSyms = (xs: Sym[]) => setData((d) => { const cur = asSym(d.complaint?.chief_complaint); const have = new Set(cur.map((s) => norm(s.name))); return { ...d, complaint: { ...(d.complaint ?? {}), chief_complaint: [...cur, ...xs.filter((x) => !have.has(norm(x.name)))] } }; });
   const addDxs = (xs: Dx[]) => setData((d) => { const cur = asDx(d.assessment?.diagnosis); const have = new Set(cur.map((s) => norm(s.name))); return { ...d, assessment: { ...(d.assessment ?? {}), diagnosis: [...cur, ...xs.filter((x) => !have.has(norm(x.name)))] } }; });
-  const addRxMany = (items: RxItem[]) => setRx((cur) => { const h = new Set(cur.filter((r) => r.name).map((r) => r.name.toLowerCase())); return [...cur.filter((r) => r.name), ...items.filter((i) => !h.has(i.name.toLowerCase())).map((i) => withQty({ ...i }))]; });
+  // --- weight-based doses: a medicine with a dose set up fills "Unit per dose" from the patient's weight ---
+  const meds: any[] = cfg?.medicines ?? [];
+  const [kgTyped, setKgTyped] = useState<string | null>(null); // typed in the calculator; else the weight from vitals
+  const kgText = kgTyped ?? String((enc.data as any)?.visit?.details?.weight_kg ?? ''); const kg = Number(kgText) || 0;
+  const medFor = (i: RxItem) => meds.find((m: any) => (i.medicineId ? m.id === i.medicineId : m.name === i.name));
+  const dosed = (i: RxItem): RxItem => { const m = medFor(i); if (!doseFor(m, kg, i.frequency)) return withQty({ ...i }, m); return withQty({ ...i, dose: autoDose(m, kg, i.frequency), qty: i._qtyTouched ? i.qty : undefined }, m); };
+  /** A dose still as calculated (or blank) follows a new weight or frequency; one the doctor wrote stays. */
+  const redose = (before: RxItem, after: RxItem, oldKg: number): RxItem => { const m = medFor(after); if (!doseFor(m, kg, after.frequency) || (before.dose && before.dose !== autoDose(m, oldKg, before.frequency))) return after; return { ...after, dose: autoDose(m, kg, after.frequency) }; };
+  const lastKg = useRef<number | null>(null);
+  useEffect(() => {
+    if (!loaded.current) return;
+    const old = lastKg.current; lastKg.current = kg; if (old === null || old === kg) return;
+    setRx((cur) => cur.map((r) => { if (r._issued) return r; const n = redose(r, r, old); return n === r ? r : n._qtyTouched ? n : { ...n, qty: qtyFor(n, medFor(n)) ?? undefined }; }));
+  }, [kg, enc.data, timeline.data]); // timeline too: the pad loads only once both are in
+  // a previous visit's lines keep the doses the doctor wrote then
+  const addRxMany = (items: RxItem[], asWritten = false) => setRx((cur) => { const h = new Set(cur.filter((r) => r.name).map((r) => r.name.toLowerCase())); return [...cur.filter((r) => r.name), ...items.filter((i) => !h.has(i.name.toLowerCase())).map((i) => (asWritten ? withQty({ ...i }, medFor(i)) : dosed(i)))]; });
   const addExam = (xs: ExamRow[]) => setData((d) => { const cur = asExam(d.exam); const have = new Set(cur.map((x) => norm(x.name))); return { ...d, exam: { ...(d.exam ?? {}), items: [...cur, ...xs.filter((x) => x.name?.trim() && !have.has(norm(x.name)))] } }; });
   const addAdvice = (lines: string[]) => setData((d) => { const c = String(d.plan?.advice ?? '').split('\n').map((x) => x.trim()).filter(Boolean); return { ...d, plan: { ...(d.plan ?? {}), advice: uniq([...c, ...lines.map((l) => l.trim()).filter(Boolean)]).join('\n') } }; });
   const applySet = (t: Tmpl): string => {
@@ -500,18 +497,17 @@ export function Encounter() {
   const willHold = !held && recs.some((r) => r.kind === 'investigation' && r.notes && r.status !== 'done'); // what Finish will do with the tests on the pad right now
   const set = (s: string, k: string, v: any) => { setErrors((er) => er.filter((x) => x.path !== `${s}.${k}`)); setData((d) => ({ ...d, [s]: { ...(d[s] ?? {}), [k]: v } })); };
   const err = (s: string, k: string) => missingList.find((x) => x.path === `${s}.${k}`)?.message; // missingList is built below; err runs at render time
-  const meds: any[] = cfg?.medicines ?? [];
   const lastRx: RxItem[] = (lastDone?.prescription ?? []).map(strip);
   const isReview = isDoctor && !!lastDone && lastRx.length > 0;
   const visitNo = previous.length + 1;
   const onHand = (i: RxItem) => (i.medicineId && stock.data ? stock.data[i.medicineId] ?? 0 : null);
-  const addRx = (item: RxItem) => { if (rx.some((r) => r.name && r.name.trim().toLowerCase() === item.name.trim().toLowerCase())) return toast('Already on the prescription', 'info'); setRx((cur) => [...cur.filter((r) => r.name), withQty(item)]); };
+  const addRx = (item: RxItem) => { if (rx.some((r) => r.name && r.name.trim().toLowerCase() === item.name.trim().toLowerCase())) return toast('Already on the prescription', 'info'); setRx((cur) => [...cur.filter((r) => r.name), dosed(item)]); };
   const addRxByName = (name: string) => { const m = meds.find((x: any) => x.name === name); addRx({ name, medicineId: m?.id ?? null, dose: m?.defaults?.dose, route: m?.defaults?.route, frequency: m?.defaults?.frequency, durationDays: m?.defaults?.durationDays, instructions: m?.defaults?.instructions }); };
   const applyTpl = (t: any) => {
     undo.current = { data, rx, recs };
     const keep = data.review ? { review: data.review } : {};
     setData({ ...t.data, ...keep, complaint: { ...(t.data.complaint ?? {}), ...(asSym(data.complaint?.chief_complaint).length ? { chief_complaint: data.complaint.chief_complaint } : {}) } });
-    setRx(t.prescription.map((i: any) => withQty({ ...i }))); setRecs(t.recommendations.map((r: any) => ({ ...r })));
+    setRx(t.prescription.map((i: any) => dosed(i))); setRecs(t.recommendations.map((r: any) => ({ ...r })));
     setApplied(t.name); setTplOpen(false); setTplSel(null); post(`/rx-templates/${t.id}/use`).then(() => qc.invalidateQueries({ queryKey: ['rx-templates'] }), () => {});
   };
   const clearLoaded = () => { if (undo.current) { setData(undo.current.data); setRx(undo.current.rx); setRecs(undo.current.recs); undo.current = null; } setApplied(null); };
@@ -523,7 +519,7 @@ export function Encounter() {
     if (parts.sx) addSyms(asSym(x.data?.complaint?.chief_complaint));
     if (parts.ex) addExam([...asExam(x.data?.exam), ...Object.entries(x.data?.exam ?? {}).filter(([k]) => k !== 'items').flatMap(([, v]: any) => (Array.isArray(v) ? v : v && typeof v === 'string' ? [v] : [])).map((name: string) => ({ name }))]);
     if (parts.dx) addDxs(asDx(x.data?.assessment?.diagnosis));
-    if (parts.rx) addRxMany((x.prescription ?? []).map(strip));
+    if (parts.rx) addRxMany((x.prescription ?? []).map(strip), true);
     if (parts.advice && x.data?.plan?.advice) addAdvice(String(x.data.plan.advice).split('\n'));
     if (parts.tests) for (const r of (x.recommendations ?? []).filter((r: any) => r.kind === 'investigation' && r.notes)) addTestNamed(r.notes);
   };
@@ -581,7 +577,7 @@ export function Encounter() {
   const printOut: boolean = data.labs?.printOutOfRangeOnly ?? cfg?.printRx?.outOfRangeOnly ?? true;
   const recIds: string[] = (e.recommendations ?? []).map((r: any) => r.id);
   const leaflets = rx.filter((i) => i.medicineId).map((i) => meds.find((m: any) => m.id === i.medicineId)).filter((m: any) => m?.leafletUrl);
-  const upd = (k: number, patchI: Partial<RxItem>) => setRx(rx.map((r, j) => { if (j !== k) return r; const n = { ...r, ...patchI }; return 'qty' in patchI ? { ...n, _qtyTouched: true } : n._qtyTouched ? n : { ...n, qty: qtyFor(n) ?? undefined }; }));
+  const upd = (k: number, patchI: Partial<RxItem>) => setRx(rx.map((r, j) => { if (j !== k) return r; const x = { ...r, ...patchI }; const n = 'frequency' in patchI && !('dose' in patchI) ? redose(r, x, kg) : x; return 'qty' in patchI ? { ...n, _qtyTouched: true } : n._qtyTouched ? n : { ...n, qty: qtyFor(n, medFor(n)) ?? undefined }; }));
   /** Finish: the clinic's required sections are checked here in words; the form's own required fields are checked by the server. */
   /** Everything Finish needs that is still empty, as the same {path, message} rows the server sends, so the rows light up and the footer lists them. */
   const missingNow = (): { path: string; message: string }[] => {
@@ -678,7 +674,7 @@ export function Encounter() {
   const notHave = (xs: string[], have: (string | undefined | null)[]) => { const h = new Set(have.filter(Boolean).map((x) => norm(x!))); return uniq(xs).filter((x) => !h.has(norm(x))); };
   const addFinding = (t: string) => { const name = examNames.find((o) => o.toLowerCase() === t.trim().toLowerCase()) ?? t.trim(); if (name) addExam([{ name }]); };
   const cardActs = (k: string): ReactNode => { if (readOnly || !isDoctor) return undefined; const t = SECTION_TPL[k]; if (!t) return undefined;
-    return <>{LOAD_PREV.has(k) && <LoadPrevious compact part={PART[k]} previous={previous} onLoad={loadPrevious} />}{<SectionTemplates compact kind={t[0]} sub={t[1]} what={t[2]} sets={sets.data ?? []} onPick={(x) => setSetNote(applySet(x))} onClear={t[3]} />}<SaveTemplate what={t[2]} onSave={() => saveSection(t[0])} />{t[3] && <button type="button" data-act="clear" className="btn btn-ghost !min-h-7 gap-1 !px-2 text-[12px] text-muted hover:text-rose" title={`Clear the ${t[2]}`} aria-label={`Clear the ${t[2]}`} onClick={t[3]}><Eraser className="h-3.5 w-3.5" aria-hidden />Clear</button>}</>; };
+    return <>{k === 'medicines' && <button type="button" data-act="dose" className="btn btn-ghost !min-h-7 gap-1 !px-2 text-[12px] text-muted hover:text-ink" onClick={() => setCalc(true)}><Calculator className="h-3.5 w-3.5" aria-hidden />Dose calculator</button>}{LOAD_PREV.has(k) && <LoadPrevious compact part={PART[k]} previous={previous} onLoad={loadPrevious} />}{<SectionTemplates compact kind={t[0]} sub={t[1]} what={t[2]} sets={sets.data ?? []} onPick={(x) => setSetNote(applySet(x))} onClear={t[3]} />}<SaveTemplate what={t[2]} onSave={() => saveSection(t[0])} />{t[3] && <button type="button" data-act="clear" className="btn btn-ghost !min-h-7 gap-1 !px-2 text-[12px] text-muted hover:text-rose" title={`Clear the ${t[2]}`} aria-label={`Clear the ${t[2]}`} onClick={t[3]}><Eraser className="h-3.5 w-3.5" aria-hidden />Clear</button>}</>; };
   const cards: Record<string, ReactNode> = {
     vitals: <Card key="vitals" id="vitals" title="Vitals" meta="from check-in · tap a value to change it"><VitalsCard encounterId={id!} patientId={p.id} details={e.visit?.details ?? {}} heightCm={p.history?.heightCm} readOnly={readOnly} settings={cfg?.tenant?.settings} /></Card>,
     history: <Card key="history" id="history" title="Medical history"><HistoryChips patientId={p.id} history={p.history ?? {}} categories={cfg?.historyCategories ?? []} readOnly={readOnly} /></Card>,
@@ -727,9 +723,11 @@ export function Encounter() {
               <td className={`${cell} px-1 text-center text-xs font-semibold text-muted`}>{k + 1}</td>
               <td className={cell}><Combo id={`rx-${i.name}`} label="Medicine" className={`cell-in font-semibold ${hit ? '!text-rose' : ''}`} value={i.name} disabled={off} options={meds.map((m: any) => m.name)} placeholder="Medicine"
                 detail={(o) => { const m = meds.find((x: any) => x.name === o); const c = m && stock.data ? stock.data[m.id] ?? 0 : null; return c === null ? null : c ? `${c} in stock` : 'out of stock'; }}
-                onChange={(v) => { const m = meds.find((x: any) => x.name === v); upd(k, { name: v, medicineId: m?.id ?? null, ...(m ? { dose: m.defaults?.dose, route: m.defaults?.route, frequency: m.defaults?.frequency, durationDays: m.defaults?.durationDays, durationNote: null, instructions: m.defaults?.instructions } : {}) }); }} />
+                onChange={(v) => { const m = meds.find((x: any) => x.name === v); upd(k, { name: v, medicineId: m?.id ?? null, ...(m ? { dose: autoDose(m, kg, m.defaults?.frequency), route: m.defaults?.route, frequency: m.defaults?.frequency, durationDays: m.defaults?.durationDays, durationNote: null, instructions: m.defaults?.instructions } : {}) }); }} />
                 {/* a brand reads with what it is under it */}
-                {medOf(i)?.generic && !i.name.toLowerCase().includes(String(medOf(i).generic).trim().toLowerCase()) && <div className="-mt-1.5 truncate px-2 pb-1.5 text-[11px] text-muted">{medOf(i).generic}</div>}</td>
+                {medOf(i)?.generic && !i.name.toLowerCase().includes(String(medOf(i).generic).trim().toLowerCase()) && <div className="-mt-1.5 truncate px-2 pb-1.5 text-[11px] text-muted">{medOf(i).generic}</div>}
+                {!off && (() => { const r = doseFor(medOf(i), kg, i.frequency); if (!r) return null;
+                  return <button type="button" className={`-mt-1 block w-full px-2 pb-1.5 text-left text-[11px] ${'why' in r && r.text === i.dose ? 'text-muted' : 'font-semibold text-amber'}`} onClick={() => setCalc(true)}>{'why' in r ? (r.text === i.dose ? r.why : `Calculator: ${r.text}`) : r.need === 'weight' ? 'Add weight to calculate the dose' : r.need === 'frequency' ? 'Choose how often to get the dose' : 'Dose is under one unit'}</button>; })()}</td>
               {/* empty cells read as examples, faded and in italics, never as values */}
               <td className={cell}><input aria-label="Unit per dose" className={`cell-in ${PH}`} placeholder="e.g. 1 tablet" value={i.dose ?? ''} disabled={off} onChange={(ev) => upd(k, { dose: ev.target.value })} /></td>
               <td className={cell}><Combo label="Frequency" className={`cell-in ${PH}`} placeholder="e.g. 1-0-1" value={i.frequency ?? ''} options={FREQ} disabled={off} onChange={(v) => upd(k, { frequency: v })} /></td>
@@ -742,7 +740,6 @@ export function Encounter() {
             </tr>); })}</tbody>
         </table>
       </div>}
-      {!readOnly && rx.length > 0 && <div className="mb-2 flex justify-end"><button type="button" className="btn btn-sm" onClick={() => setCalc(true)}>Dose calculator</button></div>}
       {!readOnly && <SearchLine placeholder='Search medicines by name · or type the line “itra 100 1-0-1 7d after food”' options={meds.map((m: any) => m.name)} invalid={bad('medicines')} onAdd={(t) => smartAdd(t, 'medicine')} sets={setsFor('medicine')} common={notHave((freqRx.data ?? []).map((x) => x.name), rx.map((x) => x.name))} commonTitle="Often prescribed" />}
       {leaflets.length > 0 && <div className="mt-2 flex flex-wrap items-center gap-1.5 text-xs text-muted"><span>{p.noWhatsapp ? 'Not sent: the patient asked for no WhatsApp — print it instead:' : 'Sent with the Rx on WhatsApp:'}</span>{leaflets.map((m: any) => <Chip key={m.id} tone="sage">{m.name}: how to use</Chip>)}</div>}
     </Card> : null,
@@ -774,13 +771,13 @@ export function Encounter() {
           <Row key={k} label={procName(r.procedureId)} onRemove={readOnly ? null : () => removeProc(k)}>
             <b className="rx-name">{procName(r.procedureId)}</b>
             {inPkg ? <span className="flex w-24 items-center pr-1 text-xs text-muted"><b className="mr-1 text-ink">{r.sittings}</b>sessions</span>
-              : <label className="flex w-24 items-center pr-1 text-xs text-muted"><NumInput aria-label="Sessions" max={50} className="cell-in !w-12" value={r.sittings ?? ''} disabled={readOnly} onChange={(ev) => setRec(k, { sittings: Number(ev.target.value) })} />sessions</label>}
+              : <label className="flex w-24 items-center pr-1 text-xs text-muted"><NumInput aria-label="Sessions" max={50} className="cell-in !w-12" value={r.sittings ?? ''} disabled={readOnly} onChange={(ev) => setRec(k, { sittings: ev.target.value ? Number(ev.target.value) : undefined })} onBlur={() => { if (!r.sittings) setRec(k, { sittings: 1 }); }} />sessions</label>}
             <label className="flex w-20 items-center px-1 text-xs text-muted" title="Patient time per session"><NumInput aria-label="Minutes per session" max={600} className="cell-in !w-12" placeholder={String(cfg?.procedures?.find((x: any) => x.id === r.procedureId)?.typicalMinutes ?? 30)} value={r.minutes ?? ''} disabled={readOnly} onChange={(ev) => setRec(k, { minutes: Number(ev.target.value) || undefined })} />min</label>
             {(r.sittings ?? 0) > 1 ? <label className="flex w-32 items-center px-1 text-xs text-muted">every<NumInput aria-label="Days between sessions" max={365} className="cell-in !w-12" value={r.gapDays ?? ''} disabled={readOnly} onChange={(ev) => setRec(k, { gapDays: Number(ev.target.value) || undefined })} />days</label> : <span className="w-36" />}
             {inPkg ? <span className="flex w-44 items-center px-2 text-xs text-muted">In the package</span> : (() => { const std = stdTotal(cfg?.procedures?.find((x: any) => x.id === r.procedureId), Math.max(1, r.sittings ?? 1)); return (
               <label className="flex w-44 items-center gap-1 px-2 text-xs text-muted" title="The total for all sessions. Leave empty for the clinic's standard price.">₹<NumInput aria-label="Amount, total for all sessions" max={10000000} className={`cell-in !w-24 ${PH}`} placeholder={std ? (std / 100).toLocaleString('en-IN') : 'Amount'} value={r.amountPaise ? String(r.amountPaise / 100) : ''} disabled={readOnly}
                 onChange={(ev) => setRec(k, { amountPaise: ev.target.value ? Math.round(Number(ev.target.value) * 100) : null })} />{r.amountPaise ? 'Custom' : 'Standard'}</label>); })()}
-            <input aria-label="Notes" className={`cell-in !flex-[1_1_60px] ${PH}`} placeholder="Notes" value={r.notes ?? ''} disabled={readOnly} onChange={(ev) => setRec(k, { notes: ev.target.value })} />
+            <label className="flex min-w-0 flex-[1_1_60px] items-center gap-1.5 text-xs text-muted"><NotebookPen className="h-3.5 w-3.5 shrink-0" aria-hidden /><input aria-label="Notes" className={`cell-in ${PH}`} placeholder="Add notes" value={r.notes ?? ''} disabled={readOnly} onChange={(ev) => setRec(k, { notes: ev.target.value })} /></label>
           </Row>);
         // a procedure taken out of a package: the rest of that package go back to their own standard prices (with Undo)
         const removeProc = (k: number) => {
@@ -1050,7 +1047,8 @@ export function Encounter() {
               {/* one line for everything that can be added: the optional sections, then a custom module (pick one the clinic has or make a new one) */}
               {(waiting.length > 0 || (!readOnly && isDoctor)) && <div className="card !px-4 !py-3 text-[14.5px]"><span className="text-muted">Add a section:</span> {waiting.map((k, n) => <span key={k}>{n > 0 && <span className="text-muted"> · </span>}<button type="button" className="font-medium text-clay hover:underline" onClick={() => { setAddedSecs(new Set(addedSecs).add(k)); setTimeout(() => document.getElementById(`sec-${k}`)?.scrollIntoView({ block: 'center' }), 50); }}>+ {OPT_TITLE[k]}</button></span>)}
                 {!readOnly && isDoctor && <span>{waiting.length > 0 && <span className="text-muted"> · </span>}<button type="button" className="font-medium text-clay hover:underline" title={myMods.length ? `${myMods.length} on your pad` : 'Your own table on the pad'} onClick={() => setModDrawer({})}>+ Custom module</button></span>}</div>}
-              {calc && <DoseCalc weight={String((enc.data as any)?.visit?.details?.weight_kg ?? '')} names={rx.map((i) => i.name)} onApply={(row, dose) => upd(row, { dose })} onClose={() => setCalc(false)} />}
+              {calc && <DoseDrawer weight={kgText} onWeight={setKgTyped} meds={meds} rows={rx.flatMap((i, k) => (i.name && !i._issued ? [{ k, name: i.name, frequency: i.frequency, dose: i.dose, med: medFor(i) }] : []))} onClose={() => setCalc(false)}
+                onApply={(doses) => setRx((cur) => cur.map((r, k) => { if (!(k in doses)) return r; const n = { ...r, dose: doses[k] }; return n._qtyTouched ? n : { ...n, qty: qtyFor(n, medFor(n)) ?? undefined }; }))} />}
               {modDrawer && <AddModuleDrawer editing={modDrawer.edit} onClose={() => setModDrawer(null)} />}
             </div>; })()}
         </div>

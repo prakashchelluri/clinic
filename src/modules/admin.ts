@@ -297,12 +297,22 @@ export function adminRoutes(app: FastifyInstance) {
 
   // --- medicines: kept in Inventory (stock.write) or by whoever runs Settings (config.write) ---
   const stockOrConfig = (req: any): undefined => { if (!can(req.perms, 'stock.write') && !can(req.perms, 'config.write')) throw new HttpError(403, 'FORBIDDEN:stock.write'); return undefined; };
-  const MedIn = z.object({ name: Name, form: z.string().optional().nullable(), packSize: z.number().int().min(1).max(1000).optional(), reorderLevel: z.number().int().min(0).max(100000).optional(), strength: z.string().optional().nullable(), scheduleClass: z.string().optional().nullable(), mrpPaise: z.number().int().min(0).max(100000000).optional(), gstBp: z.number().int().min(0).max(2800).optional(), hsn: z.string().max(10).optional().nullable(), leafletUrl: z.string().trim().url().max(500).optional().nullable(), generic: z.string().trim().max(120).optional().nullable(), allergyClass: z.string().trim().max(60).optional().nullable(), defaults: z.object({ dose: z.string().optional(), route: z.string().optional(), frequency: z.string().optional(), durationDays: z.number().int().optional(), instructions: z.string().optional() }).optional().nullable() });
+  const DosingIn = z.object({ mg: z.number().positive().max(100000), per: z.number().positive().max(1000).optional(), mgPerKg: z.number().positive().max(1000), basis: z.enum(['dose', 'day']), maxMg: z.number().positive().max(100000).optional() });
+  const MedIn = z.object({ name: Name, form: z.string().optional().nullable(), packSize: z.number().int().min(1).max(1000).optional(), reorderLevel: z.number().int().min(0).max(100000).optional(), strength: z.string().optional().nullable(), scheduleClass: z.string().optional().nullable(), mrpPaise: z.number().int().min(0).max(100000000).optional(), gstBp: z.number().int().min(0).max(2800).optional(), hsn: z.string().max(10).optional().nullable(), leafletUrl: z.string().trim().url().max(500).optional().nullable(), generic: z.string().trim().max(120).optional().nullable(), allergyClass: z.string().trim().max(60).optional().nullable(), defaults: z.object({ dose: z.string().optional(), route: z.string().optional(), frequency: z.string().optional(), durationDays: z.number().int().optional(), instructions: z.string().optional(), bottleMl: z.number().positive().max(5000).optional(), dosing: DosingIn.optional().nullable() }).optional().nullable() });
   route(app, 'post', '/admin/medicines', null, async (req, tx) => { stockOrConfig(req);
     const b = MedIn.parse(req.body);
     const dup = await tx.select({ id: medicine.id }).from(medicine).where(and(eq(medicine.tenantId, req.ctx.tenantId), sql`lower(${medicine.name}) = ${b.name.toLowerCase()}`, sql`coalesce(${medicine.strength},'') = ${b.strength ?? ''}`)).limit(1);
     if (dup.length) throw new HttpError(409, 'DUPLICATE', { what: 'medicine' });
     return (await tx.insert(medicine).values({ ...b, tenantId: req.ctx.tenantId }).returning())[0];
+  });
+  // the doctor sets the dosing from the pad, without the right to change stock or prices
+  route(app, 'patch', '/medicines/:id/dosing', 'encounter.complete', async (req, tx) => {
+    const b = z.object({ dosing: DosingIn.nullable(), bottleMl: z.number().positive().max(5000).nullable().optional() }).parse(req.body);
+    const at = and(eq(medicine.id, (req.params as any).id), eq(medicine.tenantId, req.ctx.tenantId));
+    const [m] = await tx.select({ defaults: medicine.defaults }).from(medicine).where(at);
+    if (!m) throw new HttpError(404, 'NOT_FOUND');
+    const defaults: any = { ...(m.defaults ?? {}), dosing: b.dosing ?? undefined, ...(b.bottleMl !== undefined ? { bottleMl: b.bottleMl ?? undefined } : {}) };
+    return (await tx.update(medicine).set({ defaults }).where(at).returning())[0];
   });
   route(app, 'patch', '/admin/medicines/:id', null, async (req, tx) => stockOrConfig(req) ?? upd(tx, medicine, req, sent(MedIn.partial().parse(req.body), req.body)));
   /** The "how to use" leaflet: a PDF or picture the patient gets on WhatsApp with the prescription. Stored like a document; served to the patient without a login. */

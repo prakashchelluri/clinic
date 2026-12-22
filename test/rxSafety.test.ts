@@ -49,3 +49,19 @@ test('age text shows infants', () => {
   assert.equal(ageText({ ageYears: 0, dob: '2026-04-01' }, new Date('2026-11-11')), '7 m');
   assert.equal(ageText({ ageYears: 3, dob: '2023-01-01' }, new Date('2026-11-11')), '3 y');
 });
+
+test('dose by weight: rounds down, respects the maximum, and syrups count in bottles', async () => {
+  const { doseFor, autoDose } = await import('../web/src/rxLine.js');
+  const syrup = { form: 'syrup', defaults: { bottleMl: 100, dosing: { mg: 100, per: 5, mgPerKg: 10, basis: 'dose' as const, maxMg: 400 } } };
+  assert.equal(autoDose(syrup, 20), '10 ml');
+  assert.equal(autoDose(syrup, 70), '20 ml', 'capped at 400 mg');
+  assert.equal(autoDose(syrup, 0), '', 'no weight, no guess');
+  const iso = { form: 'cap', defaults: { dose: '1 cap', dosing: { mg: 20, mgPerKg: 0.5, basis: 'day' as const } } };
+  assert.equal(autoDose(iso, 60, 'once daily'), '1 cap', '30 mg is one whole capsule, not two');
+  assert.deepEqual(doseFor(iso, 60, 'SOS'), { need: 'frequency' });
+  assert.equal(autoDose({ form: 'tab', defaults: { dosing: { mg: 500, mgPerKg: 15, basis: 'dose' as const } } }, 33), '1 tab');
+  assert.equal(autoDose({ form: 'cream', defaults: { dose: 'thin layer', dosing: syrup.defaults.dosing } }, 20), 'thin layer', 'creams are not weight based');
+  assert.equal(qtyFor({ dose: '10 ml', frequency: '1-1-1', durationDays: 5 }, syrup), 2, '150 ml is two 100 ml bottles');
+  assert.equal(qtyFor({ dose: '10 ml', frequency: '1-1-1', durationDays: 5 }, { form: 'syrup' }), 1, 'bottle size unknown');
+  assert.equal(qtyFor({ dose: '10 ml', frequency: '1-1-1', durationDays: 5 }), 1);
+});

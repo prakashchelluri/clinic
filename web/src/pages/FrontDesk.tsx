@@ -22,7 +22,7 @@ import { enabledVitals, vitalProblem } from '../vitals';
 import { TakePayment, moneyErr } from '../takePayment';
 import { printReceipt, RefundDialog } from '../invoices';
 import { ReportDialog, type Order } from './TestReports';
-import { BasicDetails, Label, basicsBody, basicsOf, cleanPhone, phoneProblem, type Unit } from '../components/PatientBasics';
+import { BasicDetails, Label, Required, basicsBody, basicsOf, cleanPhone, phoneProblem, type Unit } from '../components/PatientBasics';
 
 
 
@@ -450,11 +450,10 @@ const firstOf = (p: any): First => { const b = basicsOf(p); return { dob: b.dob,
 export const ageFrom = (dob: string, now = new Date()) => { const [y, m, d] = dob.split('-').map(Number); return now.getFullYear() - y - (now.getMonth() + 1 < m || (now.getMonth() + 1 === m && now.getDate() < d) ? 1 : 0); };
 
 /** One numbered part of check-in: the number, a title that reads first, one line of help, then the fields. */
-function Sec({ n, title, hint, aside, compact = false, children }: { n: number; title: string; hint?: string; aside?: React.ReactNode; compact?: boolean; children: React.ReactNode }) {
+function Sec({ title, hint, aside, compact = false, children }: { title: React.ReactNode; hint?: string; aside?: React.ReactNode; compact?: boolean; children: React.ReactNode }) {
   return (
-    <section aria-label={title} className={`flex flex-col rounded-[18px] bg-surface ring-1 ring-line ${compact ? 'gap-2.5 px-5 py-3.5' : 'gap-4 p-5'}`}>
+    <section className={`flex flex-col rounded-[18px] bg-surface ring-1 ring-line ${compact ? 'gap-2.5 px-5 py-3.5' : 'gap-4 p-5'}`}>
       <div className="flex items-start gap-3">
-        <span className="grid h-7 w-7 shrink-0 place-items-center rounded-[9px] bg-ink text-[13px] font-extrabold text-paper">{n}</span>
         <div className="min-w-0 flex-1"><h3 className="text-[16px] font-extrabold leading-tight text-ink">{title}</h3>{hint && <p className="mt-0.5 text-[13px] text-muted">{hint}</p>}</div>
         {aside}
       </div>
@@ -536,6 +535,7 @@ export function ArrivalSheet({ init, cfg, perms, todayAppts, waitingByDoctor, on
   const reports = init.reports ?? (back && heldEnc ? { encounterId: heldEnc, tests: heldTests.flatMap((o) => o.tests.map((t) => t.name)).join(', '), free: sinceOrder <= Number(cfg?.tenant?.settings?.reports?.freeDays ?? 30), since: (heldTests[0] as any).orderedAt } : undefined);
   const waive = !!reports?.free; // back with reports within the free days: the server waives it by the clinic's rule
   const [pickedDoc, setPractitionerId] = useState('');
+  const [moreVitals, setMoreVitals] = useState(false); const [partOpen, setPartOpen] = useState(false);
   const search = useQuery({ queryKey: ['patients', q], queryFn: () => get(`/patients?q=${encodeURIComponent(q)}`), enabled: !patientId && q.length >= 2 });
   const sug = useQuery({ queryKey: ['suggest', patientId], queryFn: () => get(`/patients/${patientId}/suggest-category`), enabled: !!patientId });
   const tl = useQuery({ queryKey: ['timeline', patientId], queryFn: () => get(`/patients/${patientId}/timeline`), enabled: !!patientId });
@@ -596,15 +596,16 @@ export function ArrivalSheet({ init, cfg, perms, todayAppts, waitingByDoctor, on
   const taking = fee > 0 && !waive; const short = taking && collect > 0 && collect < fee;
   const noRef = taking ? pays.find((x, i) => (x.method === 'upi' || x.method === 'card') && amtOf(i) > 0 && !x.ref.trim()) : undefined;
   useEffect(() => setPartOk(false), [collect, fee]);
-  const modes = [...new Set(pays.filter((_, i) => amtOf(i) > 0).map((x) => MODE[x.method]))].join(' + ');
+  const amt = partOpen || pays.length > 1; // the amount box: only for part payment or a split
   const dc = useQuery({ queryKey: ['dayclose', 'status'], queryFn: () => get('/dayclose') }); const closedToday = !!(dc.data as any)?.closed; // no money can be taken once the day is closed
-  const blocker = closedToday && fee > 0 ? 'Today has been closed: no fee can be taken. Pick a free visit type, or check in after the day is reopened.' : !practitionerId && dayWs.data ? 'No doctor is working now' : practitionerId && !working(practitionerId) ? 'Pick a doctor who is working now' : !chosen ? 'Pick a visit type' : newP && flagDraftBad(newFlags) ? 'Say why the patient is to be handled carefully' : badVital ? badVital : isFirst && !first.sex ? 'Pick male, female or other' : isFirst && !first.ageYears && !first.dob ? 'Enter age or date of birth' : !reports && !list.length && !draft.text.trim() ? 'Enter the main complaint' : !reports && vitalList.some((f) => !(vit[f.key] ?? '').trim()) ? 'Enter all the vitals' : newP && newP.fullName.trim().length < 2 ? 'Enter the patient\'s name (at least 2 letters)' : newP && newP.phone.length !== 10 ? 'Enter the 10-digit mobile number' : noRef ? (noRef.method === 'upi' ? 'Type the UPI transaction ID' : 'Type the card approval number') : taking && collect <= 0 ? 'Enter the amount collected' : taking && collect > fee ? `That is more than the ${money(fee)} fee` : short && !partOk ? 'Tick to take less than the fee' : '';
+  const blocker = closedToday && fee > 0 ? 'Today has been closed: no fee can be taken. Pick a free visit type, or check in after the day is reopened.' : !practitionerId && dayWs.data ? 'No doctor is working now' : practitionerId && !working(practitionerId) ? 'Pick a doctor who is working now' : !chosen ? 'Pick a visit type' : newP && flagDraftBad(newFlags) ? 'Say why the patient is to be handled carefully' : badVital ? badVital : isFirst && !first.sex ? 'Pick male, female or other' : isFirst && !first.ageYears && !first.dob ? 'Enter age or date of birth' : !reports && !list.length && !draft.text.trim() ? 'Enter the main complaint' : !reports && vitalList.some((f) => f.key === 'weight_kg' && !(vit[f.key] ?? '').trim()) ? 'Enter the weight' : newP && newP.fullName.trim().length < 2 ? 'Enter the patient\'s name (at least 2 letters)' : newP && newP.phone.length !== 10 ? 'Enter the 10-digit mobile number' : noRef ? (noRef.method === 'upi' ? 'Type the UPI transaction ID' : 'Type the card approval number') : taking && collect <= 0 ? 'Enter the amount collected' : taking && collect > fee ? `That is more than the ${money(fee)} fee` : short && !partOk ? 'Tick to take less than the fee' : '';
   const facts = sug.data?.facts;
+  const lastV = tl.data?.visits?.[0]; const lastDays = lastV ? Math.floor(minsSince(lastV.arrivedAt) / 1440) : 0; const lastKg = lastV?.details?.weight_kg;
+  const onDuty = (cfg?.practitioners ?? []).filter((x: any) => working(x.id));
   const doctorName = (id?: string) => cfg?.practitioners.find((x: any) => x.id === id)?.name;
   const cats: any[] = cfg?.historyCategories ?? [];
   const opts = (k: string) => cats.find((c) => c.key === k)?.options ?? [];
   const suggestions = (comp.data ?? []).filter((t) => !list.some((c) => norm(c.text) === norm(t.name)));
-  let n = 2; // 1 is the patient; the rest follow what is shown
   const badge = 'inline-flex h-6 items-center whitespace-nowrap rounded-[7px] px-2 text-[11.5px] font-bold';
 
   const booked = [...todayAppts].sort((a, b) => a.window.startTime.localeCompare(b.window.startTime)); // today's bookings not yet checked in, by hour
@@ -638,9 +639,18 @@ export function ArrivalSheet({ init, cfg, perms, todayAppts, waitingByDoctor, on
     </Modal>
   );
 
+  const wf = vitalList.find((f) => f.key === 'weight_kg'); const others = vitalList.filter((f) => f !== wf);
+  const open = moreVitals || !wf || others.some((f) => vit[f.key]);
+  const vitalField = (f: any) => { const bad = vitalProblem(f, vit[f.key] ?? ''); return (
+    <div key={f.key} className="min-w-0"><Label htmlFor={`v-${f.key}`} required={f.key === 'weight_kg' && !reports}>{f.label}</Label>
+                      <div className="relative"><input id={`v-${f.key}`} aria-invalid={!!bad} style={{ paddingRight: (f.unit?.length ?? 0) > 2 ? 58 : 40 }} className={`input ${bad ?'!shadow-[inset_0_0_0_1.5px_var(--color-rose)]' : ''}`} inputMode={f.type === 'number' ? 'decimal' : 'text'} placeholder={f.key === 'bp' ? f.ph ?? '' : ''} value={vit[f.key] ?? ''} maxLength={f.type === 'number' || f.key === 'bp' ? 7 : 20}
+                        onChange={(e) => setVit({ ...vit, [f.key]: f.type === 'number' ? e.target.value.replace(/[^\d.]/g, '').replace(/(\..*)\./g, '$1') : f.key === 'bp' ? e.target.value.replace(/[^\d/]/g, '') : e.target.value })} />
+                        <span className="pointer-events-none absolute right-3 top-1/2 -translate-y-1/2 text-[12px] font-semibold text-muted">{f.unit}</span></div></div>
+  ); };
+
   const basicsEl = isFirst && (<>
     <div className="h-px bg-line" />
-    <BasicDetails idPrefix="fv" addressHint={p?.locality || undefined} value={{ dob: first.dob, age: first.ageYears, unit: first.ageUnit, sex: first.sex, address: locality }}
+    <BasicDetails idPrefix="fv" required={isFirst} addressHint={p?.locality || undefined} value={{ dob: first.dob, age: first.ageYears, unit: first.ageUnit, sex: first.sex, address: locality }}
       onChange={(v) => { if (v.address !== undefined) setLocality(v.address); const { address: _a, age, unit, ...rest } = v; setFirst((x) => ({ ...x, ...rest, ...(age !== undefined ? { ageYears: age } : {}), ...(unit ? { ageUnit: unit } : {}) })); }} />
   </>);
 
@@ -650,9 +660,9 @@ export function ArrivalSheet({ init, cfg, perms, todayAppts, waitingByDoctor, on
         <div className="grid items-start gap-5 lg:grid-cols-[minmax(0,1fr)_340px]">
           <div className="flex min-w-0 flex-col gap-3.5">
 
-            {/* 1 · who */}
+            {/* who */}
             {newP ? (
-              <Sec n={1} title="Patient details" hint="Required: mobile number, name, age or date of birth, and sex.">
+              <Sec title="Patient details">
                 <div className="grid items-end gap-3 sm:grid-cols-[190px_minmax(0,1fr)_auto]">
                   <div><Label htmlFor="np-phone" required>Mobile number</Label><input id="np-phone" autoFocus={newP.phone.length !== 10} className="input" inputMode="numeric" placeholder="10 digits" aria-invalid={!!phoneProblem(newP.phone)} value={newP.phone} onChange={(e) => { setDup(null); setNewP({ ...newP, phone: cleanPhone(e.target.value) }); }} />{phoneProblem(newP.phone) && <div className="mt-1 text-xs text-rose">{phoneProblem(newP.phone)}</div>}</div>
                   <div><Label htmlFor="np-name" required>Full name</Label><input id="np-name" autoFocus={newP.phone.length === 10} className="input" maxLength={100} value={newP.fullName} onChange={(e) => { setDup(null); setNewP({ ...newP, fullName: e.target.value }); }} /></div>
@@ -664,13 +674,11 @@ export function ArrivalSheet({ init, cfg, perms, todayAppts, waitingByDoctor, on
             ) : (
               <section aria-label="Patient" className="flex flex-col gap-3 rounded-[18px] bg-surface px-5 py-4 ring-1 ring-line">
                <div className="flex items-center gap-4">
-                <span className="grid h-7 w-7 shrink-0 place-items-center rounded-[9px] bg-ink text-[13px] font-extrabold text-paper">1</span>
-                <Avatar name={p?.fullName ?? init.name ?? '?'} size="h-12 w-12 text-sm" />
                 <div className="min-w-0 flex-1">
                   <div className="flex flex-wrap items-center gap-2"><b className="text-[19px] font-extrabold leading-tight">{p?.fullName ?? init.name}</b><FlagChips flags={p?.flags} />
                     {tl.data && (tl.data.visits.length ? <span className={`${badge} bg-sage-soft text-sage`}>Returning · visit {tl.data.visits.length + 1}</span> : <span className={`${badge} bg-amber-soft text-amber`}>First visit</span>)}
                     {appt && <span className={`${badge} bg-sky-soft text-sky`}>Booked {appt.window?.startTime ? fmtTime(appt.window.startTime) : ''}{doctorName(appt.window?.practitionerId) ? ` · ${doctorName(appt.window?.practitionerId)}` : ''}</span>}</div>
-                  <div className="mt-0.5 text-[13px] text-muted">{p ? [p.patientNo, p.phone ?? 'no phone', !isFirst && p.ageYears ? `${p.ageYears} ${p.sex ?? ''}` : null, p.locality].filter(Boolean).join(' · ') : 'loading…'}</div>
+                  <div className="mt-0.5 text-[13px] text-muted">{p ? [p.patientNo, p.phone ?? 'no phone', !isFirst && p.ageYears ? `${p.ageYears} ${p.sex ?? ''}` : null, p.locality, lastV ? `Last seen ${lastDays === 0 ? 'today' : `${lastDays} day${lastDays === 1 ? '' : 's'} ago`}` : null].filter(Boolean).join(' · ') : 'loading…'}</div>
                   {openPlans.length > 0 && <div className="mt-1 text-[12.5px] text-ink-2">Open plan: {openPlans.map((r: any) => r.kind === 'procedure' ? 'procedure' : r.kind === 'followup' ? `review ${r.dueOn ? fmtDate(r.dueOn) : ''}` : `test ${r.notes}`).join(', ')}</div>}
                 </div>
                 {!init.patientId && <button className="btn btn-ghost shrink-0" onClick={() => { setPatientId(undefined); setBack(null); }}>Change</button>}
@@ -692,7 +700,7 @@ export function ArrivalSheet({ init, cfg, perms, todayAppts, waitingByDoctor, on
             {dup && <div className="flex flex-wrap items-center gap-2 text-sm rounded-xl bg-amber-soft px-3.5 py-2.5" role="alert"><Icon name="spark" className="h-4 w-4 text-amber" /><span>This looks like a patient already registered: {dup.fullName ?? ''} ({dup.patientNo}){dup.phone ? ` · ${dup.phone}` : ''}{dup.ageYears ? ` · ${dup.ageYears} yrs` : ''}.</span><button className="btn btn-sm ml-auto" onClick={() => { setPatientId(dup.id); setNewP(null); setDup(null); }}>Use existing</button><button className="btn btn-sm" onClick={() => { setForceNew(true); setDup(null); }}>It is someone else</button></div>}
 
             {/* complaints */}
-            <Sec n={n++} title="Complaints" hint={reports ? undefined : 'Required: at least one complaint.'}>
+            <Sec title={reports ? 'Complaints' : <Required>Complaints</Required>}>
               {reports && <div className="rounded-[12px] bg-amber-soft px-3.5 py-2.5 text-[13px] text-amber"><b>Back with reports:</b> {reports.tests}. No new complaint is needed; the doctor opens the same consultation.{reports.free ? ' Within the free-return days, so no fee unless the visit type says otherwise.' : ' Outside the free-return days: the usual fee applies.'}</div>}
               <div className="flex flex-col gap-2">
                 {list.map((c, i) => (
@@ -702,7 +710,7 @@ export function ArrivalSheet({ init, cfg, perms, todayAppts, waitingByDoctor, on
                     <button type="button" className="btn btn-ghost btn-icon" aria-label={`Remove ${c.text}`} onClick={() => setList(list.filter((_, j) => j !== i))}><Icon name="x" className="h-4 w-4" /></button>
                   </div>))}
                 <div className="grid grid-cols-[minmax(0,1fr)_150px_auto] items-center gap-2.5">
-                  <input className="input" aria-label="Complaint" placeholder={list.length ? 'Another complaint…' : 'Main complaint…'} value={draft.text} onChange={(e) => setDraft({ ...draft, text: e.target.value })} onKeyDown={(e) => { if (e.key === 'Enter') { e.preventDefault(); commit(); } }} />
+                  <input id="cc-text" className="input" aria-label="Complaint" placeholder={list.length ? 'Another complaint…' : 'Main complaint…'} value={draft.text} onChange={(e) => setDraft({ ...draft, text: e.target.value })} onKeyDown={(e) => { if (e.key === 'Enter') { e.preventDefault(); commit(); } }} />
                   <input className="input" aria-label="Since when" placeholder="Since when" value={draft.duration} onChange={(e) => setDraft({ ...draft, duration: e.target.value })} onKeyDown={(e) => { if (e.key === 'Enter') { e.preventDefault(); commit(); } }} />
                   <button type="button" className="btn" disabled={!draft.text.trim()} onClick={commit}><Icon name="plus" className="h-4 w-4" />Add</button>
                 </div>
@@ -711,25 +719,20 @@ export function ArrivalSheet({ init, cfg, perms, todayAppts, waitingByDoctor, on
             </Sec>
 
             {/* vitals */}
-            <Sec n={n++} title="Vitals" hint={reports ? undefined : 'Required: fill every vital.'} compact
+            <Sec title="Vitals" compact
               aside={bmi ? <span className="rounded-[8px] bg-clay-soft px-2.5 py-1 text-[12px] font-bold text-clay-ink">BMI {bmi}</span> : undefined}>
-              <div className="grid grid-cols-2 gap-2.5 sm:grid-cols-3 lg:grid-cols-5">
-                {vitalList.map((f) => {
-                  const bad = vitalProblem(f, vit[f.key] ?? '');
-                  return (
-                    <div key={f.key} className="min-w-0"><label htmlFor={`v-${f.key}`} className="label">{f.label}</label>
-                      <div className="relative"><input id={`v-${f.key}`} aria-invalid={!!bad} style={{ paddingRight: (f.unit?.length ?? 0) > 2 ? 58 : 40 }} className={`input ${bad ?'!shadow-[inset_0_0_0_1.5px_var(--color-rose)]' : ''}`} inputMode={f.type === 'number' ? 'decimal' : 'text'} placeholder={f.ph ?? ''} value={vit[f.key] ?? ''} maxLength={f.type === 'number' || f.key === 'bp' ? 7 : 20}
-                        onChange={(e) => setVit({ ...vit, [f.key]: f.type === 'number' ? e.target.value.replace(/[^\d.]/g, '').replace(/(\..*)\./g, '$1') : f.key === 'bp' ? e.target.value.replace(/[^\d/]/g, '') : e.target.value })} />
-                        <span className="pointer-events-none absolute right-3 top-1/2 -translate-y-1/2 text-[12px] font-semibold text-muted">{f.unit}</span></div></div>
-                  );
-                })}
-              </div>
+              {wf && <div className="flex flex-wrap items-end gap-3"><div className="w-44">{vitalField(wf)}</div>
+                {lastKg && !vit.weight_kg && <button type="button" className="btn btn-sm mb-1 border-dashed" onClick={() => setVit({ ...vit, weight_kg: String(lastKg) })}>Last {lastKg} kg · {lastDays} day{lastDays === 1 ? '' : 's'} ago</button>}
+                {others.length > 0 && <button type="button" className="mb-1 ml-auto text-[13.5px] font-semibold text-clay hover:underline" onClick={() => setMoreVitals(!moreVitals)}>{open ? 'Hide more vitals' : '+ More vitals'}</button>}</div>}
+              {open && <div className="grid grid-cols-2 gap-2.5 sm:grid-cols-4">
+                {others.map((f) => vitalField(f))}
+              </div>}
               {badVital && <p className="-mt-1 text-[12.5px] font-semibold text-rose">{badVital}</p>}
             </Sec>
 
             {/* existing conditions: optional, asked once on the first visit */}
             {isFirst && (
-              <Sec n={n++} title="Existing conditions" hint="Optional. Asked once, on the first visit; the doctor sees it on every visit.">
+              <Sec title="Existing conditions" hint="Optional. Asked once; the doctor sees it on every visit.">
                 <div className="grid gap-5 xl:grid-cols-[minmax(0,1.6fr)_minmax(0,1fr)]">
                   <Checks label="Existing conditions" options={opts('conditions')} value={first.conditions} onChange={(v) => setFirst((x) => ({ ...x, conditions: v }))} />
                   <Tags id="fv-allergy" label="Drug allergies" options={opts('drugAllergies')} value={first.allergies} onChange={(v) => setFirst((x) => ({ ...x, allergies: v }))} />
@@ -741,39 +744,34 @@ export function ArrivalSheet({ init, cfg, perms, todayAppts, waitingByDoctor, on
 
           {/* the rail: doctor, fee and the one button, always in view */}
           <aside aria-label="Visit and fee" className="flex flex-col gap-4 rounded-[18px] bg-surface p-5 ring-1 ring-line shadow-[0_24px_50px_-30px_rgba(16,32,24,.35)] lg:sticky lg:top-0">
-            <div className="flex items-baseline justify-between"><h3 className="text-[18px] font-extrabold">Visit</h3><span className="text-[12.5px] text-muted">token on check-in</span></div>
-            <div><span className="label">Doctor</span>
+            <h3 className="text-[18px] font-extrabold">Visit</h3>
+            {onDuty.length > 1 && <div><span className="label"><Required>Doctor</Required></span>
               <div role="radiogroup" aria-label="Doctor" className="flex flex-col gap-1.5">
                 {cfg?.practitioners.map((x: any) => { const on = practitionerId === x.id; return (
                   <button key={x.id} type="button" role="radio" aria-checked={on} disabled={!working(x.id)} onClick={() => setPractitionerId(x.id)} className={`grid w-full grid-cols-[16px_minmax(0,1fr)_auto] items-center gap-2.5 rounded-[12px] px-3 py-2.5 text-left text-[13.5px] font-semibold text-ink disabled:cursor-not-allowed disabled:opacity-50 ${on ? 'bg-clay-soft/50 ring-[1.5px] ring-clay' : 'ring-1 ring-line hover:bg-surface-2'}`}>
-                    <i className={`h-4 w-4 rounded-full ${on ? 'shadow-[inset_0_0_0_5px_var(--color-clay)]' : 'shadow-[inset_0_0_0_1.5px_var(--color-line-2)]'}`} /><span className="truncate">{x.name}</span><span className="text-[12.5px] font-medium text-muted">{working(x.id) ? `${waitingByDoctor[x.id] ?? 0} waiting` : 'not working now'}</span></button>); })}
-              </div></div>
-            <div><label htmlFor="visit-type" className="label">Visit type</label>
-              <select id="visit-type" className="input" value={chosen} onChange={(e) => setCat(e.target.value)}>{cfg?.feeCategories.map((c: any) => <option key={c.code} value={c.code}>{c.name} · {money(c.amountPaise)}{sug.data?.suggested?.code === c.code ? ' (suggested)' : ''}</option>)}</select>
+                    <i className={`h-4 w-4 rounded-full ${on ? 'shadow-[inset_0_0_0_5px_var(--color-clay)]' : 'shadow-[inset_0_0_0_1.5px_var(--color-line-2)]'}`} /><span className="truncate">{x.name}</span><span className="text-[12.5px] font-medium text-muted">{!working(x.id) ? 'not working now' : lastV?.practitionerId === x.id ? <span className="font-semibold text-clay">Last seen</span> : ''}</span></button>); })}
+              </div></div>}
+            <div><Label htmlFor="visit-type" required>Visit type</Label>
+              <select id="visit-type" className="input" value={chosen} onChange={(e) => setCat(e.target.value)}>{cfg?.feeCategories.map((c: any) => <option key={c.code} value={c.code}>{c.name} · {money(c.amountPaise)}</option>)}</select>
               {facts && <p className="mt-1.5 text-[12.5px] text-muted">{facts.days_since_last_paid_consult < 9999 ? `Last paid consultation ${facts.days_since_last_paid_consult} days ago` : 'No paid consultation before'} → {sug.data.suggested.name}.</p>}</div>
             {taking && <div className="flex flex-col gap-2.5"><span className="label !mb-0">Paid by</span>
               {pays.map((x, i) => (
                 <div key={i} className={`flex flex-col gap-1.5 ${i ? 'border-t border-line pt-2.5' : ''}`}>
                   <div className="flex items-center gap-1.5"><Seg full label={`Payment ${i + 1} method`} value={x.method} options={[['cash', 'Cash'], ['upi', 'UPI'], ['card', 'Card'], ['bank', 'Bank']]} onChange={(m) => setPay(i, { method: m })} />
                     {pays.length > 1 && <button type="button" className="btn btn-ghost btn-icon shrink-0" aria-label={`Remove payment ${i + 1}`} onClick={() => setPays(pays.filter((_, j) => j !== i))}><Icon name="x" className="h-4 w-4" /></button>}</div>
-                  <div className="grid grid-cols-[minmax(0,1fr)_minmax(0,1.4fr)] gap-1.5">
-                    <div><span className="label !text-[11.5px]">Amount</span><MoneyInput label={`Payment ${i + 1} amount`} value={x.amount ?? String(amtOf(i) / 100)} onChange={(v) => setPay(i, { amount: v })} /></div>
+                  <div className={`grid gap-1.5 ${amt ? 'grid-cols-[minmax(0,1fr)_minmax(0,1.4fr)]' : ''}`}>
+                    {amt && <div><span className="label !text-[11.5px]">{pays.length > 1 ? 'Amount' : 'Collect now'}</span><MoneyInput label={`Payment ${i + 1} amount`} value={x.amount ?? String(amtOf(i) / 100)} onChange={(v) => setPay(i, { amount: v })} /></div>}
                     {x.method !== 'cash' && <div><span className="label !text-[11.5px]">{x.method === 'upi' ? 'UPI transaction ID *' : x.method === 'card' ? 'Card approval no. *' : 'Bank reference'}</span><input className="input min-w-0" aria-label={`Payment ${i + 1} reference`} maxLength={60} value={x.ref} onChange={(e) => setPay(i, { ref: e.target.value })} /></div>}
                   </div>
                 </div>))}
-              {pays.length < 4 && <button type="button" className="self-start text-[13px] font-semibold text-clay hover:underline" onClick={() => setPays([...pays.map((x, i) => ({ ...x, amount: x.amount ?? String(amtOf(i) / 100) })), { method: pays.some((x) => x.method === 'cash') ? 'upi' : 'cash', amount: fee > collect ? String((fee - collect) / 100) : '', ref: '' }])}>+ Split across another mode</button>}
+              {!amt && <button type="button" className="self-start text-[13px] font-semibold text-clay hover:underline" onClick={() => setPartOpen(true)}>Part payment or split</button>}
+              {amt && pays.length < 4 && <button type="button" className="self-start text-[13px] font-semibold text-clay hover:underline" onClick={() => setPays([...pays.map((x, i) => ({ ...x, amount: x.amount ?? String(amtOf(i) / 100) })), { method: pays.some((x) => x.method === 'cash') ? 'upi' : 'cash', amount: fee > collect ? String((fee - collect) / 100) : '', ref: '' }])}>+ Split across another mode</button>}
               {pays.length > 1 && <p className={`text-[12.5px] font-semibold ${collect === fee ? 'text-sage' : 'text-amber'}`}>{pays.map((x, i) => `${money(amtOf(i))} ${MODE[x.method]}`).join(' + ')} = {money(collect)} of {money(fee)}</p>}
             </div>}
-            <div className="flex items-center justify-between gap-3 border-t border-dashed border-line-2 pt-3.5">
-              <span className="text-[12.5px] font-semibold text-ink-2">{fee === 0 ? `Nothing to collect for ${catRow?.name?.split(' (')[0] ?? 'this visit'}` : waive ? 'No fee · back with reports' : 'Collect now'}</span>
-              <b className="text-[24px] font-extrabold">{money(taking ? collect : 0)}</b>
-            </div>
+            {!taking && <p className="border-t border-dashed border-line-2 pt-3.5 text-[12.5px] font-semibold text-ink-2">{fee === 0 ? `Nothing to collect for ${catRow?.name?.split(' (')[0] ?? 'this visit'}` : 'No fee · back with reports'}</p>}
             {short && <label className="-mt-2 flex cursor-pointer items-start gap-2 rounded-[10px] bg-amber-soft px-3 py-2 text-[12.5px] font-semibold text-amber"><input type="checkbox" className="mt-0.5 h-4 w-4 shrink-0 accent-clay" checked={partOk} onChange={(e) => setPartOk(e.target.checked)} />Fee is {money(fee)}. Taking {money(collect)} leaves {money(fee - collect)} due.</label>}
             <p role="status" className="min-h-[18px] text-[12.5px] font-semibold text-amber">{blocker}</p>
-            <button className="btn btn-primary !h-12 w-full justify-center text-[15px]" disabled={submit.isPending || !!blocker} onClick={() => submit.mutate()}><Icon name="check" />Check in{taking && !blocker ? ` · collect ${money(collect)} ${modes}` : ''}</button>
-            <div className="flex items-center justify-end">
-              <button type="button" className="text-[13px] font-semibold text-muted hover:underline" onClick={onClose}>Cancel</button>
-            </div>
+            <button className="btn btn-primary !h-12 w-full justify-center text-[15px]" disabled={submit.isPending || !!blocker} onClick={() => submit.mutate()}><Icon name="check" />Check in{taking ? ` · ${money(collect)}` : ''}</button>
           </aside>
         </div>
       </div>
