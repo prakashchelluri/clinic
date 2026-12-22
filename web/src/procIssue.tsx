@@ -4,7 +4,8 @@ import { Select } from './controls';
 import { useEffect, useState } from 'react';
 import { useMutation, useQuery } from '@tanstack/react-query';
 import { get, post, qc, errText } from './api';
-import { Chip, Icon, Modal, Skeleton, ask, toast } from './ui';
+import { Chip, Icon, LoadError, Modal, Skeleton, ask, toast } from './ui';
+import { Stale } from './stale';
 
 
 /** One procedure ask on the Counter: the same flat row as a prescription in the queue. */
@@ -38,7 +39,8 @@ export function IssueSupplies({ sessionId, canIssue, onClose }: { sessionId: str
 
   return (
     <Modal title={d ? d.patient.fullName : 'Procedure request'} subtitle={d ? `${d.procedure ?? 'Procedure'} · session ${d.sittingNo}${d.room ? ` · ${d.room}` : ''}` : undefined} onClose={onClose} width="max-w-2xl">
-      {q.isError ? <div className="text-sm text-rose">{errText(q.error)}</div> : !d ? <Skeleton rows={4} /> : (
+      {q.isError && d && <Stale onRetry={() => q.refetch()} />}
+      {!d ? q.isError ? <LoadError what="the supplies" onRetry={() => q.refetch()} /> : <Skeleton rows={4} /> : (
         <div className="space-y-4">
           <div className="flex flex-wrap items-center gap-2"><Chip tone="sky">Procedure · No bill</Chip>{d.patient.allergies && <Chip tone="rose">Allergy: {d.patient.allergies}</Chip>}<span className="text-[12.5px] text-muted">Covered by the procedure price. Stock goes down as “Used in procedure”.</span></div>
           {d.asks.map((a: any) => (

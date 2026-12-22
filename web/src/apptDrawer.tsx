@@ -4,7 +4,8 @@ import { useMutation, useQuery } from '@tanstack/react-query';
 import { useNavigate } from 'react-router';
 import { get, patch, post, qc, errText, ApiError, today, dialable } from './api';
 import { PatientActions } from './pages/frontDeskJourney';
-import { fmtTime, fmtWhen, Chip, Drawer, Icon, Skeleton, toast } from './ui';
+import { fmtTime, fmtWhen, Chip, Drawer, Icon, LoadError, Skeleton, toast } from './ui';
+import { Stale } from './stale';
 
 export const STATUS: Record<string, { label: string; tone: '' | 'clay' | 'sage' | 'amber' | 'rose' | 'sky' }> = {
   booked: { label: 'Booked', tone: '' }, confirmed: { label: 'Confirmed', tone: 'sage' },
@@ -46,7 +47,8 @@ export function AppointmentDrawer({ id, cfg, canWrite, onClose, onArrive }: { id
   return (
     <Drawer title={a?.patient.fullName ?? 'Booking'} subtitle={a ? `${a.patient.patientNo}${a.patient.phone ? ` · ${a.patient.phone}` : ' · no phone'}${a.patient.ageYears ? ` · ${a.patient.ageYears}${a.patient.sex ?? ''}` : ''}` : undefined} width="max-w-md" onClose={onClose}>
       <div className="flex flex-1 flex-col gap-4">
-        {!a ? <Skeleton rows={6} /> : (<>
+        {!a ? q.isError ? <LoadError what="this booking" onRetry={() => q.refetch()} /> : <Skeleton rows={6} /> : (<>
+          {q.isError && <Stale className="" onRetry={() => q.refetch()} />}
           <div className="flex items-center gap-2">
             <StatusChip s={a.status} />
             <span className="truncate text-xs text-muted">{a.source === 'repeat' ? 'Repeat booking' : a.source === 'walk_in' ? 'Walk-in' : a.source === 'whatsapp' ? 'Booked on WhatsApp' : 'Booked by phone'} · {when(a.createdAt)}</span>
@@ -95,7 +97,6 @@ export function AppointmentDrawer({ id, cfg, canWrite, onClose, onArrive }: { id
             <button className="btn btn-sm" onClick={() => { onClose(); nav(`/patients/${a.patient.id}`); }}><Icon name="eye" />View profile</button>
           </div>
         </>)}
-        {q.isError && <div className="text-sm text-rose">{errText(q.error)}</div>}
       </div>
     </Drawer>
   );
@@ -113,7 +114,7 @@ function MovePicker({ appt, onPick, onClose, busy }: { appt: any; onPick: (sessi
   return (
     <div className="card space-y-3 anim-fade-up">
       <div className="flex items-center gap-2"><label className="label !mb-0" htmlFor="mv-day">Move to</label><DateInput id="mv-day" className="input !w-auto" min={today()} value={day} onChange={(e) => { if (e.target.value) { setDay(e.target.value); setSel(null); } }} /></div>
-      {ws.isLoading ? <Skeleton rows={2} /> : ws.isError ? <div className="text-sm text-rose">{errText(ws.error)}</div> : opts.length === 0 ? <div className="text-sm text-muted">No time free for this doctor on that day.</div> : (
+      {ws.isLoading ? <Skeleton rows={2} /> : ws.isError && !ws.data ? <LoadError what="the free times" onRetry={() => ws.refetch()} /> : opts.length === 0 ? <div className="text-sm text-muted">No time free for this doctor on that day.</div> : (
         <div className="grid grid-cols-3 gap-2">{opts.map((w: any) => (
           <button key={w.id} disabled={busy || w.free < places} aria-pressed={sel?.id === w.id} onClick={() => setSel(w)} className={`tap rounded-xl border px-2 py-2 text-sm font-semibold ${w.free < places ? 'border-transparent text-muted line-through' : sel?.id === w.id ? 'border-ink bg-surface ring-1 ring-ink' : 'border-line bg-surface hover:border-ink'}`}>{fmtTime(w.startTime)}<div className="text-[11px] font-normal text-muted">{w.free} free</div></button>
         ))}</div>

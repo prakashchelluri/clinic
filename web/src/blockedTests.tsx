@@ -4,10 +4,14 @@ import { useNavigate, useOutletContext } from 'react-router';
 import { errText, get, post, qc } from './api';
 import { can } from './App';
 import { toast } from './ui';
+import { pollEvery } from './live';
 import { blockedTests, whyNot, type LabTest, type TestState } from './testPricing';
 
 /** The clinic's tests. Read again every half minute, so a price set on another computer reaches the desk by itself. */
-export const useLabTests = (enabled = true) => useQuery<{ tests: LabTest[] }>({ queryKey: ['lab-tests'], queryFn: () => get('/lab-tests'), refetchInterval: 30_000, staleTime: 0, enabled }).data?.tests;
+const useLabQuery = (enabled: boolean) => useQuery<{ tests: LabTest[] }>({ queryKey: ['lab-tests'], queryFn: () => get('/lab-tests'), refetchInterval: pollEvery(30_000), staleTime: 0, enabled });
+export const useLabTests = (enabled = true) => useLabQuery(enabled).data?.tests;
+/** The retry to offer when the list never loaded: without it a test that can be billed would look like one that cannot. */
+export function useLabTestsError() { const q = useLabQuery(true); return q.isError && !q.data ? () => void q.refetch() : undefined; }
 
 export function BlockedTests({ states, patientName }: { states: TestState[]; patientName: string }) {
   const nav = useNavigate();

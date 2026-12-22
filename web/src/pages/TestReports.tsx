@@ -3,9 +3,10 @@ import { useMutation, useQuery } from '@tanstack/react-query';
 import { useNavigate, useOutletContext, useSearchParams } from 'react-router';
 import { get, post, qc, errText, fmtTime } from '../api';
 import { can } from '../App';
-import { Drawer, Empty, Icon, PageHeader, PageSearchBox, Skeleton, ask, fmtDate, toast, usePageSearch } from '../ui';
+import { Drawer, Empty, Icon, LoadError, PageHeader, PageSearchBox, Skeleton, TableScroll, ask, fmtDate, toast, usePageSearch } from '../ui';
 import { FlagChips } from '../flags';
-import { LoadError } from '../procBoard';
+import { pollEvery } from '../live';
+import { Stale } from '../stale';
 import { openViewer } from '../viewer';
 import { saveLabValues, findParam, flagFor, rangeText, isOut, type LabDraft } from '../labs';
 
@@ -212,11 +213,11 @@ export function TestReports() {
   const [f, setF] = useState<Stage | 'all'>(isDoctor ? 'review' : 'all'); const [sel, setSel] = useState<string | null>(null);
   const [bulk, setBulk] = useState(false); const [adding, setAdding] = useState<string | null>(null); // the test a result is being added for
   const [q] = usePageSearch('Search by name, phone or patient ID');
-  const data = useQuery<{ counts: Record<string, number>; orders: Order[] }>({ queryKey: ['orders'], queryFn: () => get('/orders'), refetchInterval: 20000 });
+  const data = useQuery<{ counts: Record<string, number>; orders: Order[] }>({ queryKey: ['orders'], queryFn: () => get('/orders'), refetchInterval: pollEvery(20000) });
   // from the doctor's Today (a consultation already closed): open that order straight away
   const want = sp.get('open');
   useEffect(() => { if (want && data.data?.orders.some((o) => o.key === want)) { setF('all'); setSel(want); const p = new URLSearchParams(sp); p.delete('open'); p.delete('tab'); setSp(p, { replace: true }); } }, [want, !!data.data]);
-  if (data.isError && !data.data) return <div><PageHeader title="Test reports" /><LoadError onRetry={() => data.refetch()} /></div>;
+  if (data.isError && !data.data) return <div><PageHeader title="Test reports" /><LoadError what="the test reports" className="card" onRetry={() => data.refetch()} /></div>;
   const all = [...(data.data?.orders ?? [])].sort((a, b) => ORDER.indexOf(stageOf(a)) - ORDER.indexOf(stageOf(b))); // the server already puts out-of-range and late first
   const needle = q.trim().toLowerCase();
   const found = needle ? all.filter((o) => `${o.patient.fullName} ${o.patient.phone ?? ''} ${o.patient.patientNo} ${o.tests.map((t) => t.name).join(' ')}`.toLowerCase().includes(needle)) : all;
@@ -226,6 +227,7 @@ export function TestReports() {
   return (
     <div>
       <PageHeader title="Test reports" subtitle="Track every ordered test from result to doctor's review" />
+      {data.isError && data.data && <Stale onRetry={() => data.refetch()} />}
       {!data.data ? <Skeleton rows={6} /> : !all.length ? <div className="card"><Empty icon="check" title="No tests ordered" hint="Tests the doctor orders appear here until the doctor has reviewed them." /></div> : (
         <div className="space-y-3">
           <div className="flex flex-wrap items-center gap-2" role="group" aria-label="Show orders">
@@ -233,9 +235,9 @@ export function TestReports() {
             {FILTERS.map(([k, t]) => { const n = k === 'all' ? found.length : found.filter((o) => stageOf(o) === k).length;
               return <button key={k} className={`toggle-opt ${f === k ? 'on' : ''}`} aria-pressed={f === k} onClick={() => { setF(k); setSel(null); }}>{t} <b className="ml-1">{n}</b></button>; })}
           </div>
-          <div className="card !p-0 overflow-x-auto">
+          <TableScroll label="Test reports" className="card !p-0">
             <table className="w-full text-sm stack-on-phone">
-              <thead><tr className="bg-surface-2 text-left text-[11px] font-bold uppercase tracking-wider text-muted"><th className="px-4 py-2.5">Patient</th><th className="px-4">Tests</th><th className="px-4">Ordered</th><th className="px-4">Status</th><th className="px-4">Doctor</th><th className="px-4"><span className="sr-only">Actions</span></th></tr></thead>
+              <thead><tr className="bg-surface-2 text-left text-[11px] font-bold uppercase tracking-wider text-muted"><th className="px-4 py-2.5">Patient</th><th className="px-4">Tests</th><th className="px-4">Ordered</th><th className="px-4 text-center">Status</th><th className="px-4">Doctor</th><th className="px-4"><span className="sr-only">Actions</span></th></tr></thead>
               <tbody>
                 {rows.map((o) => { const s = standing(o);
                   return (
@@ -243,7 +245,7 @@ export function TestReports() {
                       <td className="px-4 py-3"><button className="text-left font-bold" onClick={(e) => { e.stopPropagation(); setSel(o.key); }}>{o.patient.fullName}</button> <FlagChips flags={o.patient.flags} /><div className="text-xs text-muted">{o.patient.phone ?? o.patient.patientNo}</div></td>
                       <td className="px-4">{o.tests.map((t) => t.name).join(', ')}<div className={`text-xs ${o.abnormal ? 'font-semibold text-rose' : 'text-muted'}`}>{o.abnormal ? `${o.abnormal} out of range` : o.tests.length > 1 ? `${o.tests.length} tests` : '1 test'}</div></td>
                       <td className="px-4">{o.orderedAt ? fmtDate(o.orderedAt.slice(0, 10)) : '—'}</td>
-                      <td className="px-4"><b className={s.tone}>{s.t}</b><div className="text-xs text-muted">{s.sub}</div></td>
+                      <td className="px-4 text-center"><b className={s.tone}>{s.t}</b><div className="text-xs text-muted">{s.sub}</div></td>
                       <td className="px-4">{o.doctor ?? '—'}</td>
                       <td className="px-4 text-right"><span className="inline-flex gap-1.5 whitespace-nowrap">
                         {canUpload && o.tests.some((t) => !t.receivedAt && !t.reviewedAt) && <button type="button" className="btn btn-sm btn-primary" onClick={(e) => { e.stopPropagation(); const todo = o.tests.filter((t) => !t.receivedAt && !t.reviewedAt); setSel(o.key); if (todo.length === 1) setAdding(todo[0].id); }}><Icon name="plus" className="h-3.5 w-3.5" />Add result</button>}
@@ -253,7 +255,7 @@ export function TestReports() {
                 {!rows.length && <tr><td colSpan={6} className="px-4 py-10 text-center text-sm text-muted">Nothing here{needle ? ` for “${q.trim()}”` : ''}.</td></tr>}
               </tbody>
             </table>
-          </div>
+          </TableScroll>
         </div>)}
       {d && !addFor && !bulk && <OrderDrawer key={d.key} o={d} perms={perms} isDoctor={isDoctor} onAdd={setAdding} onBulk={() => setBulk(true)} onClose={() => setSel(null)} />}
       {d && bulk && <BulkResults order={d} onClose={() => setBulk(false)} />}

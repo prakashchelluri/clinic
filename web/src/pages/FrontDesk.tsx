@@ -1,6 +1,6 @@
 import { DateInput, Select } from '../controls';
 import { orderedTests } from '../testPricing';
-import { BlockedTests, useLabTests } from '../blockedTests';
+import { BlockedTests, useLabTests, useLabTestsError } from '../blockedTests';
 import { useEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { useQuery, useQueries, useMutation } from '@tanstack/react-query';
@@ -11,7 +11,7 @@ import { ScheduleModal } from './Worklist';
 import { can } from '../App';
 import { FlagChips, FlagPick, NO_FLAGS, flagBody, flagDraftBad } from '../flags';
 import { CourseDialog } from '../courses';
-import { Drawer, PageSearchBox, Avatar, Chip, Floating, fmtTime, Icon, Modal, Segmented, MoneyInput, MoreMenu, Num, Skeleton, cleanMoney, money, toast, fmtDate, toPaise, ask, Empty, Filter, usePageSearch } from '../ui';
+import { Drawer, PageSearchBox, Avatar, Chip, Floating, fmtTime, Icon, Modal, Segmented, MoneyInput, MoreMenu, Skeleton, LoadError, SearchInput, cleanMoney, money, toast, fmtDate, toPaise, ask, Empty, Filter, usePageSearch } from '../ui';
 import { useTemplates, norm } from '../templates';
 import { chime, makeOnceWatcher } from '../chime';
 import { JourneyPanel, StageStrip } from './frontDeskJourney';
@@ -20,7 +20,10 @@ import { ProcedureDrawer } from '../procDrawer';
 import { PostConsultation } from './deskPost';
 import { addDay as addDaysIso } from '../procBlocks';
 import { DataTable, filterValue, type Col, type FilterDef } from '../table';
-import { BookForm } from './Booking';
+import { BookForm, SEARCH_FAILED } from './Booking';
+import { pollEvery } from '../live';
+import { Stale } from '../stale';
+import { useDeskKeys } from '../deskKeys';
 import { AppointmentDrawer } from '../apptDrawer';
 import { enabledVitals, vitalProblem } from '../vitals';
 import { TakePayment, moneyErr, treatmentOf } from '../takePayment';
@@ -55,8 +58,8 @@ export function FrontDesk() {
   const { perms, cfg, me } = useOutletContext<Ctx>();
   const nav = useNavigate();
   const day = today(); const isToday = true;
-  const q = useQuery({ queryKey: ['frontdesk', day], queryFn: () => get(`/frontdesk?day=${day}`), refetchInterval: isToday ? 5000 : false });
-  const calq = useQuery({ queryKey: ['calendar', day, 'all'], queryFn: () => get(`/calendar?day=${day}`), refetchInterval: 15000, enabled: can(perms, 'appointment.read') }); // the same as the calendar's: this hour's procedures for the Action panel
+  const q = useQuery({ queryKey: ['frontdesk', day], queryFn: () => get(`/frontdesk?day=${day}`), refetchInterval: isToday ? pollEvery(5000) : false });
+  const calq = useQuery({ queryKey: ['calendar', day, 'all'], queryFn: () => get(`/calendar?day=${day}`), refetchInterval: pollEvery(15000), enabled: can(perms, 'appointment.read') }); // the same as the calendar's: this hour's procedures for the Action panel
   const [procOpen, setProcOpen] = useState<string | null>(null);
   const [tab, setTab] = useState<Tab>(can(perms, 'visit.write') ? 'now' : 'waiting');
   const [pastV, setPastV] = useState<any>(null); // a patient tapped on another day: not in today's list, so kept as tapped
@@ -100,12 +103,13 @@ export function FrontDesk() {
   // Back with reports within the clinic's free days: no form, no fee. Check in = the patient is here: they join Send in like everyone else,
   // and Send in checks the reports first. Past the free days the usual check-in (with the fee) opens instead.
   const freeDays = Number(cfg?.tenant?.settings?.reports?.freeDays ?? 30);
+  const backKey = useRef(uuid()); // the same key while unanswered, so pressing again cannot check in twice
   const backIn = useMutation({
     mutationFn: async (x: any) => {
       const code = (cfg?.feeCategories ?? []).find((c: any) => c.code === 'REN')?.code ?? cfg?.feeCategories?.[0]?.code;
-      return post('/visits', { patientId: x.patientId, feeCategoryCode: code, details: { reportsEncounterId: x.reports.encounterId, complaint: `Back with reports: ${x.reports.tests}` }, idempotencyKey: uuid() }) as Promise<any>;
+      return post('/visits', { patientId: x.patientId, feeCategoryCode: code, details: { reportsEncounterId: x.reports.encounterId, complaint: `Back with reports: ${x.reports.tests}` }, idempotencyKey: `${backKey.current}:${x.patientId}:${x.reports.encounterId}` }) as Promise<any>;
     },
-    onSuccess: (v, x: any) => { refresh(); toast(`${x.name} checked in · token ${v.opNumber} · in Send in`); },
+    onSuccess: (v, x: any) => { backKey.current = uuid(); refresh(); toast(`${x.name} checked in · token ${v.opNumber} · in Send in`); },
     onError: (e: any) => toast(e?.body?.code === 'ALREADY_CHECKED_IN' ? `Already checked in today as token ${e.body.opNumber}` : errText(e), 'err'),
   });
   const reportsBack = (x: any) => { if (x.reports?.free) backIn.mutate(x); else setArrive(x); };
@@ -124,7 +128,7 @@ export function FrontDesk() {
   const waiting = visits.filter((v) => ['waiting', 'intake', 'screened'].includes(v.status) && match(v.patient, v.opNumber));
   const screening: 'off' | 'first' | 'required' = cfg?.tenant?.settings?.screening ?? 'off';
   const isDoctorUser = can(perms, 'encounter.complete'); const isJunior = isClinical && !isDoctorUser;
-  const reportsQ = useQuery({ queryKey: ['orders'], queryFn: () => get('/orders'), refetchInterval: 30000, enabled: can(perms, 'document.read') });
+  const reportsQ = useQuery({ queryKey: ['orders'], queryFn: () => get('/orders'), refetchInterval: pollEvery(30000), enabled: can(perms, 'document.read') });
   const reportsOpen: any[] = ((reportsQ.data?.orders ?? []) as any[]).filter((o) => o.state !== 'closed' && match(o.patient) && (!docFilter || o.doctor === (d?.doctors ?? []).find((x: any) => x.id === docFilter)?.name));
   // the doctor pulled someone in: the desk hears it once
   const called = useRef(makeOnceWatcher<string>()); const [calling, setCalling] = useState<any[]>([]);
@@ -212,6 +216,12 @@ export function FrontDesk() {
   const juniors: { id: string; name: string }[] = cfg?.juniors ?? [];
   const toJunior = (v: any, j?: { id: string; name: string }) => upVisit.mutate({ id: v.id, status: 'intake', ...(j ? { details: { screenWith: j.id, screenWithName: j.name } } : {}) }, { onSuccess: () => toast(`${v.patient.fullName} (${v.opNumber}) sent to ${j ? j.name : 'the doctor'} for screening`, 'info', { label: 'Undo', run: () => upVisit.mutate({ id: v.id, status: v.status }) }), onError: (e) => toast(errText(e), 'err') });
   const onSchedule = canDesk && tab !== 'history'; // the desk always has the calendar and the rail; List only swaps the grid for rows
+  useDeskKeys({
+    F2: canDesk && { run: () => setArrive({}) },
+    F4: can(perms, 'appointment.write') && { run: () => setSp({ book: '1' }) },
+    // for the patient whose drawer is open (that one drawer is allowed); with nobody open, to the search to find them
+    F9: can(perms, 'payment.record') && { over: selV ? 1 : 0, run: () => { if (selV) setCollecting(selV); else document.querySelector<HTMLInputElement>('.fd [role="searchbox"]')?.focus(); } },
+  });
   // One Action panel (v62): what the desk does next, in one card. Send in (one filled button: the first who can go in),
   // this hour's procedures, patients back with reports, tests and procedures advised, money to collect.
   const many = (d?.doctors ?? []).length > 1;
@@ -219,7 +229,11 @@ export function FrontDesk() {
     .filter((p) => !f || norm(p.patient ?? '').includes(norm(f))).sort((x, y) => x.startTime.localeCompare(y.startTime));
   const head = (t: string, n?: number) => <div className="border-t border-line px-4 pb-1.5 pt-3 text-[12.5px] font-semibold text-muted first:border-t-0">{t}{n ? ` · ${n}` : ''}</div>;
   // procedure sessions the desk still has to send for the doctor's approval (the same count as the Procedures menu badge)
-  const mc = useQuery({ queryKey: ['followups', 'menu'], queryFn: () => get('/followups/menu-counts'), enabled: can(perms, 'worklist.write'), refetchInterval: 30000 });
+  const mc = useQuery({ queryKey: ['followups', 'menu'], queryFn: () => get('/followups/menu-counts'), enabled: can(perms, 'worklist.write'), refetchInterval: pollEvery(30000) });
+  const reportsFailed = reportsQ.isError && !reportsQ.data ? () => void reportsQ.refetch() : undefined;
+  const panelQs = [calq, reportsQ, mc];
+  const stale = [q, ...panelQs].filter((x) => x.isError && x.data);
+  const tasksFailed = panelQs.filter((x) => x.isError && !x.data);
   const toSend: { n: number; week: string | null } = mc.data?.toSend ?? { n: 0, week: null };
   const weekName = (mon: string) => { const thisMon = addDaysIso(day, -((new Date(day + 'T00:00:00Z').getUTCDay() + 6) % 7));
     const a = new Date(mon + 'T00:00:00Z'), b = new Date(addDaysIso(mon, 5) + 'T00:00:00Z'); const fmt = (d: Date, o: Intl.DateTimeFormatOptions) => d.toLocaleDateString('en-IN', { ...o, timeZone: 'UTC' });
@@ -229,7 +243,7 @@ export function FrontDesk() {
     <div key={v.id} className={`flex items-center gap-2 border-t border-line px-3 py-2.5 ${selV?.id === v.id ? 'bg-surface-2' : ''}`}>
       <button type="button" className="flex min-w-0 flex-1 items-center gap-2.5 text-left" title="Show the journey" onClick={() => { setQueueOpen(false); setPickV(v.id); }}>
         <span className="grid h-7 min-w-7 shrink-0 place-items-center rounded-[6px] bg-paper-2 px-1.5 text-[12.5px] font-semibold">{v.opNumber}</span>
-        <span className="min-w-0"><span className="block text-[14px] font-medium">{v.patient.fullName}</span><span className="block text-[12px] text-muted">{meta([many ? v.doctor ?? 'no doctor' : null, jr ? `with ${v.details?.screenWithName ?? 'the junior doctor'}` : screened ? 'screened' : waitText(minsSince(v.arrivedAt)), due ? `${money(due)} due` : null])}</span>{(() => { const o = orderOf(v); return o && <span className="mt-1 flex flex-wrap gap-1"><Chip tone="sky">Back with reports</Chip><Chip tone={o.got === o.tests.length ? 'sage' : 'amber'}>{o.got} of {o.tests.length} in</Chip></span>; })()}</span>
+        <span className="min-w-0"><span className="block text-[14px] font-medium">{v.patient.fullName}</span><span className="block text-[12px] text-muted">{meta([many ? v.doctor ?? 'no doctor' : null, jr ? `with ${v.details?.screenWithName ?? 'the junior doctor'}` : screened ? 'screened' : waitText(minsSince(v.arrivedAt)), due ? `${money(due)} due` : null])}</span>{!jr && !makeNext && !s.ok && !upVisit.isPending && <span className="block text-[12px] text-amber">{s.why}</span>}{(() => { const o = orderOf(v); return o && <span className="mt-1 flex flex-wrap gap-1"><Chip tone="sky">Back with reports</Chip><Chip tone={o.got === o.tests.length ? 'sage' : 'amber'}>{o.got} of {o.tests.length} in</Chip></span>; })()}</span>
       </button>
       {makeNext ? <button type="button" className="btn btn-sm shrink-0" title="Goes in when the room is free" disabled={upVisit.isPending} onClick={() => upVisit.mutate({ id: v.id, afterVisitId: null }, { onSuccess: () => toast(`${v.patient.fullName} (${v.opNumber}) is next`), onError: (e) => toast(errText(e), 'err') })}>Make next</button>
         : !jr && <button type="button" className={`btn btn-sm shrink-0 ${nextIds.has(v.id) ? 'btn-primary' : ''}`} disabled={!s.ok} title={s.why} onClick={() => void sendIn(v)}>Send in</button>}
@@ -256,10 +270,11 @@ export function FrontDesk() {
         {nextUp.length === 0 && <div className="px-4 pb-3 text-[13px] text-muted">{waiting.length === 0 ? (f ? 'No waiting patients match the search.' : 'No patients waiting') : 'Nobody is ready to go in'}</div>}
         {nextUp.map((v) => waitingRow(v))}
         {waiting.length > 0 && <button type="button" className="flex w-full items-center justify-between border-t border-line px-4 py-2.5 text-left text-[13px] font-semibold hover:bg-surface-2" onClick={() => { setQueueFind(''); setQueueOpen(true); }}><span>View queue · {waiting.length}</span><Icon name="chevR" className="h-4 w-4 text-muted" /></button>}
-        <PostConsultation visits={toComplete} reports={reportsAway} canPay={can(perms, 'payment.record')} dueOf={dueOf} busy={backIn.isPending}
+        <PostConsultation visits={toComplete} reports={reportsAway} canPay={can(perms, 'payment.record')} dueOf={dueOf} busy={backIn.isPending} reportsFailed={reportsFailed}
           onCollect={(v, tests) => setCollecting({ ...v, tickTests: tests })} onOpen={setPickV} onCheckIn={checkInReports} />
         <div className="border-t-[6px] border-paper-2">{head('Tasks', taskCount)}</div>
-        {taskCount === 0 && <div className="px-4 pb-3 text-[13px] text-muted">No tasks</div>}
+        {tasksFailed.length > 0 && <LoadError what="all the tasks" className="!py-2" onRetry={() => tasksFailed.forEach((x) => void x.refetch())} />}
+        {taskCount === 0 && tasksFailed.length === 0 && <div className="px-4 pb-3 text-[13px] text-muted">No tasks</div>}
         {procsNow.map((p) => task(p.id, `${p.patient} · ${p.procedure}`, [p.startTime, p.room].filter(Boolean).join(' · '),
           p.state === 'in_progress' ? <Chip>in progress</Chip> : <button type="button" className="btn btn-sm shrink-0" title="Open the session: consent, then start" onClick={() => setProcOpen(p.id)}>Start</button>))}
         {reportsArrived.map((o: any) => task(o.encounterId, `${o.patient.fullName} · report came in`, 'Patient has not arrived',
@@ -270,7 +285,7 @@ export function FrontDesk() {
           <button type="button" className="btn btn-sm shrink-0" onClick={() => nav(`/worklist?tab=week&week=${toSend.week}`)}>Send</button>)}
       </section>
       {queueOpen && <Drawer title={`Waiting · ${waiting.length}`} subtitle="In queue order" onClose={() => setQueueOpen(false)} width="max-w-md">
-        <input className="input mb-3 w-full" aria-label="Find a waiting patient" placeholder="Token, name or phone" value={queueFind} onChange={(e) => setQueueFind(e.target.value)} />
+        <SearchInput className="mb-3 w-full" placeholder="Token, name or phone" value={queueFind} onChange={setQueueFind} />
         {queueRows.length === 0 ? <div className="py-4 text-center text-[13px] text-muted">No waiting patient matches</div> : queueRows.map((v) => waitingRow(v, true))}
       </Drawer>}
       {procOpen && <ProcedureDrawer key={procOpen} id={procOpen} canAct={can(perms, 'worklist.write')} onClose={() => { setProcOpen(null); refresh(); }} />}
@@ -282,6 +297,7 @@ export function FrontDesk() {
         top={<>{who(v.patient, v.id)}{withJr ? <Chip tone="sky">with junior</Chip> : v.details?.reportsEncounterId ? <Chip tone="amber">back with reports</Chip> : v.status === 'screened' ? <Chip tone="sage">screened</Chip> : v.priority > 0 ? <Chip tone="amber">priority</Chip> : i === 0 ? <Chip tone="clay">next</Chip> : null}{v.doctor ? <Chip>{v.doctor}</Chip> : <Chip tone="rose">no doctor</Chip>}</>}
         sub={meta([v.patient.patientNo, v.patient.phone, `arrived ${hhmm(v.arrivedAt)} · waited ${minsSince(v.arrivedAt)} min`, v.category, v.details?.complaint, v.details?.weight_kg && `${v.details.weight_kg} kg`, v.details?.bp && `BP ${v.details.bp}`])}
         actions={<>
+          {(() => { const why = canDesk && needsJr ? 'Screening first: the junior doctor sees them' : canDesk && full ? `Room full: ${inside} already inside` : (canDesk && withJr) || (isDoctorUser && withJr && v.details?.screenWith !== me?.userId) ? `With ${v.details?.screenWithName ?? 'the junior doctor'} for screening` : ''; return why && <span className="max-w-[230px] text-right text-[12px] text-muted">{why}</span>; })()}
           {isJunior && ['waiting', 'intake', 'screened'].includes(v.status) && <button className={`btn btn-sm ${v.status === 'screened' ? '' : 'btn-primary'}`} onClick={() => openEncounter.mutate(v.id)}>{v.status === 'intake' ? 'Open' : v.status === 'screened' ? 'Edit' : 'Intake'}</button>}
           {isDoctorUser && (() => { const mine = withJr && v.details?.screenWith === me?.userId; return <button className={`btn btn-sm ${mine ? 'btn-primary' : ''}`} disabled={withJr && !mine} title={withJr && !mine ? `With ${v.details?.screenWithName ?? 'another doctor'} for screening` : mine ? 'Screen the patient, then send them back to the queue' : 'Open the consultation yourself; the desk is told'} onClick={() => openEncounter.mutate(v.id)}>{mine ? 'Screen' : 'Open'}</button>; })()}
           {canDesk && <button className="btn btn-sm btn-primary" disabled={withJr || needsJr || full || upVisit.isPending} title={withJr ? 'With the junior doctor right now' : needsJr ? 'Screening first: the junior doctor sees them before the doctor' : full ? `${inside} already inside: the room takes ${ROOM_MAX}. Send the next one in when someone comes out.` : 'Send the patient in to the doctor'} onClick={() => void sendIn(v)}>{full ? 'Room full' : 'Send in'}</button>}
@@ -333,7 +349,8 @@ export function FrontDesk() {
       {canDesk && arrive && <ArrivalSheet key={`${arriveKey}:${arrive.patientId ?? ''}:${arrive.appointmentId ?? ''}:${arrive.reports?.encounterId ?? ''}`} init={arrive} cfg={cfg} perms={perms} todayAppts={scheduled} waitingByDoctor={Object.fromEntries((d?.doctors ?? []).map((x: any) => [x.id, visitsAll.filter((v) => ['waiting', 'intake', 'screened'].includes(v.status) && v.practitionerId === x.id).length]))} onClose={() => { setArrive(null); setArriveKey((k) => k + 1); refresh(); }} />}
 
       {calling.length > 0 && <div role="alert" className="mb-3 flex flex-wrap items-center gap-3 rounded-[12px] border border-line-2 bg-paper-2 px-4 py-3 text-[14px] anim-fade-up"><Icon name="bell" className="h-5 w-5 text-clay" />{calling.map((v) => <span key={v.id}><b>{v.doctor ?? 'The doctor'}</b> is calling <b>{v.patient.fullName}</b> · token {v.opNumber}</span>)}<button className="btn btn-sm ml-auto" onClick={() => setCalling([])}>Sent</button></div>}
-      {!d ? (q.isError ? <div role="alert" className="fd-sheet flex flex-wrap items-center justify-center gap-3 py-10 text-[14px]"><span>Couldn't load the queue. {errText(q.error)}</span><button className="btn btn-sm btn-primary" disabled={q.isFetching} onClick={() => q.refetch()}>Retry</button></div> : <Skeleton rows={3} />) : (
+      {d && stale.length > 0 && <Stale onRetry={() => stale.forEach((x) => void x.refetch())} />}
+      {!d ? (q.isError ? <LoadError what="the queue" className="fd-sheet !py-10" onRetry={() => q.refetch()} /> : <Skeleton rows={3} />) : (
         <div>
           <div className="min-w-0">
             {tab !== 'history' && !onSchedule && <StageStrip tab={tab} onTab={setTab}
@@ -357,13 +374,13 @@ export function FrontDesk() {
                 kindOf={(v) => v.status === 'left' ? 'noshow' : v.status === 'in_consult' ? 'doctor' : v.status === 'intake' ? 'intake' : v.status === 'done' ? (!visitClosed(v) && (v.recommendations ?? []).some((r: any) => r.status === 'open') ? 'tests' : 'done') : 'waiting'}
                 list={view === 'table'} onVisit={(id, v) => { setPickV(id); setPastV(v); }} onOpenAppt={setApptId} onBook={can(perms, 'appointment.write') ? setBooking : undefined} canOverbook={can(perms, 'appointment.overbook')}
                 tools={<>{/* Calendar | List swaps only this section; the Action panel beside it stays */}
-                  <PageSearchBox placeholder="Search by name, phone or patient ID" className="!h-8 w-[180px] max-w-full" />
+                  <PageSearchBox placeholder="Search by name, phone or patient ID" className="fd-sch-find !h-8" />
                   <button type="button" className="btn btn-sm btn-icon !h-8 !w-8" aria-label="History: past days" title="History: past days, who came, who left, who did not come" onClick={() => setTab('history')}><Icon name="clock" className="h-4 w-4" /></button>
                   <span className="inline-flex overflow-hidden rounded-[6px] border border-line-2" role="group" aria-label="Show as">
                     {([['schedule', 'calendar', 'Calendar'], ['table', 'list', 'List']] as const).map(([v, ic, l], i) => <button key={v} type="button" aria-pressed={view === v} aria-label={l} title={l} onClick={() => setView(v)} className={`grid h-8 w-8 place-items-center ${i ? 'border-l border-line-2' : ''} ${view === v ? 'bg-paper-2 text-ink' : 'text-muted hover:text-ink'}`}><Icon name={ic} className="h-4 w-4" /></button>)}
                   </span></>} />
               {waitingPanel}</div>
-            : tab === 'checkout' ? <CheckoutList visits={checkout} canDesk={canDesk} canForce={can(perms, 'config.write')} /> : tab === 'reports' ? <ReportsQueue orders={reportsOpen} visits={visits} canDesk={canDesk} freeDays={cfg?.tenant?.settings?.reports?.freeDays ?? 30} onArrive={reportsBack} onSendIn={(id) => { const v = visitsAll.find((x) => x.id === id); if (v) void sendIn(v); }} /> : tab === 'history' ? <HistoryPanel canDesk={canDesk} find={find} slot={slot} onBook={(p?: any) => nav(p ? `/dashboard?book=1&patient=${p.id}&pname=${encodeURIComponent(p.fullName)}` : '/dashboard?book=1')} /> : (
+            : tab === 'checkout' ? <CheckoutList visits={checkout} canDesk={canDesk} canForce={can(perms, 'config.write')} /> : tab === 'reports' ? <ReportsQueue orders={reportsOpen} visits={visits} canDesk={canDesk} freeDays={cfg?.tenant?.settings?.reports?.freeDays ?? 30} failed={reportsFailed} onArrive={reportsBack} onSendIn={(id) => { const v = visitsAll.find((x) => x.id === id); if (v) void sendIn(v); }} /> : tab === 'history' ? <HistoryPanel canDesk={canDesk} find={find} slot={slot} onBook={(p?: any) => nav(p ? `/dashboard?book=1&patient=${p.id}&pname=${encodeURIComponent(p.fullName)}` : '/dashboard?book=1')} /> : (
               <div className="fd-sheet overflow-hidden anim-fade-up" style={{ animationDelay: '80ms' }}>
                 {groups.length === 0 && <div className="py-10 text-center text-muted">{emptyText[tab]}</div>}
                 {groups.map((g) => g.rows.map(render))}
@@ -380,19 +397,12 @@ export function FrontDesk() {
           {booking && <Drawer title="Book" subtitle={`${booking.day === day ? 'Today' : new Date(booking.day + 'T00:00:00').toLocaleDateString('en-IN', { weekday: 'short', day: 'numeric', month: 'short' })} · ${fmtTime(booking.startTime)}–${fmtTime(booking.endTime)}${(d?.doctors ?? []).find((x: any) => x.id === booking.practitionerId) ? ` · ${(d?.doctors ?? []).find((x: any) => x.id === booking.practitionerId).name}` : ''}`} onClose={() => setBooking(null)} width="max-w-md">
             <BookForm session={booking} arriveEarly={cfg?.tenant?.settings?.scheduling?.arriveEarlyMinutes ?? 30} onDone={() => { qc.invalidateQueries({ queryKey: ['calendar'] }); refresh(); setBooking(null); }} /></Drawer>}
           {apptId && <AppointmentDrawer id={apptId} cfg={cfg} canWrite={can(perms, 'appointment.write')} onArrive={canDesk ? (a) => { setApptId(null); setArrive({ patientId: a.patient.id ?? a.patientId, appointmentId: a.id, name: a.patient.fullName }); } : undefined} onClose={() => { setApptId(null); qc.invalidateQueries({ queryKey: ['calendar'] }); refresh(); }} />}
-          {selV && <JourneyPanel key={selV.id} v={selV} order={reportsOpen.find((o) => o.encounterId === selV.encounterId)} screening={screening} inLine={waiting.findIndex((x) => x.id === selV.id) + 1} canDesk={canDesk}
+          {selV && <JourneyPanel keyHint key={selV.id} v={selV} order={reportsOpen.find((o) => o.encounterId === selV.encounterId)} screening={screening} inLine={waiting.findIndex((x) => x.id === selV.id) + 1} canDesk={canDesk}
               canSend={canSend} onSendIn={(id) => { const v = visitsAll.find((x) => x.id === id); if (v) void sendIn(v); }} onToJunior={(id) => { const v = visitsAll.find((x) => x.id === id); if (v) toJunior(v); }} onClose={() => setPickV('')}
               arrangeSlot={(part) => <CheckoutList part={part} visits={[selV]} canDesk={canDesk} canForce={can(perms, 'config.write')} />} />}
         </div>)}
     </div>
   );
-}
-
-/** A stat that is also a filter: click it to show exactly those patients. */
-
-const Sep = () => <span className="w-px h-9 bg-ink/10 hidden sm:block" />;
-function Stat({ label, value, sub, tone = '' }: { label: string; value: any; sub?: string; tone?: '' | 'clay' | 'sage' }) {
-  return <div><div className="text-[11px] font-semibold uppercase tracking-wider text-muted">{label}</div><div className={`serif text-2xl leading-tight ${tone === 'clay' ? 'text-clay' : tone === 'sage' ? 'text-sage' : ''}`}>{typeof value === 'number' ? <Num value={value} /> : value} {sub && <span className="font-sans text-[13px] font-normal text-muted">{sub}</span>}</div></div>;
 }
 
 const dayOf = (iso: string) => new Date(iso + 'T00:00:00').toLocaleDateString('en-IN', { day: 'numeric', month: 'short' });
@@ -431,7 +441,7 @@ function HistoryPanel({ find, onBook }: { canDesk: boolean; find: string; onBook
     { key: 'date', label: 'Date', fixed: true, sort: (r) => `${r.date} ${r.token}`, csv: (r) => r.date, cell: (r) => <div className="whitespace-nowrap"><div className="font-semibold">{dayOf(r.date)}</div><div className="text-[12px] text-muted">{weekdayOf(r.date)}</div></div> },
     { key: 'token', label: 'Token', sort: (r) => r.token, csv: (r) => r.token, cell: (r) => <b className="tabular-nums">{r.token}</b> },
     { key: 'patient', label: 'Patient', sort: (r) => r.patient.fullName.toLowerCase(), csv: (r) => r.patient.fullName, cell: (r) => <div><div className="font-bold">{r.patient.fullName} <span className="font-medium text-muted">{[r.patient.ageYears, r.patient.sex].filter(Boolean).join(' ')}</span></div><div className="text-[12px] text-muted">{r.patient.phone ?? ''}</div></div> },
-    { key: 'outcome', label: 'Outcome', sort: (r) => r.outcome, csv: (r) => r.outcome, cell: outcomeChip },
+    { key: 'outcome', label: 'Outcome', sort: (r) => r.outcome, csv: (r) => r.outcome, align: 'center', cell: outcomeChip },
     { key: 'doctor', label: 'Doctor', sort: (r) => r.doctor ?? '', csv: (r) => r.doctor ?? '', cell: (r) => <span className="whitespace-nowrap">{r.doctor ?? '—'}</span> },
     { key: 'what', label: 'What happened', hideOnPhone: true, csv: happened, cell: (r) => { const paid = paidOf(r); const adj = r.charges.find((c: any) => ['waived', 'refunded'].includes(c.status));
       return <div className="text-[12.5px]">{r.kind === 'noshow' ? <span className="text-muted">Did not arrive</span> : r.outcome === 'left' ? <span className="text-muted">Left without seeing the doctor{paid ? ` · ${money(paid.amountPaise)} paid` : ''}</span> : (
@@ -444,8 +454,8 @@ function HistoryPanel({ find, onBook }: { canDesk: boolean; find: string; onBook
   ];
   return (
     <div className="flex min-h-0 flex-1 flex-col gap-3 anim-fade-up">
-      <div className="text-sm text-muted">{s ? <span>{dayOf(from)}{from !== to ? ` – ${dayOf(to)}` : ''} · <b className="text-ink">{s.visits}</b> visits · <b className="text-ink">{s.left}</b> left without consult · <b className="text-ink">{s.noShows}</b> no show · <b className="text-ink">{money(s.collectedPaise)}</b> collected</span> : badDates ? 'Check the dates' : 'Loading…'}</div>
-      <DataTable id="fd-history" exportName={`front-desk-history-${from}-to-${to}`} rows={rows} rowKey={(r) => r.key} columns={columns}
+      <div className="text-sm text-muted">{s ? <span>{dayOf(from)}{from !== to ? ` – ${dayOf(to)}` : ''} · <b className="text-ink">{s.visits}</b> visits · <b className="text-ink">{s.left}</b> left without consult · <b className="text-ink">{s.noShows}</b> no show · <b className="text-ink">{money(s.collectedPaise)}</b> collected</span> : badDates ? 'Check the dates' : h.isError ? '' : 'Loading…'}</div>
+      <DataTable id="fd-history" label="Past visits" exportName={`front-desk-history-${from}-to-${to}`} rows={rows} rowKey={(r) => r.key} columns={columns}
         loading={h.isLoading && !badDates} error={h.error} onRetry={() => h.refetch()} onRow={(r) => nav(`/patients/${r.patient.id}`)}
         search={{ placeholder: 'Search all days: name, phone or token' }} sort={{ key: 'date', dir: -1 }}
         filters={[PERIOD, SHOW, ...(docs.length > 1 ? [DOC] : [])]}
@@ -553,7 +563,7 @@ export function ArrivalSheet({ init, cfg, perms, todayAppts, waitingByDoctor, on
   const submit = useMutation({
     mutationFn: async () => {
       let pid = patientId;
-      if (!pid && newP) { const np = await post(forceNew ? '/patients?force=1' : '/patients', { fullName: newP.fullName.trim(), phone: newP.phone || null, locality: locality.trim() || null, ...firstBody(), ...extrasBody(newExtras), ...flagBody(newFlags) }); pid = np.id; }
+      if (!pid && newP) { const np = await post(forceNew ? '/patients?force=1' : '/patients', { fullName: newP.fullName.trim(), phone: newP.phone || null, locality: locality.trim() || null, ...firstBody(), ...extrasBody(newExtras), ...flagBody(newFlags) }); pid = np.id; setPatientId(np.id); setNewP(null); } // registered: a second try checks in this record
       else if (pid && isFirst) await patch(`/patients/${pid}`, { ...firstBody(), ...(locality.trim() ? { locality: locality.trim() } : {}) });
       if (!pid) throw new Error('Pick or register a patient');
       const complaints = [...list, ...(draft.text.trim() ? [{ text: draft.text.trim(), duration: draft.duration.trim() }] : [])];
@@ -561,7 +571,7 @@ export function ArrivalSheet({ init, cfg, perms, todayAppts, waitingByDoctor, on
       for (const f of vitalList) if (vit[f.key]) vitals[f.key] = f.type === 'number' ? Number(vit[f.key]) : vit[f.key];
       return post('/visits', { patientId: pid, appointmentId: appt?.id ?? init.appointmentId, feeCategoryCode: chosen, practitionerId: practitionerId || null,
         details: { ...vitals, ...(bmi ? { bmi } : {}), locality: locality || p?.locality, complaints, complaint: reports ? `Back with reports: ${reports.tests}` : complaints.map((c) => c.text).join(', '), ...(reports ? { reportsEncounterId: reports.encounterId } : {}) },
-        payments: taking ? pays.map((x, i) => ({ method: x.method, amountPaise: amtOf(i), reference: x.method !== 'cash' && x.ref.trim() ? x.ref.trim() : undefined })).filter((x) => x.amountPaise > 0) : undefined, allowReview: allowReview.current ? { reason: allowReview.current } : undefined, idempotencyKey: visitKey });
+        payments: taking ? pays.map((x, i) => ({ method: x.method, amountPaise: amtOf(i), reference: x.method !== 'cash' && x.ref.trim() ? x.ref.trim() : undefined })).filter((x) => x.amountPaise > 0) : undefined, allowReview: allowReview.current ? { reason: allowReview.current } : undefined, idempotencyKey: `${visitKey}:${pid}` }); // per patient: after "Change", another person is another key
     },
     onSuccess: (v: any) => { ['frontdesk', 'calendar', 'queue', 'appointments'].forEach((k) => qc.invalidateQueries({ queryKey: [k] })); if (v.receiptNo) showPaid({ receiptNo: v.receiptNo, note: `Checked in · token ${v.opNumber}` }); else toast(`Checked in · token ${v.opNumber}`); onClose(); },
     onError: async (e: any) => {
@@ -593,7 +603,6 @@ export function ArrivalSheet({ init, cfg, perms, todayAppts, waitingByDoctor, on
   const cats: any[] = cfg?.historyCategories ?? [];
   const opts = (k: string) => cats.find((c) => c.key === k)?.options ?? [];
   const suggestions = (comp.data ?? []).filter((t) => !list.some((c) => norm(c.text) === norm(t.name)));
-  const badge = 'inline-flex h-6 items-center whitespace-nowrap rounded-[7px] px-2 text-[11.5px] font-bold';
 
   const booked = [...todayAppts].sort((a, b) => a.window.startTime.localeCompare(b.window.startTime)); // today's bookings not yet checked in, by hour
   if (step === 1) return (
@@ -608,7 +617,7 @@ export function ArrivalSheet({ init, cfg, perms, todayAppts, waitingByDoctor, on
                 <div className="flex-1 min-w-0"><div className="flex flex-wrap items-center gap-1.5 text-sm font-medium">{a.patient.fullName}{passed && <Chip tone="amber">Hour passed</Chip>}<FlagChips flags={a.patient.flags} /></div>
                   <div className="text-xs text-muted">{[a.patient.patientNo, a.patient.phone, cfg?.practitioners?.find((x: any) => x.id === a.window.practitionerId)?.name, a.service].filter(Boolean).join(' · ')}</div></div>
                 <Chip>{fmtTime(a.window.startTime)}–{fmtTime(a.window.endTime)}</Chip><Icon name="chevR" className="text-muted" /></button>); })}</>)
-          : search.isLoading ? <Skeleton rows={2} /> : (search.data ?? []).length === 0 ? <div className="p-4 text-sm text-muted">No existing patient matches.</div> :
+          : search.isLoading ? <Skeleton rows={2} /> : search.isError ? <div className="flex flex-wrap items-center gap-2 p-4 text-sm text-rose" role="alert">{SEARCH_FAILED}<button type="button" className="btn btn-sm" onClick={() => search.refetch()}>Retry</button></div> : (search.data ?? []).length === 0 ? <div className="p-4 text-sm text-muted">No existing patient matches.</div> :
             <><div className="px-4 pb-1 pt-3 text-xs font-semibold text-muted">Existing patients ({search.data.length})</div>{search.data.map((x: any) => <button key={x.id} className="row w-full text-left" onClick={() => setPatientId(x.id)}><Avatar name={x.fullName} /><div className="flex-1 min-w-0"><div className="flex flex-wrap items-center gap-1.5 text-sm font-medium">{x.fullName} <span className="text-muted font-normal text-xs">{x.ageYears ? `${x.ageYears}` : ''} {x.sex ?? ''}</span><FlagChips flags={x.flags} /></div><div className="text-xs text-muted">{x.patientNo} · {x.phone ?? 'no phone'} · {x.locality ?? ''}</div></div><Icon name="chevR" className="text-muted" /></button>)}</>}
         </div>
         <button className="btn mt-3" onClick={() => { setFirst(NO_FIRST); setNewExtras(NO_EXTRAS); setNewFlags(NO_FLAGS); setNewP({ fullName: /^\d+$/.test(q) ? '' : q, phone: /^\d+$/.test(q) ? q : '' }); }}><Icon name="plus" />{q.trim() ? `Register new patient “${q.trim()}”` : 'Register new patient'}</button>
@@ -654,9 +663,10 @@ export function ArrivalSheet({ init, cfg, perms, todayAppts, waitingByDoctor, on
                <div className="flex items-center gap-4">
                 <div className="min-w-0 flex-1">
                   <div className="flex flex-wrap items-center gap-2"><b className="text-[19px] font-extrabold leading-tight">{p?.fullName ?? init.name}</b><FlagChips flags={p?.flags} />
-                    {tl.data && (tl.data.visits.length ? <span className={`${badge} bg-sage-soft text-sage`}>Returning · visit {tl.data.visits.length + 1}</span> : <span className={`${badge} bg-amber-soft text-amber`}>First visit</span>)}
-                    {appt && <span className={`${badge} bg-sky-soft text-sky`}>Booked {appt.window?.startTime ? fmtTime(appt.window.startTime) : ''}{doctorName(appt.window?.practitionerId) ? ` · ${doctorName(appt.window?.practitionerId)}` : ''}</span>}</div>
-                  <div className="mt-0.5 text-[13px] text-muted">{p ? [p.patientNo, p.phone ?? 'no phone', !isFirst && p.ageYears ? `${p.ageYears} ${p.sex ?? ''}` : null, p.locality, lastV ? `Last seen ${lastDays === 0 ? 'today' : `${lastDays} day${lastDays === 1 ? '' : 's'} ago`}` : null].filter(Boolean).join(' · ') : 'loading…'}</div>
+                    {tl.data && (tl.data.visits.length ? <Chip tone="sage">Returning · visit {tl.data.visits.length + 1}</Chip> : <Chip tone="amber">First visit</Chip>)}
+                    {appt && <Chip tone="sky">Booked {appt.window?.startTime ? fmtTime(appt.window.startTime) : ''}{doctorName(appt.window?.practitionerId) ? ` · ${doctorName(appt.window?.practitionerId)}` : ''}</Chip>}</div>
+                  <div className="mt-0.5 text-[13px] text-muted">{p ? [p.patientNo, p.phone ?? 'no phone', !isFirst && p.ageYears ? `${p.ageYears} ${p.sex ?? ''}` : null, p.locality, lastV ? `Last seen ${lastDays === 0 ? 'today' : `${lastDays} day${lastDays === 1 ? '' : 's'} ago`}` : null].filter(Boolean).join(' · ') : sug.isError ? '' : 'loading…'}</div>
+                  {[sug, tl, ordersQ].some((x) => x.isError && !x.data) && <LoadError what="everything about this patient" className="!justify-start !px-0 !py-1.5" onRetry={() => [sug, tl, ordersQ].forEach((x) => { if (x.isError) void x.refetch(); })} />}
                   {openPlans.length > 0 && <div className="mt-1 text-[12.5px] text-ink-2">Open plan: {openPlans.map((r: any) => r.kind === 'procedure' ? 'procedure' : r.kind === 'followup' ? `review ${r.dueOn ? fmtDate(r.dueOn) : ''}` : `test ${r.notes}`).join(', ')}</div>}
                 </div>
                 {!init.patientId && <button className="btn btn-ghost shrink-0" onClick={() => { setPatientId(undefined); setBack(null); }}>Change</button>}
@@ -777,11 +787,13 @@ function CheckoutList({ visits, canDesk, canForce, part }: { visits: any[]; canD
   const { perms } = useOutletContext<any>(); const canPay = can(perms, 'payment.record');
   // each advised procedure's money and sessions, once the price is agreed
   const pids = [...new Set<string>(visits.filter((v) => (v.recommendations ?? []).some((r: any) => r.kind === 'procedure')).map((v) => v.patient.id))];
-  const courses: any[] = useQueries({ queries: pids.map((id) => ({ queryKey: ['courses', id], queryFn: () => get(`/courses?patientId=${id}`) })) }).flatMap((q) => (q.data as any[]) ?? []);
-  const labTests = useLabTests();
+  const courseQs = useQueries({ queries: pids.map((id) => ({ queryKey: ['courses', id], queryFn: () => get(`/courses?patientId=${id}`) })) });
+  const courses: any[] = courseQs.flatMap((q) => (q.data as any[]) ?? []);
+  const labTests = useLabTests(); const labRetry = useLabTestsError();
   // what each patient has been invoiced for, so a test already billed is not asked for again
   const tpids = [...new Set<string>(visits.filter((v) => testsOf(v).length).map((v) => v.patient.id))];
   const lines = useQueries({ queries: tpids.map((id) => ({ queryKey: ['timeline', id], queryFn: () => get(`/patients/${id}/timeline`), enabled: canPay })) });
+  const failedQs = [...courseQs, ...lines].filter((x) => x.isError && !x.data);
   const chargesOf = (id: string): any[] | undefined => (lines[tpids.indexOf(id)]?.data as any)?.charges;
   const paymentsOf = (id: string): any[] => (lines[tpids.indexOf(id)]?.data as any)?.payments ?? [];
   const upd = useMutation({ mutationFn: ({ id, ...b }: any) => patch(`/worklist/${id}`, b), onSuccess: plansRefresh, onError: (e) => toast(errText(e), 'err') });
@@ -804,6 +816,7 @@ function CheckoutList({ visits, canDesk, canForce, part }: { visits: any[]; canD
   const bare = !!part; const show = (p: string) => !part || part === p;
   return (
     <div className="space-y-3 anim-fade-up">
+      {(failedQs.length > 0 || labRetry) && <LoadError what="what is due" className="!py-2" onRetry={() => { failedQs.forEach((x) => void x.refetch()); labRetry?.(); }} />}
       {visits.map((v) => {
         const recs: any[] = (v.recommendations ?? []); const open = recs.filter((r) => r.status === 'open'); const tst = testsOf(v); const got = tst.filter((r) => r.status === 'done').length; const waitingRep = awaitingReports(v);
         const procs = recs.filter((r) => r.kind === 'procedure'); const fus = recs.filter((r) => r.kind === 'followup'); const tests = recs.filter((r) => r.kind === 'investigation');
@@ -874,8 +887,9 @@ function CheckoutList({ visits, canDesk, canForce, part }: { visits: any[]; canD
 }
 
 /** Every consultation held open for reports, across days: what is in, what is pending, how late, and Send in when the patient is here with full or partial results. */
-function ReportsQueue({ orders, visits, canDesk, freeDays, onArrive, onSendIn }: { orders: any[]; visits: any[]; canDesk: boolean; freeDays: number; onArrive: (x: any) => void; onSendIn: (visitId: string) => void }) {
+function ReportsQueue({ orders, visits, canDesk, freeDays, onArrive, onSendIn, failed }: { failed?: () => void; orders: any[]; visits: any[]; canDesk: boolean; freeDays: number; onArrive: (x: any) => void; onSendIn: (visitId: string) => void }) {
   const nav = useNavigate();
+  if (orders.length === 0 && failed) return <div className="card"><LoadError what="the reports" onRetry={failed} /></div>;
   if (orders.length === 0) return <div className="card"><Empty icon="check" title="No reports are being waited for" hint="When the doctor orders tests, the consultation stays here until the reports are in and the doctor has completed it." /></div>;
   const dayMs = 86400000;
   return (

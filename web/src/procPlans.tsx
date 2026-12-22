@@ -4,7 +4,7 @@ import { useMutation, useQuery } from '@tanstack/react-query';
 import { errText, get, post, qc, today } from './api';
 import { valuesLine } from './procForm';
 import { can } from './App';
-import { Chip, Icon, MoreMenu, fmtDate, fmtTime, money, toast } from './ui';
+import { Chip, Icon, LoadError, MoreMenu, fmtDate, fmtTime, money, toast } from './ui';
 import { nextStep } from './procStep';
 import { ScheduleModal } from './pages/Worklist';
 import { CallDrawer } from './pages/Followups';
@@ -211,8 +211,9 @@ function SessionValues({ planId, sessionId }: { planId: string; sessionId: strin
 
 /** Sessions side by side, one column each; a value that changed from the session before is bold. */
 function CompareSessions({ planId }: { planId: string }) {
-  const [on, setOn] = useState(false); const h = usePlanForm(planId).data;
+  const [on, setOn] = useState(false); const q = usePlanForm(planId); const h = q.data;
   const done = (h?.sessions ?? []).filter((x: any) => x.outcome && Object.keys(x.outcome).length);
+  if (q.isError && !h) return <LoadError what="the session records" className="!py-1" onRetry={() => q.refetch()} />;
   if (!h?.hasForm || done.length < 2) return null;
   const rows = h.fields.filter((f: any) => done.some((x: any) => cell(x.outcome[f.key])));
   return (

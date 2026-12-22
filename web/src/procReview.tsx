@@ -1,7 +1,9 @@
 import { useState } from 'react';
 import { useMutation, useQuery } from '@tanstack/react-query';
 import { get, post, errText } from './api';
-import { Icon, Modal, Skeleton, toast } from './ui';
+import { Icon, LoadError, Modal, Skeleton, toast } from './ui';
+import { pollEvery } from './live';
+import { Stale } from './stale';
 import { addDay, t12 } from './procBlocks';
 import { ScheduleModal } from './pages/Worklist';
 import { refreshProcedures } from './pages/ProcToday';
@@ -9,7 +11,7 @@ import { refreshProcedures } from './pages/ProcToday';
 const fmt = (d: string, o: Intl.DateTimeFormatOptions) => new Date(d + 'T00:00:00Z').toLocaleDateString('en-IN', { ...o, timeZone: 'UTC' });
 
 /** For the doctor's Today: how many sittings wait for their approval. */
-export const useApprovals = (enabled: boolean) => useQuery({ queryKey: ['psessions', 'approvals'], queryFn: () => get('/procedure-approvals'), enabled, refetchInterval: 60000 });
+export const useApprovals = (enabled: boolean) => useQuery({ queryKey: ['psessions', 'approvals'], queryFn: () => get('/procedure-approvals'), enabled, refetchInterval: pollEvery(60000) });
 
 /**
  * The doctor reviews the sittings the coordinator sent (v71): a plain list, day by day. Approve all in one tap, or per sitting:
@@ -34,7 +36,8 @@ export function ProcReview({ onClose }: { onClose: () => void }) {
 
   return (
     <Modal title="Procedures to approve" subtitle={data ? `${data.pending} session${data.pending === 1 ? '' : 's'} from the coordinator` : undefined} onClose={onClose} width="max-w-3xl">
-      {q.isLoading ? <Skeleton rows={6} /> : !waiting.length ? <div className="py-8 text-center text-muted">Nothing waiting for you. Everything is approved.</div> : (
+      {q.isError && data && <Stale onRetry={() => q.refetch()} />}
+      {q.isError && !data ? <LoadError what="the sessions to approve" onRetry={() => q.refetch()} /> : q.isLoading ? <Skeleton rows={6} /> : !waiting.length ? <div className="py-8 text-center text-muted">Nothing waiting for you. Everything is approved.</div> : (
         <div className="space-y-3">
           <div className="flex flex-wrap items-center gap-2"><span className="text-[13.5px] text-muted">Check the dates, then approve. Move or send back only what needs it.</span><span className="flex-1" />
             <button type="button" className="btn text-rose" aria-expanded={allBack} onClick={() => { setAllBack(!allBack); setBack(null); setNote(''); }}>Send back all</button>

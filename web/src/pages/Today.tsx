@@ -4,7 +4,7 @@ import { useNavigate, useOutletContext, useSearchParams } from 'react-router';
 import { get, post, qc, today, errText } from '../api';
 import { chime, makeOnceWatcher } from '../chime';
 import { can } from '../App';
-import { Avatar, Chip, Drawer, Floating, Icon, Skeleton, toast, fmtDate, fmtTime } from '../ui';
+import { Avatar, Chip, Drawer, Floating, Icon, LoadError, Skeleton, toast, fmtDate, fmtTime } from '../ui';
 import { BookForm } from './Booking';
 import { ChangeMyDay, DAY_CHANGES, type ChangeKind } from '../dayChange';
 import { joinList } from '../encounterDetail';
@@ -15,6 +15,9 @@ import { DaySchedule } from './frontDeskSchedule';
 import { AppointmentDrawer } from '../apptDrawer';
 import { ArrivalSheet } from './FrontDesk';
 import { JourneyPanel } from './frontDeskJourney';
+import { pollEvery } from '../live';
+import { Stale } from '../stale';
+import { useDeskKeys } from '../deskKeys';
 import '../frontdesk.css';
 
 const minsSince = (iso: string) => Math.max(0, Math.round((Date.now() - new Date(iso).getTime()) / 60000));
@@ -43,12 +46,12 @@ export function Today() {
   const doc: string | null = junior ? null : me.practitionerId ?? null;
   const docName = cfg?.practitioners?.find((p: any) => p.id === doc)?.name ?? me.name;
   const tmr = addDay(today(), 1);
-  const fd = useQuery({ queryKey: ['frontdesk', 'today-doc'], queryFn: () => get('/frontdesk'), refetchInterval: 5000 });
-  const cal = useQuery({ queryKey: ['calendar', today(), doc ?? 'all'], queryFn: () => get(`/calendar?day=${today()}${doc ? `&practitionerId=${doc}` : ''}`), refetchInterval: 30000 });
+  const fd = useQuery({ queryKey: ['frontdesk', 'today-doc'], queryFn: () => get('/frontdesk'), refetchInterval: pollEvery(5000) });
+  const cal = useQuery({ queryKey: ['calendar', today(), doc ?? 'all'], queryFn: () => get(`/calendar?day=${today()}${doc ? `&practitionerId=${doc}` : ''}`), refetchInterval: pollEvery(30000) });
   // the owner's check on the desk: the same review rows the Calls page lists, so both numbers agree; other doctors don't see it
   const fus = useQuery({ queryKey: ['followups', 'reviews'], queryFn: () => get('/followups?tab=reviews'), enabled: can(perms, 'finance.read') && can(perms, 'worklist.read') });
-  const allProcs = useQuery({ queryKey: ['psessions', 'day', today()], queryFn: () => get(`/procedure-sessions?day=${today()}&active=1`), refetchInterval: 30000, enabled: can(perms, 'worklist.read') });
-  const ordq = useQuery({ queryKey: ['orders'], queryFn: () => get('/orders'), refetchInterval: 30000, enabled: !!doc && can(perms, 'document.read') });
+  const allProcs = useQuery({ queryKey: ['psessions', 'day', today()], queryFn: () => get(`/procedure-sessions?day=${today()}&active=1`), refetchInterval: pollEvery(30000), enabled: can(perms, 'worklist.read') });
+  const ordq = useQuery({ queryKey: ['orders'], queryFn: () => get('/orders'), refetchInterval: pollEvery(30000), enabled: !!doc && can(perms, 'document.read') });
   const secq = useQuery({ queryKey: ['security'], queryFn: () => get('/security'), enabled: (me.roles ?? []).includes('owner'), refetchInterval: 60000 });
   const open = useMutation({ mutationFn: (visitId: string) => post(`/visits/${visitId}/encounter`), onSuccess: (e: any) => nav(`/encounter/${e.id}`, { viewTransition: true }), onError: (e) => toast(errText(e), 'err') });
   const take = useMutation({ mutationFn: (id: string) => post(`/procedure-sessions/${id}/assign`, { practitionerId: doc }), onSuccess: () => { ['calendar', 'psessions'].forEach((k) => qc.invalidateQueries({ queryKey: [k] })); toast('The session is yours'); }, onError: (e) => toast(errText(e), 'err') });
@@ -89,6 +92,12 @@ export function Today() {
   const heard = useRef(makeOnceWatcher<string>());
   useEffect(() => { heard.current(sentIn.map((v) => v.id), () => chime('call')); }, [sentIn.map((v) => v.id).join(',')]);
   const nextTl = useQuery({ queryKey: ['timeline', next?.patient?.id], queryFn: () => get(`/patients/${next.patient.id}/timeline`), enabled: !!next });
+  useDeskKeys({ F2: can(perms, 'visit.write') && { run: () => setArrive({}) }, F4: can(perms, 'appointment.write') && { run: () => setSp({ book: '1' }) } });
+  const sideQs = [fus, allProcs, ordq, approvals, discountAsks, secq];
+  const missing = sideQs.filter((x) => x.isError && !x.data);
+  const stale = [fd, cal, ...sideQs].filter((x) => x.isError && x.data);
+  const failed = [fd, cal].filter((x) => x.isError && !x.data);
+  if (failed.length) return <LoadError what="your day" className="card !py-10" onRetry={() => failed.forEach((x) => void x.refetch())} />;
   if (!d || !c) return <div className="space-y-4"><Skeleton rows={2} /><Skeleton rows={8} /></div>;
 
   const now = nowHHMM();
@@ -119,6 +128,7 @@ export function Today() {
   return (
     <div className="fd-doc space-y-4">
       <h1 className="sr-only">Calendar</h1>
+      {stale.length > 0 && <Stale className="" onRetry={() => stale.forEach((x) => void x.refetch())} />}
 
       <div className="grid grid-cols-1 items-start gap-4 xl:grid-cols-[minmax(0,1fr)_400px]">
         {/* the calendar: my own, or every doctor's for the owner; Today by the hour or the Week */}
@@ -158,7 +168,7 @@ export function Today() {
               {withJunior.length > 0 && <span className="ml-auto font-normal">{withJunior.length} with the junior doctor</span>}</div>
             {waiting.length === 0 && <div className="px-4 pb-4 text-sm text-muted">{screening === 'required' && unscreened.length ? `${unscreened.length} waiting for screening.` : 'No patients waiting for you.'}</div>}
             {waiting.slice(0, junior ? undefined : 6).map((v, i) => { const m = minsSince(v.arrivedAt); const first = i === 0;
-              const sub = [v.opNumber, complaintOf(v) || (first ? (nextTl.isLoading ? '…' : lastVisitOf(nextTl.data) ? `Last: ${lastVisitOf(nextTl.data)}` : 'First visit') : v.category)].filter(Boolean).join(' · ');
+              const sub = [v.opNumber, complaintOf(v) || (first ? (nextTl.isLoading ? '…' : !nextTl.data ? v.category : lastVisitOf(nextTl.data) ? `Last: ${lastVisitOf(nextTl.data)}` : 'First visit') : v.category)].filter(Boolean).join(' · ');
               return (
               <div key={v.id} className="flex items-center gap-3 border-t border-line px-4 py-2.5">
                 <span className="grid h-6 w-6 shrink-0 place-items-center rounded-[5px] bg-paper-2 text-[12px] font-semibold text-ink-2">{i + 1}</span>
@@ -166,6 +176,7 @@ export function Today() {
                   <div className="truncate text-[14px] font-semibold">{v.patient.fullName} <span className="font-normal text-muted">{ageText(v.patient) ? `${ageText(v.patient)} ${v.patient.sex ?? ''}`.trim() : ''}</span></div>
                   <div className="truncate text-[12.5px] text-muted" title={sub}>{sub}</div>
                   {first && nextMed && <div className="truncate text-[12.5px] font-medium text-rose">{nextMed}</div>}
+                  {first && nextTl.isError && !nextTl.data && <div className="text-[12.5px] font-medium text-rose" role="alert">Couldn't load allergies and last visit. <button type="button" className="underline" onClick={() => nextTl.refetch()}>Retry</button></div>}
                 </div>
                 <Chip tone={m >= 30 ? 'amber' : ''}>{dur(m)}</Chip>
                 {(first || junior) && can(perms, 'encounter.intake') && <button className={`btn btn-sm ${first && (junior ? v.status === 'waiting' : !inRoom.length) ? 'btn-primary' : ''}`} disabled={open.isPending} onClick={() => open.mutate(v.id)}>{!junior ? 'Start' : v.status === 'screened' ? 'Edit' : 'Assess'}</button>}
@@ -174,6 +185,7 @@ export function Today() {
             {readyOrders.length > 0 && <>
               <div className="flex items-center gap-2 border-t border-line px-4 pb-1.5 pt-3 text-[12.5px] font-semibold text-muted">Results to review · {readyOrders.length}{abnormalCount > 0 && <span className="ml-auto font-normal text-rose">{abnormalCount} out of range</span>}</div>
               {readyOrders.map((o: any) => { const out = outTests(o); return <div key={o.key} className="flex items-center gap-3 border-t border-line px-4 py-2.5"><div className="min-w-0 flex-1"><div className="truncate text-[14px] font-semibold">{o.patient.fullName}</div><div className="truncate text-[12.5px] text-muted">{o.tests.map((t: any) => t.name).join(', ')}</div>{out.length > 0 && <div className="truncate text-[12.5px] text-rose">out of range: {out.join(', ')}</div>}</div><button className="btn btn-sm" onClick={() => nav(o.held ? `/encounter/${o.encounterId}?review=1` : `/tests?open=${encodeURIComponent(o.key)}`)}>Review</button></div>; })}</>}
+            {missing.length > 0 && <LoadError what="everything that needs you" className="border-t border-line !py-3" onRetry={() => missing.forEach((x) => void x.refetch())} />}
             {otherCount > 0 && <>
               <div className="border-t border-line px-4 pb-1.5 pt-3 text-[12.5px] font-semibold text-muted">Needs your attention · {otherCount}</div>
               {asksN > 0 && <DiscountAsks />}

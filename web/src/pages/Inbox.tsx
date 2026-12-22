@@ -3,8 +3,9 @@ import { useMutation, useQuery } from '@tanstack/react-query';
 import { useNavigate, useOutletContext } from 'react-router';
 import { get, post, qc, errText } from '../api';
 import { can } from '../App';
-import { Chip, Drawer, Icon, PageHeader, fmtDate, fmtTime, toast } from '../ui';
+import { Chip, Drawer, Icon, LoadError, PageHeader, fmtDate, fmtTime, toast } from '../ui';
 import { DataTable, type Col } from '../table';
+import { Stale } from '../stale';
 
 type Tab = 'staff' | 'assistant' | 'closed' | 'all';
 const STATUS: Record<string, { label: string; tone: any }> = { staff: { label: 'Needs reply', tone: 'rose' }, assistant: { label: 'Assistant', tone: 'sage' }, closed: { label: 'Closed', tone: undefined } };
@@ -28,7 +29,7 @@ export function Inbox() {
     { key: 'name', label: 'Patient', fixed: true, sort: (c) => who(c).toLowerCase(), csv: (c) => who(c), cell: (c) => <span className={c.unread ? 'font-semibold' : ''}>{who(c)}</span> },
     { key: 'phone', label: 'Phone', csv: (c) => c.phone, cell: (c) => <span className="whitespace-nowrap tabular-nums">{c.phone}</span> },
     { key: 'last', label: 'Last message', cell: (c) => <span className="block max-w-[360px] truncate text-ink-2">{c.last ? `${c.last.by === 'patient' ? '' : `${c.last.by === 'WhatsApp assistant' ? 'Assistant' : c.last.by}: `}${c.last.body}` : ''}</span> },
-    { key: 'status', label: 'Status', sort: (c) => c.status, csv: (c) => STATUS[c.status]?.label, cell: (c) => <span className="inline-flex items-center gap-2 whitespace-nowrap"><Chip tone={STATUS[c.status]?.tone}>{STATUS[c.status]?.label ?? c.status}</Chip>{c.status === 'staff' && c.reason && <span className="text-[12.5px] text-muted">{c.reason}</span>}</span> },
+    { key: 'status', label: 'Status', align: 'center', sort: (c) => c.status, csv: (c) => STATUS[c.status]?.label, cell: (c) => <span className="inline-flex items-center gap-2 whitespace-nowrap"><Chip tone={STATUS[c.status]?.tone}>{STATUS[c.status]?.label ?? c.status}</Chip>{c.status === 'staff' && c.reason && <span className="text-[12.5px] text-muted">{c.reason}</span>}</span> },
     { key: 'at', label: 'When', align: 'right', sort: (c) => c.lastAt, csv: (c) => c.lastAt, cell: (c) => <span className="whitespace-nowrap text-muted">{when(c.lastAt)}{c.unread > 0 && <b className="ml-2 rounded-full bg-clay px-1.5 text-[11px] text-white">{c.unread}</b>}</span> },
   ];
 
@@ -40,7 +41,7 @@ export function Inbox() {
         {!q.data.assistantOn && <div><b>The assistant is off.</b> <span className="text-muted">Every message comes here for the front desk to answer.</span></div>}
       </div>}
       <DataTable
-        id="chats" rows={rows} rowKey={(c) => c.id} columns={columns} exportName="whatsapp-chats"
+        id="chats" label="Chats" rows={rows} rowKey={(c) => c.id} columns={columns} exportName="whatsapp-chats"
         tabs={[{ value: 'staff', label: 'Needs reply', count: n('staff') }, { value: 'assistant', label: 'With assistant', count: n('assistant') }, { value: 'closed', label: 'Closed', count: n('closed') }, { value: 'all', label: 'All', count: n('all') }]}
         tab={tab} onTab={(v) => setTab(v as Tab)}
         loading={q.isLoading} error={q.error} onRetry={() => q.refetch()} onRow={(c) => setOpen(c.id)} selected={open}
@@ -97,7 +98,8 @@ function ChatDrawer({ id, canWrite, onClose }: { id: string; canWrite: boolean; 
   const c = q.data;
   return (
     <Drawer title={c ? (c.patients.length ? c.patients.map((p: any) => p.fullName).join(', ') : 'New number') : 'Chat'} subtitle={c?.phone} onClose={onClose} width="max-w-md" dirty={!!text.trim()}>
-      {!c ? <div className="text-sm text-muted">Loading…</div> : <div className="flex flex-col gap-4">
+      {!c ? q.isError ? <LoadError what="this chat" onRetry={() => q.refetch()} /> : <div className="text-sm text-muted">Loading…</div> : <div className="flex flex-col gap-4">
+        {q.isError && <Stale className="" onRetry={() => q.refetch()} />}
         <div className="flex flex-wrap items-center gap-2">
           <Chip tone={STATUS[c.status]?.tone}>{STATUS[c.status]?.label}</Chip>
           {c.status === 'staff' && c.reason && <span className="text-[13px] text-muted">{c.reason}</span>}
@@ -141,6 +143,7 @@ function TestChat({ onClose }: { onClose: () => void }) {
         <label className="block text-sm"><span className="text-muted">Their WhatsApp name (optional)</span>
           <input className="input mt-1 w-full" maxLength={60} placeholder="e.g. Prakash" value={waName} onChange={(e) => setWaName(e.target.value)} />
           <span className="mt-1 block text-[12.5px] text-muted">WhatsApp sends it with each message; a new patient is booked under it.</span></label>
+        {chatId && lines.isError && (lines.data ? <Stale className="" onRetry={() => lines.refetch()} /> : <LoadError what="the replies" onRetry={() => lines.refetch()} />)}
         {chatId && <Lines lines={lines.data?.lines ?? []} onTap={(id, title) => { if (!send.isPending) send.mutate({ id, title }); }} />}
         {send.isPending && <div className="text-[13px] text-muted">The assistant is replying…</div>}
         <form className="flex gap-2" onSubmit={(e) => { e.preventDefault(); if (text.trim() && ok) send.mutate(undefined); }}>

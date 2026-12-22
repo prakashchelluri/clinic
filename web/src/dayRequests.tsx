@@ -4,7 +4,9 @@ import { useMutation, useQuery } from '@tanstack/react-query';
 import { useOutletContext } from 'react-router';
 import { can } from './App';
 import { errText, get, post, qc } from './api';
-import { Chip, Drawer, fmtTime, Icon, toast } from './ui';
+import { Chip, Drawer, fmtTime, Icon, LoadError, toast } from './ui';
+import { pollEvery } from './live';
+import { Stale } from './stale';
 
 const dayLabel = (d: string) => new Date(d + 'T00:00:00Z').toLocaleDateString('en-IN', { weekday: 'short', day: 'numeric', month: 'short', timeZone: 'UTC' });
 const what = (r: any) => r.kind === 'late' ? `is running ${r.minutes ?? 30} min late` : r.kind === 'early' ? `leaves at ${fmtTime(r.fromTime)}` : 'is not coming';
@@ -15,13 +17,15 @@ type Pick = { action?: string; sessionId?: string; practitionerId?: string };
 export function DayRequests() {
   const { me, perms } = useOutletContext<any>();
   const [open, setOpen] = useState<string | null>(null);
-  const q = useQuery({ queryKey: ['calendar-requests'], queryFn: () => get('/calendar/requests'), refetchInterval: 15000, enabled: can(perms, 'appointment.write') });
+  const q = useQuery({ queryKey: ['calendar-requests'], queryFn: () => get('/calendar/requests'), refetchInterval: pollEvery(15000), enabled: can(perms, 'appointment.write') });
   // the doctor who raised it does not clear it (the owner may)
   const list: any[] = (q.data ?? []).filter((r: any) => r.practitionerId !== me?.practitionerId || can(perms, 'config.write'));
+  if (q.isError && !q.data) return <LoadError what="the doctors’ day changes" className="card mb-3 !py-3" onRetry={() => q.refetch()} />;
   if (!list.length) return null;
   const cur = list.find((r) => r.id === open);
   return (
     <div className="mb-3 space-y-2 no-print" role="region" aria-label="Doctor day changes">
+      {q.isError && <Stale className="" onRetry={() => q.refetch()} />}
       {list.map((r) => (
         <div key={r.id} className="flex flex-wrap items-center gap-3 rounded-[10px] bg-amber-soft px-4 py-2.5 text-[13.5px]" role="alert">
           <Icon name="clock" className="h-4 w-4 text-amber" />
@@ -93,9 +97,10 @@ function MoveTo({ r, docs, value, onChange, name }: { r: any; docs: any[]; value
       <Select aria-label={`Doctor for ${name}`} className="input" value={doc} onChange={(e) => { setDoc(e.target.value); onChange(''); }}>
         <option value="">Any doctor</option>{[{ id: r.practitionerId, name: r.doctor }, ...docs].map((d: any) => <option key={d.id} value={d.id}>{d.name}</option>)}</Select>
       <Select aria-label={`New time for ${name}`} className="input" value={value ?? ''} onChange={(e) => onChange(e.target.value)} disabled={free.isLoading}>
-        <option value="">{free.isLoading ? 'Loading…' : places.length ? 'Pick a date and time' : 'No free place in the next 14 days'}</option>
+        <option value="">{free.isLoading ? 'Loading…' : places.length ? 'Pick a date and time' : free.isError ? 'Free times not loaded' : 'No free place in the next 14 days'}</option>
         {places.map((x: any) => <option key={x.sessionId} value={x.sessionId}>{dayLabel(x.day)} · {fmtTime(x.startTime)} · {x.doctor ?? 'Doctor'} · {x.free} free</option>)}
       </Select>
+      {free.isError && <LoadError what="the free times" className="!py-1 sm:col-span-2" onRetry={() => free.refetch()} />}
     </div>
   );
 }

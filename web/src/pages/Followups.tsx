@@ -4,7 +4,8 @@ import { useMutation, useQuery } from '@tanstack/react-query';
 import { useNavigate, useOutletContext, useSearchParams } from 'react-router';
 import { get, post, patch, qc, today, errText } from '../api';
 import { can } from '../App';
-import { Chip, Drawer, Floating, Icon, MoreMenu, PageHeader, fmtDate, fmtTime, money, toast } from '../ui';
+import { Chip, Drawer, Floating, Icon, MoreMenu, PageHeader, fmtDate, fmtTime, money, toast, ask } from '../ui';
+import { pollEvery } from '../live';
 import { DataTable, type Col } from '../table';
 import { ScheduleModal } from './Worklist';
 import { CourseDialog } from '../courses';
@@ -85,7 +86,7 @@ export function Calls() {
   const [sitting, setSitting] = useState<any>(null);
   const [estimate, setEstimate] = useState<any>(null); // a prescribed procedure the patient wants the price of
   const [moving, setMoving] = useState<any>(null); // a confirm row whose sitting the patient wants on another day
-  const q = useQuery({ queryKey: ['followups', 'all'], queryFn: () => get('/followups?tab=all'), refetchInterval: 30000 });
+  const q = useQuery({ queryKey: ['followups', 'all'], queryFn: () => get('/followups?tab=all'), refetchInterval: pollEvery(30000) });
   const all: any[] = q.data?.rows ?? [];
   const canWrite = can(perms, 'worklist.write');
   const canBook = can(perms, 'appointment.write');
@@ -133,7 +134,7 @@ export function Calls() {
     { key: 'reason', label: 'Reason', sort: (r) => reason(r), csv: (r) => `${reason(r)}: ${r.what}`, cell: (r) => { const more = r.items?.length > 1 ? r.items.map((i: any) => i.what.split(' · ')[0]).join(', ') : r.what;
       return <span className="block max-w-[320px]"><span className="whitespace-nowrap font-medium">{reason(r)}</span>{more && more !== reason(r) && more !== 'Review' && <span className="block truncate text-[12.5px] text-muted" title={more}>{more}</span>}</span>; } },
     { key: 'last', label: 'Last call', sort: (r) => r.lastCall?.at ?? '', csv: (r) => lastContact(r), cell: (r) => <span title={lastCallTip(r)} className={`whitespace-nowrap text-ink-2 ${r.lastCall ? 'cursor-help' : ''}`}>{lastContact(r)}{r.lastCall?.attempts > 1 ? <span className="text-muted"> · {r.lastCall.attempts} tries</span> : null}</span> },
-    { key: 'stage', label: 'Stage', sort: (r) => STAGES.findIndex(([k]) => k === r.stage), csv: (r) => `${STAGE_LABEL[r.stage] ?? ''} · ${lastContact(r)}`, cell: (r) => <span title={lastCallTip(r)} className={`whitespace-nowrap ${r.lastCall ? 'cursor-help' : ''}`}>{STAGE_LABEL[r.stage] ?? ''}{r.lastCall?.outcome === 'no_answer' ? <span className="text-muted"> · no answer</span> : null}</span> },
+    { key: 'stage', label: 'Stage', align: 'center', sort: (r) => STAGES.findIndex(([k]) => k === r.stage), csv: (r) => `${STAGE_LABEL[r.stage] ?? ''} · ${lastContact(r)}`, cell: (r) => <span title={lastCallTip(r)} className={`whitespace-nowrap ${r.lastCall ? 'cursor-help' : ''}`}>{STAGE_LABEL[r.stage] ?? ''}{r.lastCall?.outcome === 'no_answer' ? <span className="text-muted"> · no answer</span> : null}</span> },
     { key: 'due', label: 'Next call', fixed: true, sort: (r) => noCall(r) ? '9999' : callOn(r), csv: (r) => noCall(r) ? '' : callOn(r), cell: (r) => {
       if (noCall(r)) return <span className="text-muted">—</span>;
       const d = callOn(r); const n = days(d);
@@ -141,7 +142,7 @@ export function Calls() {
     } },
     { key: 'agreed', label: 'Agreed date', sort: (r) => agreedDay(r), csv: (r) => agreedDay(r), cell: (r) => <span className="whitespace-nowrap">{agreedDay(r) ? `${fmtDate(agreedDay(r))}${r.sitting ? `, ${fmtTime(r.sitting.startTime)}` : ''}` : <span className="text-muted">—</span>}</span> },
     { key: 'presc', label: 'Prescribed on', sort: (r) => advisedDay(r), csv: (r) => advisedDay(r), cell: (r) => <span className="whitespace-nowrap">{advisedDay(r) ? advisedDay(r) === now ? 'Today' : fmtDate(advisedDay(r)) : <span className="text-muted">—</span>}</span> },
-    { key: 'type', label: 'Type', sort: (r) => typeOf(r), csv: (r) => TYPE_LABEL[typeOf(r)], cell: (r) => <Chip tone={typeOf(r) === 'proc' ? 'sage' : typeOf(r) === 'payment' ? 'rose' : 'clay'}>{TYPE_LABEL[typeOf(r)]}</Chip> },
+    { key: 'type', label: 'Type', align: 'center', sort: (r) => typeOf(r), csv: (r) => TYPE_LABEL[typeOf(r)], cell: (r) => <Chip tone={typeOf(r) === 'proc' ? 'sage' : typeOf(r) === 'payment' ? 'rose' : 'clay'}>{TYPE_LABEL[typeOf(r)]}</Chip> },
     { key: 'act', label: '', fixed: true, align: 'right', className: 'dt-act', cell: (r) => (
       // one clear action: Log call opens the drawer with every outcome; the everyday ones are also in the menu
       <span className="inline-flex items-center justify-end gap-1.5 whitespace-nowrap">
@@ -194,7 +195,7 @@ export function Calls() {
   return (
     <div>
       <PageHeader title="Follow-ups" />
-      <DataTable
+      <DataTable label="Follow-ups"
         id="followups4" exportName={`follow-ups-${now}`} rows={rows} rowKey={(r) => r.key} columns={cols} hiddenByDefault={['presc', 'type']}
         tabs={tabs} tab={tab} onTab={setTab}
         loading={q.isLoading} error={q.error} onRetry={() => q.refetch()} empty={{ title: EMPTY[tab][0], hint: EMPTY[tab][1] }}
@@ -232,7 +233,7 @@ export function CallDrawer({ row, start, noDecline, fees, canWrite, onBook, onBo
       return r;
     },
     onSuccess: (r: any) => { refresh(); toast(r.messaged ? 'Saved. A short message is on its way' : 'Saved'); onClose(); },
-    onError: (e: any) => { if (e?.body?.code === 'CLOSED_DAY' && confirm(`${fmtDate(date)} is a Sunday and the clinic may be closed. Use this date anyway?`)) go.mutate(true); else toast(errText(e), 'err'); },
+    onError: async (e: any) => { if (e?.body?.code === 'CLOSED_DAY' && await ask({ title: 'Use this date?', body: `${fmtDate(date)} is a Sunday and the clinic may be closed.`, confirmLabel: 'Use this date' })) go.mutate(true); else toast(errText(e), 'err'); },
   });
   const bad = outcome === 'book' || outcome === 'move' || (outcome === 'call_later' && !date) || (!!date && date < today()) || (outcome === 'date_agreed' && (!agreed || agreed < today())) || (outcome === 'not_interested' && !o.note && note.trim().length < 3);
   const d = callOn(row); const n = days(d); const x = row.detail ?? {}; const items: any[] = row.items?.length > 1 ? row.items : [];
