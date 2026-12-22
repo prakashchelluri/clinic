@@ -153,7 +153,7 @@ export async function pharmacyFile(tx: Tx, t: string, tz: string, kind: Pharmacy
       .where(and(eq(stockMove.tenantId, t), inArray(stockMove.kind, ['sale', 'patient_return']))).orderBy(desc(stockMove.createdAt));
     const rows = meds.map((m) => {
       const bs = batches.filter((b) => b.medicineId === m.id && b.qty > 0);
-      const sold = -moves.filter((x) => x.m === m.id && x.at >= start && x.at < end).reduce((n, x) => n + x.c, 0);
+      const sold = -moves.filter((x) => x.m === m.id && Date.parse(x.at) >= Date.parse(start) && Date.parse(x.at) < Date.parse(end)).reduce((n, x) => n + x.c, 0);
       const last = moves.find((x) => x.m === m.id && x.k === 'sale');
       return { m, sold, onHand: bs.reduce((n, b) => n + b.qty, 0), value: bs.reduce((n, b) => n + b.qty * b.costPaise, 0), expiry: bs.map((b) => b.expiry).sort()[0] ?? '', last: last ? todayIn(tz, new Date(last.at)) : 'Never' };
     });
