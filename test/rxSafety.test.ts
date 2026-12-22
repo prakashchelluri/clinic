@@ -12,8 +12,18 @@ test('allergy classes catch brand and generic names', () => {
   for (const m of ['Ciprofloxacin', 'Levofloxacin', 'Ofloxacin', 'Moxifloxacin']) assert.equal(allergyHit('Quinolone', m), 'quinolone', m);
   assert.equal(allergyHit('Sulpha drugs, penicillin', 'Dapsone 100'), 'sulfa');
   assert.equal(allergyHit('Sulpha drugs, penicillin', 'Amoxyclav'), 'penicillin');
-  assert.equal(allergyHit('Penicillin', 'Mox 500', ), null, 'a brand alone is not known…');
-  assert.equal(allergyHit('Penicillin', 'Mox 500 amoxicillin'), 'penicillin', '…but its generic is');
+  for (const m of ['Mox 500', 'Mox500', 'Moxikind CV 625', 'Novamox 500', 'Advent 625', 'Blumox CA', 'Almox 500', 'Megapen']) assert.equal(allergyHit('Penicillin', m), 'penicillin', m);
+  for (const m of ['Combiflam', 'Zerodol SP', 'Zerodol-P', 'Brufen 400', 'Voveran SR', 'Hifenac', 'Meftal Spas', 'Ecosprin 75', 'Nise', 'Nucoxia 90']) assert.equal(allergyHit('NSAIDs', m), 'nsaid', m);
+  for (const m of ['Taxim-O 200', 'Zifi 200', 'Monocef 1g', 'Sporidex', 'Cepodem']) assert.equal(allergyHit('Cephalosporins', m), 'cephalosporin', m);
+  for (const m of ['Ciplin DS', 'Silverex cream']) assert.equal(allergyHit('Sulfa', m), 'sulfa', m);
+  for (const m of ['Azee 500', 'Azithral 500', 'Althrocin', 'Claribid']) assert.equal(allergyHit('Macrolides', m), 'macrolide', m);
+  for (const m of ['Ciplox 500', 'Zanocin', 'Loxof', 'Moxicip', 'Moxigram', 'Nadoxin cream']) assert.equal(allergyHit('Quinolone', m), 'quinolone', m);
+  for (const m of ['Doxy-1 LB', 'Doxt SL', 'Minoz 50', 'Tetralysal']) assert.equal(allergyHit('Tetracyclines', m), 'tetracycline', m);
+  for (const m of ['Sotret 20', 'Tretiva', 'Deriva gel', 'Acitrin']) assert.equal(allergyHit('Retinoids', m), 'retinoid', m);
+  for (const m of ['Forcan 150', 'Canditral', 'Candid cream']) assert.equal(allergyHit('Azoles', m), 'azole', m);
+  assert.equal(allergyHit('Brufen', 'Ibuprofen 400'), 'nsaid', 'an allergy written as a brand');
+  for (const m of ['Moxicip', 'Moxigram', 'Moxifloxacin', 'Minoxidil 5%', 'Doxylamine', 'Levocetirizine 5 mg', 'Doxy-1']) assert.equal(allergyHit('Penicillin', m), null, m);
+  for (const m of ['Minoxidil 5%', 'Doxylamine', 'Levocetirizine 5 mg']) for (const a of ['Penicillin', 'Cephalosporins', 'Sulfa', 'NSAIDs', 'Macrolides', 'Quinolone', 'Tetracyclines', 'Azoles']) assert.equal(allergyHit(a, m), null, a + ' ' + m);
   // look-alikes that must not be flagged
   assert.equal(allergyHit('Tetracyclines', 'Minoxidil 5% solution'), null);
   assert.equal(allergyHit('Tetracyclines', 'Doxylamine'), null);

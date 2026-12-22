@@ -3,7 +3,7 @@
 import { test, before, after } from 'node:test';
 import assert from 'node:assert/strict';
 import { rmSync } from 'node:fs';
-import { rxWarnings, allergyHit } from '../web/src/rxSafety.js';
+import { rxWarnings, allergyHit, canCheck, hasAllergy, brandGeneric } from '../web/src/rxSafety.js';
 import { localPhrase } from '../src/lib/pad.js';
 
 process.env.NODE_ENV = 'test';
@@ -26,7 +26,7 @@ before(async () => { await migrate(); await applyRls(); await seedIfEmpty(); app
 after(async () => { await app.close(); });
 
 test('allergy matches the brand, the generic and the drug group from the medicine list', () => {
-  assert.equal(allergyHit('Penicillin', 'Mox 500'), null, 'a brand name alone is unknown');
+  assert.equal(allergyHit('Penicillin', 'Mox 500'), 'penicillin', 'a common brand is known');
   assert.equal(rxWarnings([{ name: 'Mox 500', generic: 'amoxicillin' }], { name: 'Meena', allergies: 'Penicillin' }).length, 1, 'its generic is not');
   assert.deepEqual(rxWarnings([{ name: 'Brandox', allergyClass: 'tetracycline' }], { name: 'Meena', allergies: 'tetracyclines' }), ['Meena is allergic to tetracycline: Brandox.'], 'nor its group');
   assert.equal(rxWarnings([{ name: 'Sulfonix', allergyClass: 'sulfonamide' }], { name: 'R', allergies: 'sulfonamide' }).length, 1, 'a group the app does not know still matches by its word');
@@ -52,8 +52,83 @@ test('derm interactions', () => {
   assert.match(w('Methotrexate 7.5 mg', 'Acitretin 25 mg')[0], /liver/);
   assert.match(w('Ciclosporin 100 mg', 'Itraconazole 100 mg')[0], /raises ciclosporin/);
   assert.match(w('Itraconazole 200 mg', 'Atorvastatin 10 mg')[0], /muscle/);
+  assert.match(w('Folitrax 10', 'Combiflam')[0], /methotrexate to toxic levels/);
+  assert.match(w('Clarithromycin 500', 'Atorva 10')[0], /antibiotic raises the statin/);
+  assert.match(w('Erythromycin 500', 'Ciclosporin 100')[0], /raises ciclosporin/);
+  assert.match(w('Ciclosporin 100', 'Simvastatin 10')[0], /damage muscle/);
+  assert.match(w('Itraconazole 100', 'Domperidone 10')[0], /heart rhythm/);
+  assert.match(w('Clarithromycin 500', 'Colchicine 0.5')[0], /colchicine/);
+  assert.match(w('Spironolactone 50', 'Septran DS')[0], /potassium/);
+  assert.match(w('Warfarin 5', 'Brufen 400')[0], /bleeding/);
+  assert.match(w('Methotrexate 7.5', 'Leflunomide 20')[0], /liver and bone marrow/);
+  assert.deepEqual(w('Azithromycin 500', 'Atorvastatin 10'), []);
+  assert.deepEqual(w('Luliconazole 1% cream', 'Atorvastatin 10'), [], 'a cream does not raise a statin');
   assert.deepEqual(w('Methotrexate 7.5 mg', 'Folic acid 5 mg'), []);
   assert.deepEqual(w('Cetirizine 10 mg', 'Doxycycline 100 mg'), []);
+});
+
+test('a line with nothing to check is flagged for a patient with an allergy', () => {
+  const nc = 'Allergy not checked for Skin syrup: no generic name or drug group is recorded.';
+  assert.deepEqual(rxWarnings([{ name: 'Skin syrup' }, { name: 'Skin syrup' }], { name: 'R', allergies: 'Penicillin' }).filter((x) => x.startsWith('Allergy')), [nc], 'once');
+  for (const a of [null, '', 'None', 'NKDA', 'No known allergies', 'No known drug allergy', 'nil']) { assert.equal(hasAllergy(a), false, String(a)); assert.deepEqual(rxWarnings([{ name: 'Skin syrup' }], { name: 'R', allergies: a }), [], String(a)); }
+  for (const m of [{ name: 'Skin syrup', generic: 'x' }, { name: 'Skin syrup', allergyClass: 'x' }, { name: 'Skin soap', noAllergyGroup: true }, { name: 'Combiflam' }, { name: 'Ibuprofen 400' }]) assert.equal(canCheck(m), true, JSON.stringify(m));
+  assert.equal(canCheck({ name: 'Skin syrup' }), false);
+  assert.equal(brandGeneric('Zerodol SP'), 'aceclofenac + paracetamol + serratiopeptidase');
+  assert.match(rxWarnings([{ name: 'Augmentin 625' }, { name: 'Moxikind CV' }], { name: 'R' })[0], /same medicine \(amoxicillin \+ clavulanate\)/);
+});
+
+test('every demo medicine can be checked', async () => {
+  const owner = await as('owner@demo.clinic');
+  const { EXTRA_MEDICINES } = await import('../src/db/demoPack.js');
+  const meds: any[] = [...(await owner('GET', '/config')).body.medicines, ...EXTRA_MEDICINES];
+  assert.ok(meds.length > 40);
+  assert.deepEqual(meds.filter((m) => !m.generic && !m.allergyClass && !m.noAllergyGroup).map((m) => m.name), []);
+});
+
+test('saving a medicine needs a generic, a group or "no drug to check"; a barcode is used once', async () => {
+  const owner = await as('owner@demo.clinic');
+  const bare = await owner('POST', '/admin/medicines', { name: 'Gapless 1' });
+  assert.equal(bare.status, 400); assert.equal(bare.body.code, 'NEEDS_GENERIC');
+  assert.equal((await owner('POST', '/admin/medicines', { name: 'Gapless 1', generic: '  ' })).status, 400);
+  const soap = await owner('POST', '/admin/medicines', { name: 'Gentle soap', noAllergyGroup: true, barcode: ' 8901 ' });
+  assert.equal(soap.status, 200, JSON.stringify(soap.body)); assert.equal(soap.body.noAllergyGroup, true); assert.equal(soap.body.barcode, '8901');
+  const twin = await owner('POST', '/admin/medicines', { name: 'Other soap', noAllergyGroup: true, barcode: '8901' });
+  assert.equal(twin.status, 409); assert.equal(twin.body.code, 'DUPLICATE_BARCODE'); assert.equal(twin.body.name, 'Gentle soap');
+  const at = '/admin/medicines/' + soap.body.id;
+  const unticked = await owner('PATCH', at, { noAllergyGroup: false });
+  assert.equal(unticked.status, 400); assert.equal(unticked.body.code, 'NEEDS_GENERIC');
+  assert.equal((await owner('PATCH', at, { barcode: '8901' })).status, 200, 'its own barcode is not a duplicate');
+  assert.equal((await owner('PATCH', at, { barcode: '' })).body.barcode, null);
+
+  // an old record with a gap: price and Active still change; the whole drawer re-sends the same name and empty fields
+  const { db } = await import('../src/db/index.js'); const { medicine, tenant } = await import('../src/db/schema.js');
+  const { sql } = await import('drizzle-orm');
+  const [t] = await db.select().from(tenant);
+  const old = await db.transaction(async (tx: any) => { await tx.execute(sql`select set_config('app.tenant_id', ${t.id}, true)`); return (await tx.insert(medicine).values({ name: 'Old gap', tenantId: t.id }).returning())[0]; });
+  const o = '/admin/medicines/' + old.id;
+  assert.equal((await owner('PATCH', o, { active: false })).status, 200);
+  assert.equal((await owner('PATCH', o, { name: 'Old gap', generic: null, allergyClass: null, noAllergyGroup: false, mrpPaise: 500 })).status, 200);
+  assert.equal((await owner('PATCH', o, { name: 'Old gap renamed' })).status, 400);
+  assert.equal((await owner('PATCH', o, { name: 'Old gap renamed', generic: 'zinc' })).status, 200);
+});
+
+test('Finish on the server: an unchecked line needs a reason once; the reason is not asked again', async () => {
+  const owner = await as('owner@demo.clinic'); const reception = await as('reception@demo.clinic');
+  const p = (await reception('POST', '/patients', { fullName: 'Nsaid Allergic', phone: '9000077777', allergies: 'NSAIDs' })).body;
+  const v = (await reception('POST', '/visits', { patientId: p.id, feeCategoryCode: 'GEN', payment: { method: 'cash', amountPaise: 30000 } })).body;
+  const e = (await owner('POST', `/visits/${v.id}/encounter`)).body;
+  const data = { complaint: { chief_complaint: ['Pain'] }, assessment: { diagnosis: [{ name: 'Furunculosis' }] } };
+  const line = (name: string) => ({ name, frequency: '1-0-1', durationDays: 3 });
+  const prescription = [line('Combiflam'), line('House mixture')];
+  const stop = await owner('PATCH', `/encounters/${e.id}`, { data, prescription, complete: true });
+  assert.equal(stop.status, 409); assert.equal(stop.body.code, 'RX_NEEDS_REASON');
+  assert.deepEqual(stop.body.warnings, ['Nsaid is allergic to nsaid: Combiflam.', 'Allergy not checked for House mixture: no generic name or drug group is recorded.']);
+  const overrides = stop.body.warnings.map((w: string) => ({ at: new Date().toISOString(), warnings: [w], reason: 'checked with patient' }));
+  const done = await owner('PATCH', `/encounters/${e.id}`, { data: { ...data, overrides }, prescription, complete: true });
+  assert.equal(done.status, 200, JSON.stringify(done.body));
+  await owner('POST', `/encounters/${e.id}/amend`, { reason: 'same lines again' });
+  const again = await owner('PATCH', `/encounters/${e.id}`, { data: { ...data, overrides }, prescription: done.body.prescription.map((i: any) => ({ id: i.id, ...line(i.name) })), complete: true });
+  assert.equal(again.status, 200, JSON.stringify(again.body));
 });
 
 test('the patient-language line: Telugu or Hindi, none for English or free text', () => {

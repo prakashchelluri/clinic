@@ -3,7 +3,7 @@ import { z } from 'zod';
 import { and, eq, asc, desc, sql, inArray } from 'drizzle-orm';
 import { encounter, visit, prescriptionItem, recommendation, formDefinition, patient, practitioner, procedureCatalog, procedureSession, room, tenant, rxTemplate, stockBatch, labResult, feeCategory, medicine, type FormSchema } from '../db/schema.js';
 import { linkOrders, testsFor } from '../lib/labTests.js';
-import { rxProblems, needsReason, pregnancyFlag, firstName } from '../lib/rxSafety.js';
+import { rxProblems, rxMeds, needsReason, pregnancyFlag, firstName } from '../lib/rxSafety.js';
 import { queueRxMessage } from './rxpad.js';
 import { lockUsedModules } from './padModules.js';
 import { padConfig, printSettings, localPhrase, validate } from '../lib/pad.js';
@@ -126,8 +126,9 @@ export function clinicalRoutes(app: FastifyInstance) {
       // allergy, pregnancy or a serious interaction: Finish needs the doctor's reason for each (data.overrides), the same check the pad runs
       const pat = await tx.select({ fullName: patient.fullName, allergies: patient.allergies, history: patient.history }).from(patient).where(eq(patient.id, enc.patientId)).then((r) => r[0]);
       const ids = body.prescription.map((i) => i.medicineId).filter(Boolean) as string[];
-      const ms = ids.length ? await tx.select({ id: medicine.id, generic: medicine.generic, allergyClass: medicine.allergyClass }).from(medicine).where(and(eq(medicine.tenantId, t), inArray(medicine.id, ids))) : [];
-      const meds = body.prescription.map((i) => { const m = ms.find((x) => x.id === i.medicineId); return { name: i.name, generic: m?.generic, allergyClass: m?.allergyClass }; });
+      const ms = ids.length ? await tx.select({ id: medicine.id, generic: medicine.generic, allergyClass: medicine.allergyClass, noAllergyGroup: medicine.noAllergyGroup }).from(medicine).where(and(eq(medicine.tenantId, t), inArray(medicine.id, ids))) : [];
+      const saved = await tx.select({ name: prescriptionItem.name, medicineId: prescriptionItem.medicineId, generic: prescriptionItem.generic }).from(prescriptionItem).where(and(eq(prescriptionItem.encounterId, id), eq(prescriptionItem.tenantId, t)));
+      const meds = rxMeds(body.prescription, ms, saved);
       const open = needsReason(rxProblems(meds, { name: firstName(pat?.fullName), allergies: pat?.allergies, pregnant: pregnancyFlag(normHistory(pat?.history)) }), data.overrides);
       if (open.length) throw new HttpError(409, 'RX_NEEDS_REASON', { warnings: open });
     }

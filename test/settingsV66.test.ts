@@ -63,7 +63,7 @@ test('consultation types: fee and visit type are one record, kept in step', asyn
 
 test('medicines: Inventory keeps the list; reception cannot', async () => {
   const pharmacy = await as('pharmacy@demo.clinic'); const reception = await as('reception@demo.clinic');
-  const add = await pharmacy('POST', '/admin/medicines', { name: 'Test Doxy 100 mg', form: 'cap', scheduleClass: 'H', mrpPaise: 6200, gstBp: 1200, packSize: 10, reorderLevel: 4 });
+  const add = await pharmacy('POST', '/admin/medicines', { name: 'Test Doxy 100 mg', generic: 'doxycycline', form: 'cap', scheduleClass: 'H', mrpPaise: 6200, gstBp: 1200, packSize: 10, reorderLevel: 4 });
   assert.equal(add.status, 200, JSON.stringify(add.body));
   assert.equal((await pharmacy('PATCH', `/admin/medicines/${add.body.id}`, { mrpPaise: 6500, defaults: { dose: '1 cap', frequency: '1-0-1' } })).body.mrpPaise, 6500);
   assert.equal((await reception('POST', '/admin/medicines', { name: 'Nope 1 mg' })).status, 403);

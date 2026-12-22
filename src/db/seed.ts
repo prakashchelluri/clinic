@@ -43,12 +43,12 @@ const DERM_MEDICINES = [
   { name: 'Clindamycin 1% gel', generic: 'clindamycin', mrpPaise: 14500, gstBp: 1200, form: 'gel', scheduleClass: 'H', defaults: { route: 'topical', frequency: 'morning', durationDays: 28 } },
   { name: 'Doxycycline 100 mg', generic: 'doxycycline', allergyClass: 'tetracycline', mrpPaise: 9500, gstBp: 1200, form: 'cap', scheduleClass: 'H', defaults: { dose: '1 cap', route: 'oral', frequency: 'once daily after food', durationDays: 28 } },
   { name: 'Isotretinoin 20 mg', generic: 'isotretinoin', allergyClass: 'retinoid', mrpPaise: 32000, gstBp: 1200, form: 'cap', scheduleClass: 'H', defaults: { dose: '1 cap', route: 'oral', frequency: 'once daily with food', durationDays: 30, instructions: 'avoid pregnancy; lipid/LFT monitoring' } },
-  { name: 'Cetirizine 10 mg', mrpPaise: 3000, gstBp: 1200, form: 'tab', scheduleClass: 'OTC', defaults: { dose: '1 tab', route: 'oral', frequency: 'at night', durationDays: 7 } },
-  { name: 'Mometasone 0.1% cream', mrpPaise: 11000, gstBp: 1200, form: 'cream', scheduleClass: 'H', defaults: { route: 'topical', frequency: 'once daily', durationDays: 14 } },
-  { name: 'Ketoconazole 2% cream', mrpPaise: 12500, gstBp: 1200, form: 'cream', scheduleClass: 'H', defaults: { route: 'topical', frequency: 'twice daily', durationDays: 21 } },
+  { name: 'Cetirizine 10 mg', generic: 'cetirizine', mrpPaise: 3000, gstBp: 1200, form: 'tab', scheduleClass: 'OTC', defaults: { dose: '1 tab', route: 'oral', frequency: 'at night', durationDays: 7 } },
+  { name: 'Mometasone 0.1% cream', generic: 'mometasone', mrpPaise: 11000, gstBp: 1200, form: 'cream', scheduleClass: 'H', defaults: { route: 'topical', frequency: 'once daily', durationDays: 14 } },
+  { name: 'Ketoconazole 2% cream', generic: 'ketoconazole', mrpPaise: 12500, gstBp: 1200, form: 'cream', scheduleClass: 'H', defaults: { route: 'topical', frequency: 'twice daily', durationDays: 21 } },
   { name: 'Terbinafine 250 mg', generic: 'terbinafine', mrpPaise: 16500, gstBp: 1200, form: 'tab', scheduleClass: 'H', defaults: { dose: '1 tab', route: 'oral', frequency: 'once daily', durationDays: 14 } },
-  { name: 'Sunscreen SPF 50', mrpPaise: 45000, gstBp: 1800, form: 'lotion', scheduleClass: 'OTC', defaults: { route: 'topical', frequency: 'morning, reapply 3-hourly', durationDays: 90 } },
-  { name: 'Moisturiser (ceramide)', mrpPaise: 38000, gstBp: 1800, form: 'cream', scheduleClass: 'OTC', defaults: { route: 'topical', frequency: 'twice daily', durationDays: 90 } },
+  { name: 'Sunscreen SPF 50', noAllergyGroup: true, mrpPaise: 45000, gstBp: 1800, form: 'lotion', scheduleClass: 'OTC', defaults: { route: 'topical', frequency: 'morning, reapply 3-hourly', durationDays: 90 } },
+  { name: 'Moisturiser (ceramide)', noAllergyGroup: true, mrpPaise: 38000, gstBp: 1800, form: 'cream', scheduleClass: 'OTC', defaults: { route: 'topical', frequency: 'twice daily', durationDays: 90 } },
 ];
 const DERM_PROCEDURES = [
   { name: 'Chemical peel', typicalMinutes: 30, pricePaise: 250000, typicalSittings: 6, requiredCapability: 'procedure' },
