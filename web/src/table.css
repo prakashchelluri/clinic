@@ -23,8 +23,13 @@
 .dt-bulk .dt-ghost:hover { border-color: var(--color-paper); }
 .dt-bulk .dt-link { color: var(--color-clay-soft); }
 
-.dt-table { width: 100%; border-collapse: collapse; font-size: 13.5px; font-variant-numeric: tabular-nums; }
-.dt-table th { background: var(--color-surface-2); padding: 10px 12px; border-bottom: 1px solid var(--color-line); text-align: left; font-size: 12.5px; font-weight: 700; letter-spacing: .02em; text-transform: none; color: var(--color-muted); white-space: nowrap; }
+/* the box a long table scrolls in: useFitHeight (ui.tsx) caps its height, so the header stays and only rows move */
+.fit-scroll { overflow: auto; overscroll-behavior: auto; }
+.fit-scroll:focus-visible { outline-offset: -2px; }
+.fit-scroll .table { border-collapse: separate; border-spacing: 0; }
+.fit-scroll .table th { position: sticky; top: 0; z-index: 2; background: var(--color-surface-2); }
+.dt-table { width: 100%; border-collapse: separate; border-spacing: 0; font-size: 13.5px; font-variant-numeric: tabular-nums; }
+.dt-table th { position: sticky; top: 0; z-index: 2; background: var(--color-surface-2); padding: 10px 12px; border-bottom: 1px solid var(--color-line); text-align: left; font-size: 12.5px; font-weight: 700; letter-spacing: .02em; text-transform: none; color: var(--color-muted); white-space: nowrap; }
 .dt-table th button { display: inline-flex; align-items: center; gap: 4px; padding: 0; border: 0; background: none; font: inherit; letter-spacing: inherit; text-transform: inherit; color: inherit; cursor: pointer; }
 .dt-table th button:hover, .dt-table th button.on { color: var(--color-ink); }
 .dt-table td { padding: 9px 12px; border-bottom: 1px solid var(--color-line); vertical-align: middle; }
@@ -34,9 +39,10 @@
 .dt-table tbody tr:hover { background: color-mix(in srgb, var(--color-ink) 3%, transparent); }
 .dt-table tbody tr.sel { background: var(--color-clay-soft); }
 .dt-table .r { text-align: right; }
+.dt-table .c { text-align: center; }
 .dt-table .chk { width: 1%; }
 
-.dt-foot { display: flex; align-items: center; gap: 16px; flex-wrap: wrap; padding: 10px 20px; font-size: 13px; color: var(--color-ink-2); }
+.dt-foot { border-top: 1px solid var(--color-line); display: flex; align-items: center; gap: 16px; flex-wrap: wrap; padding: 10px 20px; font-size: 13px; color: var(--color-ink-2); }
 .dt-foot b { color: var(--color-ink); }
 .dt-select { height: 30px; border-radius: 8px; border: 1px solid var(--color-line-2); background: var(--color-surface); padding: 0 6px; font: inherit; font-weight: 600; color: var(--color-ink); }
 .dt-pg { display: inline-grid; place-items: center; min-width: 30px; height: 30px; padding: 0 6px; box-sizing: border-box; border: 1px solid var(--color-line-2); border-radius: 8px; background: var(--color-surface); font-size: 12.5px; font-weight: 700; color: var(--color-ink-2); cursor: pointer; }
@@ -72,4 +78,4 @@
   .dt-cb { width: 22px; height: 22px; }
 }
 
-@media print { .dt-tool, .dt-foot, .dt > .tabs, .dt-table .chk { display: none; } }
+@media print { .fit-scroll { max-height: none !important; overflow: visible; } .dt-tool, .dt-foot, .dt > .tabs, .dt-table .chk { display: none; } }

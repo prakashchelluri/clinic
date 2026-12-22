@@ -1,10 +1,12 @@
 import type { FastifyInstance, FastifyRequest } from 'fastify';
 import { z } from 'zod';
-import { and, eq, gte, desc, sql, inArray } from 'drizzle-orm';
-import { tenant, appUser, auditLog, patient } from '../db/schema.js';
+import { and, eq, gte, lt, desc, sql, inArray } from 'drizzle-orm';
+import { tenant, appUser, auditLog, patient, clientError } from '../db/schema.js';
 import { route } from '../lib/route.js';
 import { HttpError } from '../lib/auth.js';
-import { securityOf, validIp, ipAllowed, writeAudit, cleanIp } from '../lib/audit.js';
+import { securityOf, validIp, ipAllowed, writeAudit, cleanIp, throttleOnce } from '../lib/audit.js';
+import { scrub, scrubPage } from '../lib/scrub.js';
+import { listen } from '../lib/live.js';
 
 // superadmin counts only on the CUBOTT platform; inside a clinic it is just a name nobody can be given
 const platformAdmin = (req: FastifyRequest) => req.ctx.tenantKind === 'platform' && req.ctx.roles.includes('superadmin');
@@ -20,7 +22,31 @@ const SecurityIn = z.object({
   away: z.boolean().optional(), // the owner says this computer is not at the clinic (turning the lock on from home)
 });
 
+const ProblemIn = z.object({ kind: z.enum(['crash', 'slow']), page: z.string().max(300), message: z.string().max(1000), stack: z.string().max(4000).optional(), ms: z.number().int().min(0).max(600_000).optional() });
+
 export function securityRoutes(app: FastifyInstance) {
+  /** One quiet connection per open screen: says only that something was saved (lib/live.ts). Signing in is checked like any request. */
+  app.get('/live', (req, reply) => {
+    reply.hijack();
+    reply.raw.writeHead(200, { 'content-type': 'text/event-stream', 'cache-control': 'no-store', connection: 'keep-alive', 'x-accel-buffering': 'no' });
+    listen(req.ctx.tenantId, reply.raw);
+  });
+  /** A screen broke or crawled in someone's browser. Kept 30 days, scrubbed again here, the same problem once in ten minutes per person. */
+  route(app, 'post', '/client-errors', null, async (req, tx) => {
+    req.audited = true;
+    const b = ProblemIn.parse(req.body); const t = req.ctx.tenantId; const page = scrubPage(b.page); const message = scrub(b.message).slice(0, 300);
+    if (!throttleOnce(`problem|${req.ctx.userId}|${b.kind}|${page}|${message}`, 10 * 60_000)) return { ok: true };
+    await tx.delete(clientError).where(and(eq(clientError.tenantId, t), lt(clientError.createdAt, sql`now() - interval '30 days'`)));
+    await tx.insert(clientError).values({ tenantId: t, kind: b.kind, page, message, stack: b.stack ? scrub(b.stack).slice(0, 2000) : null, ms: b.ms ?? null, role: req.ctx.role, browser: String(req.headers['user-agent'] ?? '').slice(0, 200) });
+    return { ok: true };
+  });
+  /** The same problem is one line, with how often and when last. */
+  route(app, 'get', '/client-errors', null, async (req, tx) => {
+    if (!canAudit(req)) throw new HttpError(403, 'FORBIDDEN:owner');
+    const rows = await tx.select({ kind: clientError.kind, page: clientError.page, message: clientError.message, times: sql<number>`count(*)::int`, lastAt: sql<string>`max(${clientError.createdAt})`, slowestMs: sql<number | null>`max(${clientError.ms})::int`, roles: sql<string[]>`array_agg(distinct ${clientError.role})` })
+      .from(clientError).where(eq(clientError.tenantId, req.ctx.tenantId)).groupBy(clientError.kind, clientError.page, clientError.message).orderBy(sql`max(${clientError.createdAt}) desc`).limit(200);
+    return { rows };
+  });
   /** Privacy & access: settings, this computer's address, team members, and staff who were stopped from new addresses. Owner only. */
   route(app, 'get', '/security', null, async (req, tx) => {
     if (!isOwner(req)) throw new HttpError(403, 'FORBIDDEN:owner');

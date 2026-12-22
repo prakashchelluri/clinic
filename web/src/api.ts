@@ -1,5 +1,7 @@
 import { MutationCache, QueryClient, useQuery } from '@tanstack/react-query';
+import { scrubPage } from '../../src/lib/scrub';
 import { toast, fmtTime } from './ui';
+import { reportProblem } from './clientErrors';
 import { OFFLINE_MSG, clearOfflineCache, markReachable, startOfflineCache } from './offline';
 
 // Writes are never held back and replayed later (networkMode 'always'): offline they fail at once and say so.
@@ -13,13 +15,22 @@ export const NO_WHATSAPP = 'Not sent: the patient asked for no WhatsApp — prin
 
 export class ApiError extends Error { constructor(public status: number, public body: any) { super(body?.code ?? `HTTP ${status}`); } }
 
+const SLOW = /^\/(analytics|reports?|report-files|accounts|finance|dev|platform|audit)|import|export/;
 export async function api<T = any>(method: string, url: string, body?: unknown): Promise<T> {
-  let r: Response;
-  try { r = await fetch('/api' + url, { method, headers: body ? { 'content-type': 'application/json' } : undefined, body: body ? JSON.stringify(body) : undefined, credentials: 'same-origin' }); }
-  catch { markReachable(false); throw new ApiError(0, { code: 'OFFLINE' }); } // no answer at all: the internet or the server is down
+  let r: Response; const sent = body ? JSON.stringify(body) : undefined;
+  // A connection that hangs must end: 15 s to read, 30 s to save; longer for big reports, sample data and photos going up on a slow line.
+  const limit = SLOW.test(url) || (sent?.length ?? 0) > 200_000 ? 120_000 : method === 'GET' ? 15_000 : 30_000;
+  const late = () => new ApiError(0, { code: method === 'GET' ? 'TIMEOUT' : 'TIMEOUT_SAVE' }); // a save may have landed: the message says to check
+  const t0 = performance.now(); const slow = () => { const ms = Math.round(performance.now() - t0); if (ms > 8000 && !SLOW.test(url) && !document.hidden) reportProblem('slow', `${method} ${scrubPage(url)}`, { ms }); };
+  try { r = await fetch('/api' + url, { method, headers: sent ? { 'content-type': 'application/json' } : undefined, body: sent, credentials: 'same-origin', signal: AbortSignal.timeout(limit) }); }
+  catch (e) {
+    if ((e as Error)?.name === 'TimeoutError') { slow(); throw late(); }
+    markReachable(false); throw new ApiError(0, { code: 'OFFLINE' });
+  } // no answer at all: the internet or the server is down
   markReachable(true);
   if (r.status === 204) return undefined as T;
-  const data = await r.json().catch(() => ({}));
+  const data = await r.json().catch((e) => { if (e?.name === 'TimeoutError') throw late(); return {}; });
+  slow();
   if (!r.ok) {
     if (r.status === 401) toLogin();
     // Outside the clinic's internet: the sign-in page explains it.
@@ -103,6 +114,8 @@ const MESSAGES: Record<string, string> = {
   BAD_REQUEST: 'That request was not understood.',
   UNAUTHENTICATED: 'Please sign in again.',
   OFFLINE: OFFLINE_MSG,
+  TIMEOUT: 'The server is taking too long to answer. Try again.',
+  TIMEOUT_SAVE: 'No answer from the server, so this may or may not have been saved. Check the list before you try again.',
   CONSENT_NEEDED: 'No consent is on file for this procedure. Have the patient sign first, on the tablet or on the paper form.',
   CONSENT_DOCUMENT_KEPT: 'A signed consent is kept as the record of what was agreed. It cannot be deleted.',
   CONSENT_NOT_FOR_PATIENT: 'That signature belongs to another patient. Ask the patient to sign again.',

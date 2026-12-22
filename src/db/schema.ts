@@ -89,6 +89,8 @@ export const medicine = pgTable('medicine', {
   leafletUrl: text('leaflet_url'),   // "how to apply" sheet sent on WhatsApp with the prescription
   active: boolean('active').notNull().default(true), // an inactive medicine is not offered on new prescriptions
   generic: text('generic'),          // the molecule (amoxicillin + clavulanate for Augmentin): safety checks match it, not only the brand
+  barcode: text('barcode'),          // the number under the pack's barcode: scanned at the counter to find the medicine
+  noAllergyGroup: boolean('no_allergy_group').notNull().default(false), // someone confirmed there is no drug in it to check (sunscreen, soap)
   allergyClass: text('allergy_class'), // penicillin, tetracycline, sulfa, retinoid…: an allergy to the class catches every brand in it
 });
 
@@ -851,3 +853,9 @@ export type FormField = {
 /** products: a procedure form's usual pharmacy items, asked for when a session starts. */
 export type FormSchema = { sections: { key: string; title: string; fields: FormField[] }[]; products?: { medicineId: string; name: string; qty: number }[] };
 
+/** A screen that broke, or was very slow, in someone's browser: what and where. Never patient details: ids are stripped before it is sent. */
+export const clientError = pgTable('client_error', {
+  ...tenantCols,
+  page: text('page').notNull(), kind: text('kind').notNull(), // crash | request | slow
+  message: text('message').notNull(), stack: text('stack'), role: text('role'), browser: text('browser'), ms: integer('ms'),
+}, (t) => [index('client_error_t').on(t.tenantId, t.createdAt)]);

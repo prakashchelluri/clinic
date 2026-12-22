@@ -1,14 +1,16 @@
-import { Component, useEffect, useState, type ReactNode } from 'react';
+import { Component, Suspense, useEffect, useState, type ReactNode } from 'react';
 import { Link, Navigate, Outlet, useLocation, useNavigate, useSearchParams } from 'react-router';
 import { useQuery } from '@tanstack/react-query';
 import { useMe, useConfig, post, get, patch, qc, ApiError, clearOfflineCache } from './api';
 import { useOffline } from './offline';
-import { Avatar, Icon, NoAccess, ToastHost, useScrollLock, useOnline, PageSearchCtx, revealTheme } from './ui';
+import { Avatar, Icon, NoAccess, ToastHost, useScrollLock, useOnline, PageSearchCtx, Skeleton, revealTheme } from './ui';
 import { PaidHost } from './paid';
 import { CommandPalette, createActions } from './palette';
 import { ScheduleProcedure } from './pages/Worklist';
 import { NewBooking } from './pages/Booking';
-import { settingsTopic } from './pages/Settings';
+import { settingsTopic } from './settingsTabs';
+import { useLive } from './live';
+import { reportProblem } from './clientErrors';
 import { refreshBookings } from './apptDrawer';
 import { PrintHost } from './printPreview';
 import { FirstPassword } from './firstPassword';
@@ -114,7 +116,7 @@ function Sidebar({ items, active, clinic, me, roles, badges = {}, onSignOut, onN
 class PageError extends Component<{ children: ReactNode }, { err: boolean }> {
   state = { err: false };
   static getDerivedStateFromError() { return { err: true }; }
-  componentDidCatch(e: unknown) { console.error(e); }
+  componentDidCatch(e: any) { console.error(e); reportProblem('crash', String(e?.message ?? e), { stack: e?.stack }); }
   render() {
     if (!this.state.err) return this.props.children;
     return <div className="card mx-auto mt-10 max-w-md space-y-3 text-center" role="alert"><div className="font-semibold">Something went wrong on this page.</div><div className="text-sm text-muted">Nothing you saved is lost. Reload, or open another page from the menu.</div><button className="btn btn-primary" onClick={() => location.reload()}>Reload</button></div>;
@@ -146,6 +148,7 @@ export function App() {
   // with no choice saved yet, a tablet-width screen starts with icons only so the page gets the room
   const [collapsed, setCollapsed] = useState(() => { try { const v = localStorage.getItem('side.collapsed'); return v === null ? window.innerWidth < 1280 : v === '1'; } catch { return false; } });
   const toggleSide = () => { const n = !collapsed; setCollapsed(n); try { localStorage.setItem('side.collapsed', n ? '1' : '0'); } catch { /* storage blocked */ } };
+  useLive(!!me.data && !me.data.mustChangePassword && !platform);
   const online = useOnline(); const offlineAt = useOffline();
   // menu badges (a hook: above the early returns), under the Calls list's own key so logging a call refreshes them too
   const counts = useQuery({ queryKey: ['followups', 'menu'], queryFn: () => get('/followups/menu-counts'), enabled: c('worklist.read') && !platform, refetchInterval: 30000 });
@@ -216,6 +219,7 @@ export function App() {
 
   return (
     <div className={fit ? 'min-h-dvh md:h-dvh md:overflow-hidden' : 'min-h-dvh'}>
+      <a href="#main" className="skip-link no-print" onClick={(e) => { e.preventDefault(); document.getElementById('main')?.focus(); }}>Skip to the page</a>
       <div className="app-orbs no-print" aria-hidden="true"><i /><i /><i /></div>
       {/* one top row across the whole screen: the Cubott logo over the menu, the clinic, where you are, and the few app actions.
           A page's search lives with its own table, not up here. */}
@@ -259,7 +263,7 @@ export function App() {
         {offlineAt !== null && <div role="status" className="no-print sticky top-[64px] z-30 bg-amber-soft px-4 py-1.5 text-center text-[13px] font-semibold text-amber md:px-7">Offline{offlineAt ? ` · showing what was loaded at ${offlineAt}` : ''}. Nothing you change is saved until the internet is back.</div>}
 
         <div className={`mx-auto w-full px-4 py-4 md:px-7 md:py-5 ${loc.pathname.startsWith('/encounter') || WIDE.test(loc.pathname) ? 'max-w-none' : 'max-w-[1520px]'} ${fit ? 'md:flex md:min-h-0 md:flex-1 md:flex-col' : 'pb-16'}`}>
-          <main key={loc.pathname.split('/')[1]} className={`page ${fit ? 'md:flex-1 md:min-h-0 md:flex md:flex-col' : ''}`}>{blocked ? <NoAccess what={pageRule?.label} /> : <PageSearchCtx.Provider value={setPageSearch}><PageError key={loc.pathname}><Outlet context={{ me: me.data, perms, cfg: cfg.data }} /></PageError></PageSearchCtx.Provider>}</main>
+          <main id="main" tabIndex={-1} key={loc.pathname.split('/')[1]} className={`page ${fit ? 'md:flex-1 md:min-h-0 md:flex md:flex-col' : ''}`}>{blocked ? <NoAccess what={pageRule?.label} /> : <PageSearchCtx.Provider value={setPageSearch}><PageError key={loc.pathname}><Suspense fallback={<Skeleton rows={6} />}><Outlet context={{ me: me.data, perms, cfg: cfg.data }} /></Suspense></PageError></PageSearchCtx.Provider>}</main>
         </div>
       </div>
       <PrintHost />

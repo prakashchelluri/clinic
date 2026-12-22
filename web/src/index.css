@@ -17,7 +17,8 @@
   --color-ink-2: #3F3F46;
   --color-muted: #656570;      /* 5.8:1 on white, 5.2:1 on the pale tints (AA) */
   --color-line: #E4E4E7;
-  --color-line-2: #D4D4D8;     /* the border on inputs and buttons */
+  --color-line-2: #D4D4D8;     /* the border on buttons and sheets */
+  --color-control: #8E8E99;    /* the border on anything you type in: 3.2:1 on white (WCAG asks 3:1) */
 
   --color-clay: #4F46E5;       /* the one action: indigo */
   --color-clay-2: #4338CA;
@@ -51,8 +52,8 @@ html { font-family: var(--font-sans); background: var(--color-paper); color: var
 /* Dark: the same tokens with other values. Each user picks it in the top bar; the print sheet stays white. */
 html[data-theme="dark"] { color-scheme: dark;
   --color-paper: #09090B; --color-paper-2: #1C1C20; --color-surface: #111113; --color-surface-2: #18181B; --color-field: #141417;
-  --color-ink: #FAFAFA; --color-ink-2: #D4D4D8; --color-muted: #A1A1AA; --color-line: #232327; --color-line-2: #3F3F46;
-  --color-clay: #6366F1; --color-clay-2: #818CF8; --color-clay-soft: #1E1B4B; --color-clay-ink: #A5B4FC; --color-clay-line: #3730A3; --color-brand: #6366F1;
+  --color-ink: #FAFAFA; --color-ink-2: #D4D4D8; --color-muted: #A1A1AA; --color-line: #232327; --color-line-2: #3F3F46; --color-control: #6B6B75;
+  --color-clay: #5558E0; --color-clay-2: #818CF8; --color-clay-soft: #1E1B4B; --color-clay-ink: #A5B4FC; --color-clay-line: #3730A3; --color-brand: #6366F1;
   --color-sage: #4ADE80; --color-sage-soft: #052E16; --color-amber: #FBBF24; --color-amber-soft: #2A1F05; --color-rose: #F87171; --color-rose-soft: #2A0F0F; --color-sky: #38BDF8; --color-sky-soft: #082F49;
   --color-sidebar: #09090B; --color-nav-active: #FAFAFA;
   --color-tile-1: #1E1B4B; --color-tile-2: #2A1F05; --color-tile-3: #082F49; --color-tile-4: #2A0F0F; --color-tile-5: #1C1C20;
@@ -162,7 +163,7 @@ h1 { letter-spacing: -0.022em; }
   .btn-ink { @apply bg-nav-active; color: var(--color-paper); box-shadow: none; } .btn-ink:hover { @apply bg-ink-2; }
 
   /* Inputs: white, a hairline ring, a black ring on focus */
-  .input { @apply w-full rounded-[6px] border-0 bg-field px-3 py-2 text-[14px] text-ink placeholder:text-muted; min-height: 36px; box-shadow: inset 0 0 0 1px var(--color-line-2), 0 1px 2px rgba(9,9,11,.04);
+  .input { @apply w-full rounded-[6px] border-0 bg-field px-3 py-2 text-[14px] text-ink placeholder:text-muted; min-height: 36px; box-shadow: inset 0 0 0 1px var(--color-control), 0 1px 2px rgba(9,9,11,.04);
     transition: box-shadow 0.15s var(--ease), background-color 0.15s var(--ease); }
   .input:hover { box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--color-ink) 30%, transparent); }
   .input:focus { @apply outline-none; box-shadow: inset 0 0 0 1px var(--color-clay), 0 0 0 4px color-mix(in srgb, var(--color-clay) 16%, transparent); }
@@ -229,6 +230,17 @@ h1 { letter-spacing: -0.022em; }
   .seg-sm { @apply rounded-[8px] p-[2px]; }
   .seg-pill { @apply absolute z-0 rounded-[6px] bg-field; top: 3px; bottom: 3px; box-shadow: 0 1px 3px rgba(16, 24, 40, 0.12), 0 0 0 1px rgba(16, 24, 40, 0.04); transition: left 0.25s var(--ease), width 0.25s var(--ease), top 0.25s var(--ease); }
 
+  /* Figure cards (Stat in ui.tsx) */
+  .stats { @apply grid grid-cols-2 gap-3; }
+  @media (min-width: 1024px) { .stats { grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); } }
+  .stat { @apply flex items-start gap-3 !p-4; }
+  .stat-ic { @apply grid h-10 w-10 shrink-0 place-items-center rounded-[10px] bg-paper-2 text-ink-2; }
+  .stat-clay { @apply bg-clay-soft text-clay-ink; } .stat-sage { @apply bg-sage-soft text-sage; } .stat-amber { @apply bg-amber-soft text-amber; } .stat-rose { @apply bg-rose-soft text-rose; } .stat-sky { @apply bg-sky-soft text-sky; }
+  .stat-v { font-size: 24px; line-height: 1.25; font-weight: 600; letter-spacing: -0.02em; font-variant-numeric: tabular-nums; overflow-wrap: anywhere; }
+  .stat-pill { @apply inline-flex rounded-[5px] bg-paper-2 px-1.5 py-px font-semibold text-ink-2; }
+  .stat-pill-good { @apply bg-sage-soft text-sage; } .stat-pill-bad { @apply bg-rose-soft text-rose; } .stat-pill-warn { @apply bg-amber-soft text-amber; }
+  .stat-on { box-shadow: inset 0 0 0 1.5px var(--color-clay); }
+
   .row { @apply flex items-center gap-3 px-5 py-3 border-t border-line first:border-t-0; min-height: 56px; transition: background-color 0.12s var(--ease); }
   .row:hover { background: var(--color-surface-2); }
 
@@ -238,7 +250,6 @@ h1 { letter-spacing: -0.022em; }
   .table { @apply w-full text-[13.5px]; font-variant-numeric: tabular-nums; }
   .table th { @apply text-left text-[12px] font-medium text-muted px-4 py-2.5 border-b border-line whitespace-nowrap bg-transparent; }
   .table td { @apply px-4 py-[9px] border-b border-line align-middle; }
-  .table.sticky-head th { position: sticky; top: 0; z-index: 2; background: var(--color-surface); }
   .table tbody tr { transition: background-color 0.12s var(--ease); }
   .table tbody tr:hover { background: var(--color-surface-2); }
   .table tr:last-child td { @apply border-b-0; }
@@ -490,3 +501,10 @@ label:has(> input[type="checkbox"]:not(:disabled)), label:has(> input[type="radi
 @media (pointer: coarse) { input[type="checkbox"]:not(.sr-only):not(.peer), input[type="radio"]:not(.sr-only):not(.peer) { width: 20px; height: 20px; } }
 /* a long dropdown’s closed box: looks like the short one */
 .select-btn { text-align: left; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; padding-right: 30px !important; background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='16' height='16' fill='none' stroke='%23667085' stroke-width='1.8' stroke-linecap='round'%3E%3Cpath d='m4 6 4 4 4-4'/%3E%3C/svg%3E"); background-repeat: no-repeat; background-position: right 8px center; cursor: pointer; }
+
+/* dark: indigo as text needs the lighter step (6.3:1); the darker one is for white-on-indigo buttons (5.4:1) */
+html[data-theme="dark"] .text-clay, html[data-theme="dark"] .dt-link { color: var(--color-clay-2); }
+
+/* the first Tab stop: jump past the menu */
+.skip-link { position: fixed; left: 12px; top: -60px; z-index: 60; padding: 10px 16px; border-radius: 8px; background: var(--color-ink); color: var(--color-paper); font-weight: 600; }
+.skip-link:focus { top: 12px; }

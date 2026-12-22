@@ -5,35 +5,52 @@ import { BrowserRouter, Routes, Route } from 'react-router';
 import './index.css';
 import './glass.css';
 import { qc } from './api';
+import { watchProblems } from './clientErrors';
 import { App, Home } from './App';
 import { Dashboard } from './pages/Dashboard';
 import { Login } from './pages/Login';
 
 import { Navigate } from 'react-router';
-import { Patients } from './pages/Patients';
-import { Encounter } from './pages/Encounter';
-import { Worklist } from './pages/Worklist';
-import { Reports } from './pages/Reports';
-import { TestReports } from './pages/TestReports';
-import { Calls } from './pages/Followups';
-import { Inbox } from './pages/Inbox';
-import { Help } from './pages/Help';
-import { Clinic } from './pages/Clinic';
 import { PrintRx } from './pages/PrintRx';
-import { Pharmacy, InventoryPage } from './pages/Pharmacy';
-import { Settings } from './pages/Settings';
-import { Platform } from './pages/Platform';
-import { AuditLog } from './pages/Privacy';
-import { Expenses } from './pages/Expenses';
-import { Accounts } from './pages/Accounts';
-import { Billing } from './billing';
-import { ProcFormBuilder } from './pages/ProcFormBuilder';
-import { ProcSessionPage } from './pages/ProcSession';
 
 import { PatientLink } from './pages/PatientLink';
 import { Display } from './pages/Display';
 import { NotFound } from './ui';
 import { useLocation, useParams } from 'react-router';
+
+/** Pages load when first opened, so sign-in and the calendar come up fast. Once the app is idle the rest are fetched too:
+ *  every page still opens with no internet, as before. */
+const loaders: (() => Promise<unknown>)[] = [];
+function page(load: () => Promise<React.ComponentType<any>>) { loaders.push(load); return React.lazy(() => load().then((c) => ({ default: c }))); }
+const Patients = page(() => import('./pages/Patients').then((m) => m.Patients));
+const Encounter = page(() => import('./pages/Encounter').then((m) => m.Encounter));
+const Worklist = page(() => import('./pages/Worklist').then((m) => m.Worklist));
+const Reports = page(() => import('./pages/Reports').then((m) => m.Reports));
+const TestReports = page(() => import('./pages/TestReports').then((m) => m.TestReports));
+const Calls = page(() => import('./pages/Followups').then((m) => m.Calls));
+const Inbox = page(() => import('./pages/Inbox').then((m) => m.Inbox));
+const Help = page(() => import('./pages/Help').then((m) => m.Help));
+const Clinic = page(() => import('./pages/Clinic').then((m) => m.Clinic));
+const Settings = page(() => import('./pages/Settings').then((m) => m.Settings));
+const Platform = page(() => import('./pages/Platform').then((m) => m.Platform));
+const AuditLog = page(() => import('./pages/Privacy').then((m) => m.AuditLog));
+const Expenses = page(() => import('./pages/Expenses').then((m) => m.Expenses));
+const Accounts = page(() => import('./pages/Accounts').then((m) => m.Accounts));
+const ProcFormBuilder = page(() => import('./pages/ProcFormBuilder').then((m) => m.ProcFormBuilder));
+const ProcSessionPage = page(() => import('./pages/ProcSession').then((m) => m.ProcSessionPage));
+const Pharmacy = page(() => import('./pages/Pharmacy').then((m) => m.Pharmacy));
+const InventoryPage = page(() => import('./pages/Pharmacy').then((m) => m.InventoryPage));
+const Billing = page(() => import('./billing').then((m) => m.Billing));
+const fetchRest = async () => { for (const l of loaders) await l().catch(() => {}); };
+window.addEventListener('load', () => setTimeout(fetchRest, 4000));
+// A new version was put live while this tab was open, so its old page files are gone: save what is open and load the new version, once.
+window.addEventListener('vite:preloadError', (e) => {
+  const last = Number(sessionStorage.getItem('reloaded-at') ?? 0);
+  if (!navigator.onLine || Date.now() - last < 60_000) return;
+  e.preventDefault(); sessionStorage.setItem('reloaded-at', String(Date.now()));
+  window.dispatchEvent(new Event('app:save-now')); setTimeout(() => location.reload(), 800);
+});
+watchProblems();
 
 /** A fresh pad per patient: keyed on the id, nothing from patient A's pad can carry over (or autosave) into patient B's. */
 function EncounterById() { return <Encounter key={useParams().id} />; }

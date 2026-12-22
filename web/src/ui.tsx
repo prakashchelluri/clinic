@@ -112,13 +112,77 @@ export const Skeleton = ({ rows = 3 }: { rows?: number }) => (
   <div className="p-4 space-y-3">{Array.from({ length: rows }).map((_, i) => <div key={i} className="skeleton h-10" style={{ width: `${92 - i * 9}%` }} />)}</div>
 );
 
-export function Stat({ label, value, sub, tone = '', delay = 0 }: { label: string; value: ReactNode; sub?: ReactNode; tone?: '' | 'clay' | 'sage'; delay?: number }) {
+export type StatTone = '' | 'clay' | 'sage' | 'amber' | 'rose' | 'sky';
+/** The app's one figure card: a tinted icon, what it is, the number, and a line under it (a small pill, then a few words).
+ *  `tone` tints the icon and means something (amber: look at it, rose: act on it). `trend.tone` says good or bad, not up or down.
+ *  A figure that could not be loaded shows a dash and says so, never 0. With onClick the whole card is a button. */
+export function Stat({ icon, label, value, trend, sub, tone = '', state, onClick, on, delay = 0 }: {
+  icon: string; label: string; value: ReactNode; trend?: { text: ReactNode; tone?: 'good' | 'bad' | 'warn' | '' }; sub?: ReactNode; tone?: StatTone;
+  state?: 'loading' | 'error'; onClick?: () => void; on?: boolean; delay?: number;
+}) {
+  const body = <>
+    <span className={`stat-ic ${tone ? `stat-${tone}` : ''}`} aria-hidden="true"><Icon name={icon} className="h-5 w-5" /></span>
+    <span className="min-w-0 flex-1">
+      <span className="block text-[13px] font-medium text-muted">{label}</span>
+      <span className="stat-v block">{state === 'loading' ? <span className="skeleton inline-block h-6 w-20 align-middle" /> : state === 'error' ? '—' : value}</span>
+      {state === 'error' ? <span className="block text-xs text-rose">Couldn't load</span> : (trend || sub) && <span className="mt-1 flex flex-wrap items-center gap-x-1.5 gap-y-1 text-xs text-muted">
+        {trend && <span className={`stat-pill ${trend.tone ? `stat-pill-${trend.tone}` : ''}`}>{trend.text}</span>}{sub && <span className="min-w-0">{sub}</span>}</span>}
+    </span>
+  </>;
+  const cls = `card stat anim-fade-up ${on ? 'stat-on' : ''}`; const style = { animationDelay: `${delay}ms` };
+  return onClick ? <button type="button" className={`${cls} card-hover text-left`} style={style} aria-pressed={on} onClick={onClick}>{body}</button> : <div className={cls} style={style}>{body}</div>;
+}
+/** The row the figure cards sit in: up to five, equal widths, two across on a phone. */
+export const Stats = ({ children, className = '' }: { children: ReactNode; className?: string }) => <div className={`stats ${className}`}>{children}</div>;
+
+/** A request failed: say so and offer Retry. Never let a failure read as "nothing here". */
+export function LoadError({ what = 'this', onRetry, className = '' }: { what?: string; onRetry: () => void; className?: string }) {
   return (
-    <div className="card anim-fade-up" style={{ animationDelay: `${delay}ms` }}>
-      <div className="text-[13px] font-medium text-muted">{label}</div>
-      <div className={`serif text-[26px] leading-none mt-2 ${tone === 'clay' ? 'text-clay' : tone === 'sage' ? 'text-sage' : 'text-ink'}`}>{value}</div>
-      {sub && <div className="text-xs text-muted mt-2.5">{sub}</div>}
+    <div role="alert" className={`flex flex-wrap items-center justify-center gap-3 px-4 py-6 text-center text-[13.5px] font-medium text-ink-2 ${className}`}>
+      <span>Couldn't load {what}. Check the internet and try again.</span><button type="button" className="btn btn-sm" onClick={onRetry}>Retry</button>
     </div>
+  );
+}
+
+/** Keeps a long table inside the window: only its rows scroll, the page's title, figures and pager stay where they are.
+ *  Measured, not a fixed calc(): what sits above a table differs per page and wraps to more lines on a small laptop.
+ *  On a phone (rows are cards) and on a window too short for it, the page scrolls as usual. */
+export function useFitHeight<E extends HTMLElement>() {
+  const ref = useRef<E>(null);
+  useLayoutEffect(() => {
+    const el = ref.current; if (!el || el.closest('[role="dialog"]')) return; // a drawer or popup scrolls by itself
+    const fit = () => {
+      const top = el.scrollTop; el.style.maxHeight = '';
+      const page = document.documentElement; let h = '';
+      if (window.innerWidth >= 768 && page.scrollHeight > window.innerHeight) {
+        const room = window.innerHeight - (page.scrollHeight - el.offsetHeight);
+        if (el.offsetHeight > 260) h = `${Math.max(260, room)}px`;
+      }
+      el.style.maxHeight = h; el.scrollTop = top;
+    };
+    fit();
+    // the page grew or shrank around the table (figures arrived, a filter row wrapped, the window changed)
+    let raf = 0; const later = () => { cancelAnimationFrame(raf); raf = requestAnimationFrame(fit); };
+    const ro = new ResizeObserver(later); ro.observe(document.body); if (el.firstElementChild) ro.observe(el.firstElementChild);
+    window.addEventListener('resize', later);
+    return () => { cancelAnimationFrame(raf); ro.disconnect(); window.removeEventListener('resize', later); };
+  });
+  return ref;
+}
+/** Wraps a plain `<table className="table">` that can get long: fixed header, rows scroll. Lists people search or page through use DataTable. */
+export function TableScroll({ label, children, className = '' }: { label: string; children: ReactNode; className?: string }) {
+  const ref = useFitHeight<HTMLDivElement>();
+  return <div ref={ref} className={`fit-scroll ${className}`} tabIndex={0} role="region" aria-label={label}>{children}</div>;
+}
+/** The app's search box, for a list that keeps its own text. A page's main list uses PageSearchBox (the text lives in the address). */
+export function SearchInput({ value, onChange, placeholder, className = '', autoFocus, onKeyDown, inputRef }: { value: string; onChange: (v: string) => void; placeholder: string; className?: string; autoFocus?: boolean; onKeyDown?: (e: React.KeyboardEvent<HTMLInputElement>) => void; inputRef?: RefObject<HTMLInputElement | null> }) {
+  return (
+    <label className={`toppill !font-medium ${className}`}>
+      <Icon name="search" className="h-4 w-4 shrink-0 text-muted" />
+      <input ref={inputRef} type="text" role="searchbox" autoFocus={autoFocus} aria-label={placeholder} className="min-w-0 flex-1 bg-transparent text-ink outline-none placeholder:text-muted" placeholder={placeholder} value={value} onChange={(e) => onChange(e.target.value)}
+        onKeyDown={(e) => { if (e.key === 'Escape' && value) { e.stopPropagation(); onChange(''); return; } onKeyDown?.(e); }} />
+      {value && <button type="button" className="text-muted hover:text-ink" aria-label="Clear the search" onClick={() => onChange('')}><Icon name="x" className="h-3.5 w-3.5" /></button>}
+    </label>
   );
 }
 

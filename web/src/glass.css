@@ -29,13 +29,11 @@ body { background: transparent; }
 
 /* the shell: the sidebar and the top bar are glass too */
 aside.bg-sidebar { background: var(--color-sidebar); box-shadow: inset -1px 0 0 var(--color-line) !important; }
-.app-top { background: color-mix(in srgb, var(--color-surface) 92%, transparent) !important; }
+.app-top { background: var(--color-surface) !important; } /* solid: rows used to show through it */
 
 /* panels: one sheet of glass each (the blur is paid per panel, never per row) */
 .card, .card-flat, .glass, .dark-card { background: var(--g-glass); -webkit-backdrop-filter: var(--g-blur); backdrop-filter: var(--g-blur); box-shadow: var(--g-shadow); }
 .card-hover:hover { background: var(--g-glass-strong); }
-/* a header that sticks inside a glass table needs a solid backing to read over the rows under it */
-.table.sticky-head th { background: var(--g-glass-strong); -webkit-backdrop-filter: var(--g-blur); backdrop-filter: var(--g-blur); }
 .table tbody tr:hover, .row:hover { background: color-mix(in srgb, var(--color-ink) 4%, transparent); }
 
 /* quiet controls sit on the glass instead of on white */
@@ -55,8 +53,8 @@ html[data-theme="dark"] .seg-pill { background: #2A303B; }
 /* people who ask for less transparency get solid panels and no blur */
 @media (prefers-reduced-transparency: reduce) {
   .app-orbs { display: none; }
-  .card, .card-flat, .glass, .dark-card, aside.bg-sidebar, .table.sticky-head th, .modal-back, .app-top { -webkit-backdrop-filter: none !important; backdrop-filter: none !important; }
-  .card, .card-flat, .glass, .dark-card, .table.sticky-head th { background: var(--color-surface); }
+  .card, .card-flat, .glass, .dark-card, aside.bg-sidebar, .modal-back, .app-top { -webkit-backdrop-filter: none !important; backdrop-filter: none !important; }
+  .card, .card-flat, .glass, .dark-card { background: var(--color-surface); }
   aside.bg-sidebar { background: var(--color-sidebar); }
   .app-top { background: var(--color-paper) !important; }
 }

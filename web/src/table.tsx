@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { useSearchParams } from 'react-router';
-import { Floating, Icon, PageSearchBox, Skeleton, Tabs, usePageSearch } from './ui';
+import { Floating, Icon, PageSearchBox, Skeleton, Tabs, useFitHeight, usePageSearch } from './ui';
 import { listOut, qc, useMe } from './api';
 import './table.css';
 
@@ -8,7 +8,7 @@ import './table.css';
 export type Col<T> = {
   key: string; label: string; cell: (r: T) => ReactNode;
   sort?: (r: T) => string | number; csv?: (r: T) => string | number | null | undefined;
-  align?: 'right'; className?: string; hideOnPhone?: boolean; fixed?: boolean; // fixed: never offered in Columns
+  align?: 'right' | 'center'; className?: string; hideOnPhone?: boolean; fixed?: boolean; // fixed: never offered in Columns
 };
 /** A filter: options[0] means "no filter"; `initial` is where it starts (and where Reset returns).
  *  Without `test` the server applies it: the page reads the value with filterValue() and fetches; the menu then shows no counts. */
@@ -17,7 +17,8 @@ export type FilterDef<T> = { key: string; label: string; icon?: string; options:
 export type ToggleDef<T> = { key: string; label: string; hides: (r: T) => boolean };
 
 type Props<T> = {
-  id: string; rows: T[]; rowKey: (r: T) => string; columns: Col<T>[];
+  id: string; label?: string; rows: T[]; // label: what the list is, for screen readers
+  rowKey: (r: T) => string; columns: Col<T>[];
   filters?: FilterDef<T>[]; toggles?: ToggleDef<T>[];
   search?: { placeholder: string; text?: (r: T) => (string | null | undefined)[] }; // no text: the page searches on the server
   onRow?: (r: T) => void; selected?: string | null; // a click on the row (not on its buttons); the row shown open beside the table
@@ -103,6 +104,8 @@ export function DataTable<T>(p: Props<T>) {
   const nums = Array.from({ length: pages }, (_, i) => i + 1).filter((n) => n === 1 || n === pages || Math.abs(n - page) <= 1);
   const offerable = p.columns.filter((c) => !c.fixed && c.label);
   const ref = (k: string) => (el: HTMLButtonElement | null) => { anchors.current[k] = el; };
+  const scroller = useFitHeight<HTMLDivElement>();
+  const alignCls = (a?: 'right' | 'center') => (a === 'right' ? 'r' : a === 'center' ? 'c' : '');
   const anchorOf = (k: string) => ({ current: anchors.current[k] ?? null });
 
   return (
@@ -160,11 +163,11 @@ export function DataTable<T>(p: Props<T>) {
           {hiddenByFilters > 0 && <button type="button" className="dt-ghost mt-3" onClick={() => write(Object.fromEntries(filters.map((f) => [f.key, f.options[0].value === (f.initial ?? f.options[0].value) ? null : f.options[0].value])))}>Show all</button>}
         </div>
       ) : (
-        <div className="overflow-x-auto">
+        <div ref={scroller} className="fit-scroll" tabIndex={0} role="region" aria-label={p.label ?? 'List'}>
           <table className="dt-table">
             <thead><tr>
               {p.bulk && <th className="chk"><input type="checkbox" className="dt-cb" aria-label="Select every row on this page" checked={allOn} onChange={() => setSel((s) => { const n = new Set(s); slice.forEach((r) => allOn ? n.delete(p.rowKey(r)) : n.add(p.rowKey(r))); return n; })} /></th>}
-              {cols.map((c) => <th key={c.key} className={c.align === 'right' ? 'r' : ''} aria-sort={sortKey === c.key ? (dir > 0 ? 'ascending' : 'descending') : undefined}>
+              {cols.map((c) => <th key={c.key} className={alignCls(c.align)} aria-sort={sortKey === c.key ? (dir > 0 ? 'ascending' : 'descending') : c.sort ? 'none' : undefined}>
                 {c.sort ? <button type="button" className={sortKey === c.key ? 'on' : ''} onClick={() => write({ sort: c.key, dir: sortKey === c.key && dir > 0 ? 'desc' : 'asc' })}>{c.label}
                   <svg viewBox="0 0 24 24" className="h-3 w-3" fill="none" stroke="currentColor" strokeWidth="2.4" strokeLinecap="round" aria-hidden="true"><path d={sortKey !== c.key ? 'M8 9l4-4 4 4M8 15l4 4 4-4' : dir > 0 ? 'M8 14l4-4 4 4' : 'M8 10l4 4 4-4'} /></svg></button> : c.label}
               </th>)}
@@ -174,7 +177,7 @@ export function DataTable<T>(p: Props<T>) {
                 tabIndex={p.onRow ? 0 : undefined} onKeyDown={p.onRow ? (e) => { if (e.target !== e.currentTarget) return; const to = e.key === 'ArrowDown' ? e.currentTarget.nextElementSibling : e.key === 'ArrowUp' ? e.currentTarget.previousElementSibling : null;
                   if (e.key === 'Enter') p.onRow!(r); else if (to instanceof HTMLElement) { e.preventDefault(); to.focus(); } } : undefined}>
                 {p.bulk && <td className="chk"><input type="checkbox" className="dt-cb" aria-label="Select this row" checked={on} onChange={() => setSel((s) => { const n = new Set(s); on ? n.delete(k) : n.add(k); return n; })} /></td>}
-                {cols.map((c, i) => <td key={c.key} className={`${i === 0 ? 'dt-first' : ''} ${c.align === 'right' ? 'r' : ''} ${c.hideOnPhone ? 'dt-hide-phone' : ''} ${c.className ?? ''}`}>{c.cell(r)}</td>)}
+                {cols.map((c, i) => <td key={c.key} className={`${i === 0 ? 'dt-first' : ''} ${alignCls(c.align)} ${c.hideOnPhone ? 'dt-hide-phone' : ''} ${c.className ?? ''}`}>{c.cell(r)}</td>)}
               </tr>); })}</tbody>
           </table>
         </div>
