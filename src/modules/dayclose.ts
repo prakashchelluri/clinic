@@ -1,7 +1,7 @@
 import type { FastifyInstance } from 'fastify';
 import { z } from 'zod';
 import { and, desc, eq, gte, inArray, isNull, lt, lte, notInArray, sql } from 'drizzle-orm';
-import { appointment, charge, course, dayClose, encounter, expense, feeCategory, patient, payment, pharmacySale, practitioner, prescriptionItem, procedureCatalog, procedureSession, recommendation, session, visit } from '../db/schema.js';
+import { appointment, charge, course, dayClose, encounter, expense, feeCategory, medicine, patient, payment, pharmacySale, practitioner, prescriptionItem, procedureCatalog, procedureSession, recommendation, session, visit } from '../db/schema.js';
 import { clinical } from './patients.js';
 import { markMissed } from './followups.js';
 import type { Tx } from '../db/index.js';
@@ -10,6 +10,7 @@ import { addDays, emit, todayIn } from '../lib/core.js';
 import { HttpError, can, type Ctx } from '../lib/auth.js';
 import { dayBounds } from './billing.js';
 import { chargeBalance, lineMoney } from '../lib/money.js';
+import { marginOf, pharmacySaleLines } from './pharmacyReports.js';
 import { standing } from './courses.js';
 
 export const COUNT_KEYS = ['General', 'Review', 'Procedure', 'Procedure follow-up', 'Relatives and friends'] as const;
@@ -141,7 +142,7 @@ export function dayCloseRoutes(app: FastifyInstance) {
     // Every figure here is money by day, so it is read once for the last two weeks (the week so far and any unclosed day are in it),
     // not once per day: twenty separate reads made this the slowest screen. The other reads go out together.
     const from = addDays(today, -14);
-    const [closedRows, range, worked, dues, waiting, emi] = await Promise.all([
+    const [closedRows, range, worked, dues, waiting, emi, lines, out] = await Promise.all([
       tx.select().from(dayClose).where(and(eq(dayClose.tenantId, t), gte(dayClose.day, from))),
       moneyByDay(tx, t, tz, from, today),
       // a day with patients or money in the last two weeks that nobody closed
@@ -149,6 +150,12 @@ export function dayCloseRoutes(app: FastifyInstance) {
       tx.select({ total: sql<number>`coalesce(sum(${chargeBalance}),0)::int`, patients: sql<number>`count(distinct ${charge.patientId}) filter (where ${chargeBalance} > 0)::int` }).from(charge).where(and(eq(charge.tenantId, t), eq(charge.status, 'due'))),
       tx.execute(sql`select coalesce(sum((l->>'offPaise')::int),0)::int as n from discount_ask a, jsonb_array_elements(a.lines) l where a.tenant_id = ${t} and a.status = 'pending' and l ? 'chargeId'`),
       tx.select({ total: sql<number>`coalesce(sum(${payment.amountPaise}),0)::int`, n: sql<number>`count(*)::int` }).from(payment).where(and(eq(payment.tenantId, t), eq(payment.method, 'emi'), isNull(payment.settledAt))),
+      pharmacySaleLines(tx, t, tz, yesterday, today),
+      // out of stock and wanted: nothing unexpired on the shelf, and sold or prescribed in the last 60 days
+      tx.select({ id: medicine.id, name: medicine.name }).from(medicine).where(and(eq(medicine.tenantId, t), eq(medicine.active, true),
+        sql`not exists (select 1 from stock_batch b where b.tenant_id = ${t} and b.medicine_id = ${medicine.id} and b.qty > 0 and b.expiry >= ${today})`,
+        sql`(exists (select 1 from stock_move m where m.tenant_id = ${t} and m.medicine_id = ${medicine.id} and m.kind = 'sale' and m.created_at >= ${dayBounds(addDays(today, -59), tz).start})
+          or exists (select 1 from prescription_item p where p.tenant_id = ${t} and p.medicine_id = ${medicine.id} and p.created_at >= ${dayBounds(addDays(today, -59), tz).start}))`)).orderBy(medicine.name),
     ]);
     const closedOn = new Map(closedRows.map((r) => [r.day, r]));
     const moneyOn = (d: string) => range.days[d] ?? emptyMoney();
@@ -163,7 +170,8 @@ export function dayCloseRoutes(app: FastifyInstance) {
     const waitingPaise = Number(((waiting as any).rows ?? waiting)[0]?.n ?? 0);
     return {
       today, yesterday: { day: yesterday, money: y.money, closed: yc ? { by: yc.closedBy, at: yc.createdAt, cashDiffPaise: (yc.cashCountedPaise ?? 0) - ((yc.totals as any)?.drawer?.expectedCashPaise ?? 0), notes: yc.notes } : null },
-      todayMoney: td.money, week, unclosed, dues: { totalPaise: dues[0]?.total ?? 0, patients: dues[0]?.patients ?? 0, waitingPaise }, emi: { totalPaise: emi[0]?.total ?? 0, n: emi[0]?.n ?? 0 },
+      todayMoney: td.money, week, unclosed, outOfStock: out,
+      margin: { today: marginOf(lines.filter((l) => l.day === today)), yesterday: marginOf(lines.filter((l) => l.day === yesterday)) }, dues: { totalPaise: dues[0]?.total ?? 0, patients: dues[0]?.patients ?? 0, waitingPaise }, emi: { totalPaise: emi[0]?.total ?? 0, n: emi[0]?.n ?? 0 },
     };
   });
 

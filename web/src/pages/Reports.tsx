@@ -7,8 +7,7 @@ import { can } from '../App';
 import { EmiAwaiting } from '../takePayment';
 import { EndOfDay } from '../endOfDay';
 import { downloadCsv } from '../table';
-import { LoadError } from '../procBoard';
-import { Chip, Drawer, Empty, Filter, Icon, PageHeader, Section, Segmented, Skeleton, Stat, Tabs, fmtDate, money, toast } from '../ui';
+import { Chip, Drawer, Empty, Filter, Icon, LoadError, PageHeader, Section, Segmented, Skeleton, Stat, Stats, TableScroll, Tabs, fmtDate, money, toast } from '../ui';
 
 type Tab = 'overview' | 'visits' | 'patients' | 'clinical' | 'day' | 'files';
 type Range = 'today' | 'yesterday' | '7d' | '30d' | 'month' | 'last' | 'pick';
@@ -27,12 +26,13 @@ function spanOf(r: Range, sp: URLSearchParams) {
 }
 
 /** Change against the period before, in words: green when it went the good way. */
-function Change({ now, before, lowerIsBetter = false }: { now: number | null; before: number | null; lowerIsBetter?: boolean }) {
-  if (now === null || before === null) return <span className="text-muted">No earlier figure</span>;
-  if (now === before) return <span className="text-muted">Same as the period before</span>;
+/** A figure card's comparison with the period before: the pill is green or red by good or bad, not by up or down. */
+function compare(now: number | null, before: number | null, lowerIsBetter = false): { trend?: { text: string; tone: 'good' | 'bad' }; sub: string } {
+  if (now === null || before === null) return { sub: 'No earlier figure' };
+  if (now === before) return { sub: 'Same as the period before' };
   const good = lowerIsBetter ? now < before : now > before;
-  const pct = before ? `${Math.round((Math.abs(now - before) / before) * 100)}%` : 'up from 0';
-  return <span className={good ? 'text-sage' : 'text-rose'}>{now > before ? '↑' : '↓'} {before ? pct : ''}{before ? ' vs the period before' : pct}</span>;
+  const change = before ? `${Math.round((Math.abs(now - before) / before) * 100)}%` : 'up from 0';
+  return { trend: { text: `${now > before ? '↑' : '↓'} ${change}`, tone: good ? 'good' : 'bad' }, sub: before ? 'vs the period before' : '' };
 }
 
 /** A ranked list as plain horizontal bars: name, bar, count. */
@@ -95,6 +95,7 @@ export function Reports() {
   return (
     <div>
       {tabs.length > 1 && <Tabs<Tab> className="mb-4" value={tab} onChange={(t) => set({ tab: t, view: null, day: null })} options={tabs} />}
+      {files.isError && !files.data && <div className="card mb-4 no-print"><LoadError what="the list of downloads" onRetry={() => files.refetch()} /></div>}
       {tab === 'files' ? <Downloads c={files.data!} /> : tab === 'day' ? <DailyReport /> : (<>
         <PageHeader title="Reports" subtitle={subtitle}>
           {d?.doctors && d.doctors.length > 1 && <Filter<string> icon="users" value={doctor} onChange={(v) => set({ doctor: v })} options={[{ value: '', label: 'All doctors' }, ...d.doctors.map((x: any) => ({ value: x.id, label: x.name }))]} />}
@@ -102,7 +103,8 @@ export function Reports() {
           {range === 'pick' && <span className="flex items-center gap-1.5"><DateInput aria-label="From" className="input !w-auto !py-1.5" value={from} max={to} onChange={(e) => e.target.value && set({ from: e.target.value })} /><span className="text-muted">to</span><DateInput aria-label="To" className="input !w-auto !py-1.5" value={to} min={from} max={today()} onChange={(e) => e.target.value && set({ to: e.target.value })} /></span>}
           {me?.privacy?.canExport && d && <button className="btn" onClick={() => csvFor[tab]?.()}><Icon name="download" className="h-4 w-4" />Download</button>}
         </PageHeader>
-        {q.isError ? <LoadError onRetry={() => q.refetch()} /> : !d ? <Skeleton rows={4} /> : (
+        {q.isError && d && <LoadError what="the latest figures; what you see may be out of date" onRetry={() => q.refetch()} />}
+        {!d ? (q.isError ? <div className="card"><LoadError what="the report" onRetry={() => q.refetch()} /></div> : <Skeleton rows={4} />) : (
           <div className={`anim-fade-up space-y-4 transition-opacity ${q.isPlaceholderData ? 'opacity-60' : ''}`} aria-busy={q.isPlaceholderData}>
             {!d.doctors && d.doctor && <div className="text-sm text-muted">Your patients and your collections only.</div>}
             {tab === 'overview' && <Overview d={d} />}
@@ -116,17 +118,17 @@ export function Reports() {
 }
 
 // [key, label, money?, lower is better?]
-const FIGS: [string, string, boolean, boolean][] = [['patients', 'Patients completed', false, false], ['newPatients', 'New patients', false, false], ['returning', 'Returning patients', false, false], ['collectedPaise', 'Collected', true, false],
-  ['duePaise', 'Still due on these dates’ bills', true, true], ['sittings', 'Procedure sessions done', false, false], ['waitMin', 'Wait before the doctor (min)', false, true], ['noShows', 'No-show', false, true]];
+const FIGS: [string, string, boolean, boolean, string][] = [['patients', 'Patients completed', false, false, 'check'], ['newPatients', 'New patients', false, false, 'user'], ['returning', 'Returning patients', false, false, 'repeat'], ['collectedPaise', 'Collected', true, false, 'wallet'],
+  ['duePaise', 'Still due on these dates’ bills', true, true, 'rupee'], ['sittings', 'Procedure sessions done', false, false, 'syringe'], ['waitMin', 'Wait before the doctor (min)', false, true, 'clock'], ['noShows', 'No-show', false, true, 'x']];
 
 function Overview({ d }: { d: any }) {
   const span = d.overview.trend.length;
   return (<>
-    <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
-      {FIGS.filter(([k]) => d.now[k] !== null || k === 'waitMin').map(([k, l, isMoney, low], i) => (
-        <Stat key={k} label={l} delay={i * 30} tone={k === 'collectedPaise' ? 'sage' : ''} value={d.now[k] === null ? '–' : isMoney ? money(d.now[k]) : k === 'waitMin' ? `${d.now[k]} min` : d.now[k]}
-          sub={<span className="text-xs"><Change now={d.now[k]} before={d.before[k]} lowerIsBetter={low} /></span>} />))}
-    </div>
+    <Stats>
+      {FIGS.filter(([k]) => d.now[k] !== null || k === 'waitMin').map(([k, l, isMoney, low, icon], i) => (
+        <Stat key={k} icon={icon} label={l} delay={i * 30} tone={k === 'collectedPaise' ? 'sage' : ''} value={d.now[k] === null ? '–' : isMoney ? money(d.now[k]) : k === 'waitMin' ? `${d.now[k]} min` : d.now[k]}
+          {...compare(d.now[k], d.before[k], low)} />))}
+    </Stats>
     {d.now.collectedPaise !== null && <div className="text-xs text-muted">{d.doctor ? "Collected is what was paid for this doctor's consultations in these dates, less refunds, plus each treatment session they did in these dates at its share of the course price, once the patient has paid for it. Pharmacy and money kept as advance are not split by doctor." : <>Collected is the End of day figure: payments received in these dates, less refunds, pharmacy included. <Link className="underline" to="/accounts">Accounts</Link> has the full picture.</>}</div>}
     <Section title={<>Visits per day <span className="font-normal text-muted">· average {d.overview.averagePerDay}</span></>}>
       <Columns label="Visits per day" average={d.overview.averagePerDay} rows={d.overview.trend.map((x: any) => ({ key: x.day, label: span <= 14 ? fmtDate(x.day).split(' ')[0] : '', title: fmtDate(x.day), n: x.visits }))} />
@@ -141,14 +143,14 @@ function Overview({ d }: { d: any }) {
 function Visits({ d }: { d: any }) {
   const hours = Object.keys(d.visits.byHour).map(Number); const lo = Math.min(9, ...hours), hi = Math.max(20, ...hours);
   const busiest = WEEK[d.visits.weekday.indexOf(Math.max(...d.visits.weekday))];
-  const tile = (label: string, value: ReactNode, sub?: ReactNode) => <Stat label={label} value={value} sub={sub} />;
+  const noShow = compare(d.now.noShows, d.before.noShows, true);
   return (<>
-    <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
-      {tile('Visits', d.now.visits, <span className="text-xs"><Change now={d.now.visits} before={d.before.visits} /></span>)}
-      {tile('Booked · walk-in', `${d.visits.booked} · ${d.visits.walkIn}`, d.now.visits ? <span className="text-xs text-muted">{Math.round((d.visits.walkIn / d.now.visits) * 100)}% walked in</span> : undefined)}
-      {tile('No-show', d.now.noShows, <span className="text-xs">{d.now.cancelled} cancelled · <Change now={d.now.noShows} before={d.before.noShows} lowerIsBetter /></span>)}
-      {tile('Time with the doctor', d.now.withDoctorMin === null ? '–' : `${d.now.withDoctorMin} min`, <span className="text-xs">wait before {d.now.waitMin ?? '–'} min</span>)}
-    </div>
+    <Stats>
+      <Stat icon="users" label="Visits" value={d.now.visits} {...compare(d.now.visits, d.before.visits)} />
+      <Stat icon="booked" label="Booked · walk-in" value={`${d.visits.booked} · ${d.visits.walkIn}`} sub={d.now.visits ? `${Math.round((d.visits.walkIn / d.now.visits) * 100)}% walked in` : undefined} />
+      <Stat icon="x" label="No-show" value={d.now.noShows} trend={noShow.trend} sub={[`${d.now.cancelled} cancelled`, noShow.sub].filter(Boolean).join(' · ')} />
+      <Stat icon="clock" label="Time with the doctor" value={d.now.withDoctorMin === null ? '–' : `${d.now.withDoctorMin} min`} sub={`Wait before ${d.now.waitMin ?? '–'} min`} />
+    </Stats>
     <div className="grid grid-cols-1 gap-4 lg:grid-cols-2">
       <Section title="Visit type"><Bars rows={Object.entries(d.visits.types).map(([name, n]) => ({ name, n: n as number })).filter((r) => r.n)} /></Section>
       <Section title={<>Day of the week{d.now.visits > 0 && <span className="font-normal text-muted"> · busiest {busiest}</span>}</>}><Columns label="Visits by day of the week" rows={WEEK.map((w, i) => ({ key: w, label: w, n: d.visits.weekday[i] }))} /></Section>
@@ -160,12 +162,12 @@ function Visits({ d }: { d: any }) {
 function Patients({ d }: { d: any }) {
   const p = d.patients;
   return (<>
-    <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
-      <Stat label="Patients" value={d.now.patients} sub={<span className="text-xs"><Change now={d.now.patients} before={d.before.patients} /></span>} />
-      <Stat label="New" value={d.now.newPatients} sub={<span className="text-xs text-muted">First visit in these dates</span>} />
-      <Stat label="Returning" value={d.now.returning} sub={<span className="text-xs text-muted">Came before</span>} />
-      <Stat label="Referral card" value={p.referralCard} sub={<span className="text-xs text-muted">RMP/PMP card holders</span>} />
-    </div>
+    <Stats>
+      <Stat icon="users" label="Patients" value={d.now.patients} {...compare(d.now.patients, d.before.patients)} />
+      <Stat icon="user" label="New" value={d.now.newPatients} sub="First visit in these dates" />
+      <Stat icon="repeat" label="Returning" value={d.now.returning} sub="Came before" />
+      <Stat icon="link" label="Referral card" value={p.referralCard} sub="RMP/PMP card holders" />
+    </Stats>
     <div className="grid grid-cols-1 gap-4 lg:grid-cols-2">
       <Section title="Men and women"><Bars rows={p.sex} /></Section>
       <Section title="Age"><Bars rows={['Under 18', '18–30', '31–45', '46–60', 'Over 60', 'Not recorded'].map((k) => p.ages.find((r: Row) => r.name === k)).filter(Boolean)} /></Section>
@@ -177,12 +179,12 @@ function Patients({ d }: { d: any }) {
 
 function Clinical({ c }: { c: any }) {
   return (<>
-    <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
-      <Stat label="Consultations finished" value={c.consultations} />
-      <Stat label="Top diagnosis" value={<span className="text-[18px]">{c.diagnoses[0]?.name ?? '–'}</span>} />
-      <Stat label="Top medicine" value={<span className="text-[18px]">{c.medicines[0]?.name ?? '–'}</span>} />
-      <Stat label="Procedure courses started" value={c.coursesStarted} />
-    </div>
+    <Stats>
+      <Stat icon="stetho" label="Consultations finished" value={c.consultations} />
+      <Stat icon="list" label="Top diagnosis" value={<span className="text-[18px]">{c.diagnoses[0]?.name ?? '–'}</span>} />
+      <Stat icon="pill" label="Top medicine" value={<span className="text-[18px]">{c.medicines[0]?.name ?? '–'}</span>} />
+      <Stat icon="syringe" label="Procedure courses started" value={c.coursesStarted} />
+    </Stats>
     <div className="grid grid-cols-1 gap-4 lg:grid-cols-2">
       <Section title="Diagnoses"><Bars rows={c.diagnoses} /></Section>
       <Section title="Medicines prescribed"><Bars rows={c.medicines} /></Section>
@@ -213,13 +215,14 @@ function DailyReport() {
         {can(perms, 'fees.see') && can(perms, 'report.daily') && <Segmented<'daily' | 'eod'> value={view} onChange={setView} options={[{ value: 'daily', label: 'Daily report' }, { value: 'eod', label: 'End of day' }]} />}
         {me?.privacy?.canExport && <button className="btn no-print" onClick={() => listOut(`Printed the daily report ${day}`, undefined, () => window.print())}><Icon name="print" />Print</button>}
       </PageHeader>
-      {view === 'eod' ? <EndOfDay day={day} /> : !d ? <Skeleton rows={3} /> : (<>
-        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3">
-          <Stat label="Visits" value={d.totals.visits} delay={0} />
-          <Stat label="Collected" value={money(d.totals.collectedPaise)} tone="sage" sub={d.pharmacyPaise ? `Includes pharmacy ${money(d.pharmacyPaise)} · less refunds` : 'Less refunds · same as End of day'} delay={40} />
-          <Stat label="Expenses" value={money(d.totals.expensesPaise)} sub={`${d.expenses.length} entries`} delay={80} />
-          <Stat label="Net for the day" value={money(d.totals.netPaise)} tone="clay" sub={`Outstanding overall ${money(d.outstanding.total)} on ${d.outstanding.n} invoice${d.outstanding.n === 1 ? "" : "s"}`} delay={120} />
-        </div>
+      {view === 'eod' ? <EndOfDay day={day} /> : !d ? (r.isError ? <div className="card"><LoadError what="the daily report" onRetry={() => r.refetch()} /></div> : <Skeleton rows={3} />) : (<>
+        {r.isError && <LoadError what="the latest figures; what you see may be out of date" onRetry={() => r.refetch()} className="no-print" />}
+        <Stats>
+          <Stat icon="users" label="Visits" value={d.totals.visits} delay={0} />
+          <Stat icon="wallet" label="Collected" value={money(d.totals.collectedPaise)} tone="sage" sub={d.pharmacyPaise ? `Includes pharmacy ${money(d.pharmacyPaise)} · less refunds` : 'Less refunds · same as End of day'} delay={40} />
+          <Stat icon="rupee" label="Expenses" value={money(d.totals.expensesPaise)} sub={`${d.expenses.length} entries`} delay={80} />
+          <Stat icon="chart" label="Net for the day" value={money(d.totals.netPaise)} tone="clay" sub={`Outstanding overall ${money(d.outstanding.total)} on ${d.outstanding.n} invoice${d.outstanding.n === 1 ? "" : "s"}`} delay={120} />
+        </Stats>
         {d.byMode && <div aria-label="Collected by mode" className="card mt-3 flex flex-wrap items-baseline gap-x-6 gap-y-1 !py-3 text-[15px]">
           {([['cash', 'Cash'], ['upi', 'UPI'], ['card', 'Card'], ['other', 'EMI / other']] as const).filter(([k]) => k !== 'other' || d.byMode.other).map(([k, l]) => <span key={k}><span className="text-muted">{l}</span> <b className="text-ink">{money(d.byMode[k])}</b></span>)}
         </div>}
@@ -238,8 +241,8 @@ function DailyReport() {
         {can(perms, 'payment.record') && <EmiAwaiting />}
         <Section title={<>Payments <span className="text-muted font-normal">· {d.payments.length}</span></>} delay={240} className="mt-5">
           {d.payments.length === 0 ? <Empty icon="wallet" title="No payments yet today" /> :
-            <div className="overflow-x-auto"><table className="table min-w-[540px]"><thead><tr><th className="pl-4">Time</th><th>Receipt</th><th>Patient</th><th>For</th><th>Method</th><th className="text-right pr-4">Amount</th></tr></thead>
-              <tbody>{d.payments.map((p: any) => <tr key={p.id}><td className="pl-4 text-muted">{fmtTime(p.receivedAt)}</td><td className="text-muted">{p.receiptNo ?? '—'}</td><td className="font-medium">{p.patient}</td><td className="text-muted">{p.description ? `${p.invoiceNo ? `${p.invoiceNo} · ` : ''}${p.description}` : p.advance ? (p.amountPaise < 0 ? (p.invoiceNo ? `Refund on ${p.invoiceNo}` : 'Refund from the advance') : 'Advance') : ''}</td><td><Chip tone={p.amountPaise < 0 ? 'amber' : undefined}>{({ cash: 'Cash', upi: 'UPI', card: 'Card', bank: 'Bank', emi: 'EMI' } as Record<string, string>)[p.method] ?? p.method}{p.amountPaise < 0 ? ' refund' : ''}</Chip></td><td className="text-right pr-4">{p.amountPaise < 0 ? `−${money(-p.amountPaise)}` : money(p.amountPaise)}</td></tr>)}</tbody></table></div>}
+            <TableScroll label="Payments"><table className="table min-w-[540px]"><thead><tr><th className="pl-4">Time</th><th>Receipt</th><th>Patient</th><th>For</th><th>Method</th><th className="text-right pr-4">Amount</th></tr></thead>
+              <tbody>{d.payments.map((p: any) => <tr key={p.id}><td className="pl-4 text-muted">{fmtTime(p.receivedAt)}</td><td className="text-muted">{p.receiptNo ?? '—'}</td><td className="font-medium">{p.patient}</td><td className="text-muted">{p.description ? `${p.invoiceNo ? `${p.invoiceNo} · ` : ''}${p.description}` : p.advance ? (p.amountPaise < 0 ? (p.invoiceNo ? `Refund on ${p.invoiceNo}` : 'Refund from the advance') : 'Advance') : ''}</td><td><Chip tone={p.amountPaise < 0 ? 'amber' : undefined}>{({ cash: 'Cash', upi: 'UPI', card: 'Card', bank: 'Bank', emi: 'EMI' } as Record<string, string>)[p.method] ?? p.method}{p.amountPaise < 0 ? ' refund' : ''}</Chip></td><td className="text-right pr-4">{p.amountPaise < 0 ? `−${money(-p.amountPaise)}` : money(p.amountPaise)}</td></tr>)}</tbody></table></TableScroll>}
         </Section>
       </>)}
     </div>

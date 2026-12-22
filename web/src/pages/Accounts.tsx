@@ -2,14 +2,15 @@ import { DateInput } from '../controls';
 import { useEffect, useState } from 'react';
 import { useQuery } from '@tanstack/react-query';
 import { Link, useNavigate, useOutletContext, useSearchParams } from 'react-router';
-import { get, today, errText, listOut } from '../api';
+import { get, today, listOut } from '../api';
 import { can } from '../App';
 import { EmiAwaiting } from '../takePayment';
 import { Expenses } from './Expenses';
-import { Drawer, Icon, NoAccess, PageHeader, Segmented, Skeleton, Stat, Tabs, money as inr } from '../ui';
+import { DataTable } from '../table';
+import { Chip, Drawer, Icon, LoadError, NoAccess, PageHeader, Segmented, Skeleton, Stat, Stats, TableScroll, Tabs, money as inr } from '../ui';
 
 type Period = 'today' | 'month' | 'last' | 'pick';
-type Tab = 'sum' | 'days' | 'spend' | 'due' | 'gst';
+type Tab = 'sum' | 'days' | 'spend' | 'due' | 'loss' | 'gst';
 const SOURCES = [['consultation', 'Consultations', 'fees taken at check-in'], ['procedure', 'Procedures', 'treatments and price-list procedures'], ['pharmacy', 'Pharmacy', 'medicine sales, less returns'], ['other', 'Advances & other', 'advances not used yet, refunds from them, and anything not tied to a visit or a session']] as const;
 // one shade per source, told apart by lightness as well as colour; works in both themes
 const SHADE: Record<string, string> = { consultation: 'bg-muted', procedure: 'bg-clay', pharmacy: 'bg-line-2', other: 'bg-paper-2' };
@@ -55,7 +56,7 @@ export function Accounts() {
   const nav = useNavigate();
   const [sp, setSp] = useSearchParams();
   const period = (['today', 'month', 'last', 'pick'].includes(sp.get('period') ?? '') ? sp.get('period') : 'month') as Period;
-  const tab = (['sum', 'days', 'spend', 'due', 'gst'].includes(sp.get('tab') ?? '') ? sp.get('tab') : 'sum') as Tab;
+  const tab = (['sum', 'days', 'spend', 'due', 'loss', 'gst'].includes(sp.get('tab') ?? '') ? sp.get('tab') : 'sum') as Tab;
   const r = periodOf(period, sp);
   const q = useQuery({ queryKey: ['finance', r.from, r.to, r.prevFrom, r.prevTo], queryFn: () => get(`/finance?from=${r.from}&to=${r.to}&prevFrom=${r.prevFrom}&prevTo=${r.prevTo}`), enabled: can(perms, 'finance.read') });
   const [open, setOpen] = useState<string | null>(null);
@@ -92,14 +93,17 @@ export function Accounts() {
       </PageHeader>
 
       <Tabs<Tab> className="mb-4" value={tab} onChange={(v) => go({ tab: v === 'sum' ? null : v, cat: null })} options={[
-        { value: 'sum', label: 'Summary' }, { value: 'days', label: 'Day by day', count: d?.days.length }, { value: 'spend', label: 'Spending', count: d?.expenses.n }, { value: 'due', label: 'Not in yet' }, { value: 'gst', label: 'GST' }]} />
+        { value: 'sum', label: 'Summary' }, { value: 'days', label: 'Day by day', count: d?.days.length }, { value: 'spend', label: 'Spending', count: d?.expenses.n }, { value: 'due', label: 'Not in yet' }, { value: 'loss', label: 'Stock loss' }, { value: 'gst', label: 'GST' }]} />
 
-      {q.isError ? <div className="card flex flex-wrap items-center gap-3 text-[14px]"><span>Couldn't load the accounts. {errText(q.error)}</span><button className="btn btn-sm btn-primary" onClick={() => q.refetch()}>Retry</button></div>
-        : tab === 'spend' ? <Expenses period={{ from: r.from, to: r.to }} />
+      {q.isError && d && <div role="alert" className="mb-3 flex flex-wrap items-center gap-2 rounded-[10px] bg-amber-soft px-4 py-2 text-[13px] font-semibold text-amber">Couldn't refresh the accounts. What you see may be out of date.<button type="button" className="btn btn-sm" onClick={() => q.refetch()}>Retry</button></div>}
+
+      {tab === 'spend' ? <Expenses period={{ from: r.from, to: r.to }} />
         : tab === 'gst' ? <GstReport from={r.from} to={r.to} canExport={!!me?.privacy?.canExport} />
+        : q.isError && !d ? <div className="card"><LoadError what="the accounts" onRetry={() => q.refetch()} /></div>
         : !d ? <Skeleton rows={4} />
-        : tab === 'sum' ? <Summary d={d} vs={r.vs} inT={inT} outT={outT} notIn={notIn} onDay={setOpen} onCat={(c) => go({ tab: 'spend', cat: c })} onDue={() => go({ tab: 'due' })} onSpend={() => go({ tab: 'spend', cat: null })} />
+        : tab === 'sum' ? <Summary d={d} vs={r.vs} inT={inT} outT={outT} notIn={notIn} onDay={setOpen} onCat={(c) => go({ tab: 'spend', cat: c })} onDue={() => go({ tab: 'due' })} onLoss={() => go({ tab: 'loss' })} onSpend={() => go({ tab: 'spend', cat: null })} />
         : tab === 'days' ? <Days d={d} open={open} onDay={setOpen} />
+        : tab === 'loss' ? <StockLoss loss={d.stockLoss} from={d.from} to={d.to} />
         : <NotIn d={d} perms={perms} />}
 
       {sel && <Drawer title={fmt(sel.day, { weekday: 'long', day: 'numeric', month: 'long' })} subtitle={<Closed x={sel} long />} width="max-w-md" onClose={() => setOpen(null)}>
@@ -121,7 +125,7 @@ export function Accounts() {
   );
 }
 
-function Summary({ d, vs, inT, outT, notIn, onDay, onCat, onDue, onSpend }: { d: any; vs: string; inT: number; outT: number; notIn: number; onDay: (day: string) => void; onCat: (c: string) => void; onDue: () => void; onSpend: () => void }) {
+function Summary({ d, vs, inT, outT, notIn, onDay, onCat, onDue, onSpend, onLoss }: { d: any; vs: string; inT: number; outT: number; notIn: number; onDay: (day: string) => void; onCat: (c: string) => void; onDue: () => void; onSpend: () => void; onLoss: () => void }) {
   const prevIn = d.prevIncome.total.total;
   const top = d.expenses.byCategory[0];
   // a long period draws one bar a month, so the bars stay readable
@@ -134,15 +138,16 @@ function Summary({ d, vs, inT, outT, notIn, onDay, onCat, onDue, onSpend }: { d:
     b.t += x.money?.total.total ?? 0;
   }
   const max = Math.max(1, ...bars.map((b) => SOURCES.reduce((n, [s]) => n + b.v[s], 0)));
-  const ph = d.pharmacy; const margin = ph.soldPaise - ph.costPaise;
+  const ph = d.pharmacy;
+  const prevOut: number = d.prevOutPaise; const cameIn = change(inT, prevIn); const wentOut = change(outT, prevOut);
   return (
     <div className="space-y-4">
-      <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-4">
-        <Stat label="Came in" value={money(inT)} sub={<><b className={inT >= prevIn ? 'text-sage' : 'text-rose'}>{change(inT, prevIn)}</b> vs {vs} ({money(prevIn)})</>} />
-        <Stat label="Went out" value={money(outT)} sub={top ? `${d.expenses.n} ${d.expenses.n === 1 ? 'entry' : 'entries'} · biggest ${top.category} ${money(top.totalPaise)}` : 'nothing entered'} delay={40} />
-        <Stat label="Left over" value={money(inT - outT)} tone="clay" sub={inT ? `came in less went out · ${Math.round(((inT - outT) / inT) * 100)}% of income` : 'came in less went out'} delay={80} />
-        <Stat label="Not in yet" value={money(notIn)} sub={<button className="text-left underline decoration-line-2 underline-offset-2 hover:text-ink" onClick={onDue}>{money(d.owed.totalPaise)} from {d.owed.patients.length} patient{d.owed.patients.length === 1 ? '' : 's'}{d.emi.n ? ` · ${money(d.emi.totalPaise)} EMI` : ''}</button>} delay={120} />
-      </div>
+      <Stats>
+        <Stat icon="wallet" label="Came in" value={money(inT)} tone="sage" trend={cameIn === '—' ? undefined : { text: cameIn, tone: inT >= prevIn ? 'good' : 'bad' }} sub={<>vs {vs} ({money(prevIn)})</>} />
+        <Stat icon="rupee" label="Went out" value={money(outT)} trend={wentOut === '—' ? undefined : { text: wentOut, tone: outT <= prevOut ? 'good' : 'bad' }} sub={top ? `${d.expenses.n} ${d.expenses.n === 1 ? 'entry' : 'entries'} · biggest ${top.category} ${money(top.totalPaise)}` : 'Nothing entered'} delay={40} />
+        <Stat icon="chart" label="Left over" value={money(inT - outT)} tone="clay" sub={inT ? `Came in less went out · ${Math.round(((inT - outT) / inT) * 100)}% of income` : 'Came in less went out'} delay={80} />
+        <Stat icon="clock" label="Not in yet" value={money(notIn)} sub={<button className="text-left underline decoration-line-2 underline-offset-2 hover:text-ink" onClick={onDue}>{money(d.owed.totalPaise)} from {d.owed.patients.length} patient{d.owed.patients.length === 1 ? '' : 's'}{d.emi.n ? ` · ${money(d.emi.totalPaise)} EMI` : ''}</button>} delay={120} />
+      </Stats>
 
       <div className="grid items-start gap-4 xl:grid-cols-[minmax(0,1.55fr)_minmax(0,1fr)]">
         <section className="card !p-5">
@@ -169,10 +174,12 @@ function Summary({ d, vs, inT, outT, notIn, onDay, onCat, onDue, onSpend }: { d:
             <div className="flex flex-wrap items-baseline gap-2"><b className="text-[15px]">Pharmacy</b><span className="text-[12.5px] text-muted">bills in this period, against what the medicines cost</span></div>
             <div className="mt-2">
               <Row a="Sold, less returns" b={money(ph.soldPaise)} />
+              <Row a="Sales without GST, where the cost is known" b={rupee(ph.salesPaise)} />
               <Row a="Cost of those medicines" b={rupee(ph.costPaise)} />
-              <Row a={<b className="text-ink">Margin</b>} b={<>{rupee(margin)} {ph.soldPaise > 0 && <span className="font-medium text-muted">· {Math.round((margin / ph.soldPaise) * 100)}%</span>}</>} />
+              <Row a={<b className="text-ink">Margin</b>} b={<>{rupee(ph.marginPaise)} {ph.salesPaise > 0 && <span className="font-medium text-muted">· {Math.round((ph.marginPaise / ph.salesPaise) * 100)}%</span>}</>} />
             </div>
-            <div className="mt-2 text-[12.5px] text-muted">{ph.uncostedPaise ? `${money(ph.uncostedPaise)} of sales had no batch to take a cost from, so the margin is higher than it really is.` : "Cost comes from each batch's price on the delivery bill."}</div>
+            <div className="mt-2 text-[12.5px] text-muted">{ph.uncostedLines ? `${ph.uncostedLines} sold line${ph.uncostedLines === 1 ? '' : 's'} (${money(ph.uncostedPaise)}) with no cost recorded left out of the margin.` : "Cost comes from each batch's price on the delivery bill."}</div>
+            {d.stockLoss.totalPaise > 0 && <div className="mt-2 border-t border-line pt-2 text-[12.5px] text-muted"><button type="button" className="underline decoration-line-2 underline-offset-2 hover:text-ink" onClick={onLoss}>Stock lost in this period: {rupee(d.stockLoss.totalPaise)}</button>. Not taken off the margin or Left over above.</div>}
           </section>
         </div>
       </div>
@@ -214,7 +221,7 @@ function Days({ d, open, onDay }: { d: any; open: string | null; onDay: (day: st
     <section className="card overflow-hidden !p-0">
       <div className="flex flex-wrap items-baseline gap-2 px-5 py-4"><b className="text-[15px]">Day by day</b><span className="text-[12.5px] text-muted">the same figures as each day's End of day · tap a day for its detail</span></div>
       {d.days.length === 0 ? <div className="px-5 pb-6 text-[14px] text-muted">Nothing came in or went out in this period.</div> :
-        <div className="overflow-x-auto"><table className="table min-w-[980px]">
+        <TableScroll label="Day by day"><table className="table min-w-[980px]">
           <thead><tr><th className="pl-5">Day</th>{SOURCES.map(([s, l]) => <th key={s} className="text-right">{l}</th>)}<th className="text-right">Came in</th><th className="text-right">Went out</th><th className="text-right">Left over</th><th className="pr-5">Day closed</th></tr></thead>
           <tbody>{d.days.map((x: any) => { const t = v(x, 'total'); const net = t - x.expensesPaise; return (
             <tr key={x.day} className={`cursor-pointer hover:bg-surface-2 ${open === x.day ? 'bg-surface-2' : ''}`} onClick={() => onDay(x.day)}>
@@ -226,7 +233,7 @@ function Days({ d, open, onDay }: { d: any; open: string | null; onDay: (day: st
               <td className="pr-5"><Closed x={x} /></td></tr>); })}</tbody>
           <tfoot><tr className="font-bold"><td className="pl-5">{d.days.length} day{d.days.length === 1 ? '' : 's'}</td>{SOURCES.map(([s]) => <td key={s} className="text-right tabular-nums">{money(sum((x) => v(x, s)))}</td>)}
             <td className="text-right tabular-nums">{money(sum((x) => v(x, 'total')))}</td><td className="text-right tabular-nums">{money(sum((x) => x.expensesPaise))}</td><td className="text-right tabular-nums">{money(sum((x) => v(x, 'total') - x.expensesPaise))}</td><td /></tr></tfoot>
-        </table></div>}
+        </table></TableScroll>}
       <div className="border-t border-line px-5 py-3 text-[12.5px] text-muted">A day with a big bill (salaries, rent, a stock delivery) can leave less over than it took in. Days with nothing in or out are left out.</div>
     </section>
   );
@@ -239,39 +246,74 @@ function NotIn({ d, perms }: { d: any; perms: string[] }) {
       <section className="card overflow-hidden !p-0">
         <div className="flex items-baseline gap-2 px-5 py-4"><b className="text-[15px]">Patients who still owe</b><span className="text-[12.5px] text-muted">Oldest first</span><span className="flex-1" /><b className="tabular-nums">{money(d.owed.totalPaise)}</b></div>
         {d.owed.patients.length === 0 ? <div className="px-5 pb-5 text-[14px] text-muted">No patient owes the clinic anything.</div> :
-          <div className="overflow-x-auto"><table className="table min-w-[520px]">
+          <TableScroll label="Patients who still owe"><table className="table min-w-[520px]">
             <thead><tr><th className="pl-5">Patient</th><th>For</th><th>Since</th><th className="pr-5 text-right">Owes</th></tr></thead>
             <tbody>{d.owed.patients.map((o: any) => <tr key={o.patientId}>
               <td className="pl-5"><Link to={`/patients/${o.patientId}`} className="font-semibold hover:underline">{o.name}</Link><div className="text-[12px] tabular-nums text-muted">{o.phone ?? o.patientNo}</div></td>
               <td className="max-w-[220px] truncate text-muted" title={o.items.join(', ')}>{o.items.join(', ')}</td>
               <td className={ago(o.since) > 14 ? 'font-semibold text-rose' : 'text-muted'}>{fmt(o.since, { day: 'numeric', month: 'short' })}</td>
               <td className="pr-5 text-right font-semibold tabular-nums">{money(o.totalPaise)}</td></tr>)}</tbody>
-          </table></div>}
+          </table></TableScroll>}
         <div className="border-t border-line px-5 py-3 text-[12.5px] text-muted">The desk sees what is owed when the patient next checks in, and takes it there.</div>
       </section>
       <div className="space-y-4">
         {can(perms, 'payment.record') ? <div className="[&>section]:!mt-0"><EmiAwaiting /></div> : null}
         {(d.doctorPrices ?? []).length > 0 && <section className="card overflow-hidden !p-0 xl:col-span-2">
           <div className="px-5 py-4"><b className="text-[15px]">Custom prices · {d.doctorPrices.length}</b><span className="ml-2 text-[12.5px] text-muted">procedure courses the doctor gave a custom price instead of the standard price, each agreed by the patient</span></div>
-          <div className="overflow-x-auto"><table className="table min-w-[760px]">
+          <TableScroll label="Custom prices"><table className="table min-w-[760px]">
             <thead><tr><th className="pl-5">Agreed</th><th>Patient</th><th>Procedure</th><th>Doctor</th><th className="text-right">Standard</th><th className="text-right">Custom price</th><th className="pr-5 text-right">Difference</th></tr></thead>
             <tbody>{d.doctorPrices.map((x: any) => { const diff = x.standardPaise ? x.totalPaise - x.standardPaise : null; return (
               <tr key={x.id}><td className="pl-5 whitespace-nowrap">{new Date(x.day + 'T00:00:00').toLocaleDateString('en-IN', { day: 'numeric', month: 'short' })}<div className="text-[12px] text-muted">recorded by {x.recordedBy ?? '—'}</div></td>
                 <td><b>{x.patient}</b><div className="text-[12px] text-muted">{x.patientNo}</div></td><td>{x.procedure ?? 'Procedure'}<div className="text-[12px] text-muted">{x.sittings} sessions</div></td><td>{x.doctor ?? '—'}</td>
                 <td className="text-right tabular-nums text-muted">{x.standardPaise ? money(x.standardPaise) : '—'}</td><td className="text-right font-semibold tabular-nums">{money(x.totalPaise)}</td>
                 <td className={`pr-5 text-right tabular-nums ${diff === null ? 'text-muted' : diff < 0 ? 'text-rose' : diff > 0 ? 'text-sage' : 'text-muted'}`}>{diff === null ? '—' : `${diff > 0 ? '+' : diff < 0 ? '−' : ''}${money(Math.abs(diff))}`}</td></tr>); })}</tbody>
-          </table></div>
+          </table></TableScroll>
         </section>}
         {d.emi.n === 0 && <section className="card !p-5 text-[14px]"><b className="text-[15px]">EMI</b><div className="mt-1 text-muted">No EMI is waiting for the lender.</div></section>}
         <section className="card overflow-hidden !p-0">
           <div className="px-5 py-4"><b className="text-[15px]">Given back or let go in this period</b></div>
           {d.givenBack.length === 0 ? <div className="px-5 pb-5 text-[14px] text-muted">No refunds or waivers.</div> :
-            <div className="overflow-x-auto"><table className="table"><tbody>{d.givenBack.map((g: any, i: number) => <tr key={i}>
+            <TableScroll label="Given back or let go"><table className="table"><tbody>{d.givenBack.map((g: any, i: number) => <tr key={i}>
               <td className="pl-5"><b>{g.kind === 'refund' ? 'Refund' : 'Waived'}</b> · {g.name}</td>
               <td className="text-muted">{g.what}{g.method ? ` · ${g.method}` : ''} · {fmt(g.day, { day: 'numeric', month: 'short' })}</td>
-              <td className="pr-5 text-right tabular-nums">{money(g.amountPaise)}</td></tr>)}</tbody></table></div>}
+              <td className="pr-5 text-right tabular-nums">{money(g.amountPaise)}</td></tr>)}</tbody></table></TableScroll>}
         </section>
       </div>
+    </div>
+  );
+}
+
+const LOSS: Record<string, string> = { expired: 'Expired', returned: 'Returned, not resellable', other: 'Damaged, lost or other', shortage: 'Count shortage', added: 'Added back' };
+
+/** Stock that left without being sold, at cost. Shown beside the money, not taken off it. */
+function StockLoss({ loss, from, to }: { loss: any; from: string; to: string }) {
+  const written = loss.expired + loss.returned + loss.other;
+  const parts = [['Expired', loss.expired], ['Returned, not resellable', loss.returned], ['Damaged, lost or other', loss.other]].filter(([, v]) => v).map(([l, v]) => `${l} ${rupee(v as number)}`);
+  return (
+    <div className="space-y-4">
+      <Stats>
+        <Stat icon="box" label="Stock lost, at cost" value={rupee(loss.totalPaise)} tone="rose" sub="Write-offs and count shortages" />
+        <Stat icon="x" label="Written off" value={rupee(written)} sub={parts.length ? parts.join(' · ') : 'Nothing written off'} delay={40} />
+        <Stat icon="search" label="Count shortages" value={rupee(loss.shortage)} sub="Less on the shelf than the system had" delay={80} />
+        <Stat icon="plus" label="Added back" value={rupee(loss.added)} sub="Count surpluses and corrections, kept apart" delay={120} />
+      </Stats>
+      <div className="text-[13px] text-muted">Shown for information. Not taken off Left over or the pharmacy margin. A return to a vendor is not a loss.{loss.uncosted ? ` ${loss.uncosted} line${loss.uncosted === 1 ? '' : 's'} had no cost recorded and count as nothing.` : ''}</div>
+      <DataTable
+        id="stock-loss" label="Stock written off, short or added back" rows={loss.rows} rowKey={(r: any) => r.id} sort={{ key: 'day', dir: -1 }} exportName={`stock-loss-${from}-to-${to}`}
+        search={{ placeholder: 'Find a medicine, batch, reason or person', text: (r: any) => [r.medicine, r.batchNo, r.reason, r.by] }}
+        filters={[{ key: 'type', label: 'Type', icon: 'filter', options: [{ value: '', label: 'All' }, ...Object.entries(LOSS).map(([value, label]) => ({ value, label }))], test: (r: any, v) => !v || r.type === v }]}
+        empty={{ title: 'No stock written off or short in this period' }}
+        columns={[
+          { key: 'day', label: 'Date', fixed: true, sort: (r: any) => r.day, csv: (r: any) => r.day, cell: (r: any) => <span className="whitespace-nowrap font-semibold">{fmt(r.day, { day: 'numeric', month: 'short' })}</span> },
+          { key: 'med', label: 'Medicine', fixed: true, sort: (r: any) => r.medicine.toLowerCase(), csv: (r: any) => r.medicine, cell: (r: any) => r.medicine },
+          { key: 'batch', label: 'Batch', csv: (r: any) => r.batchNo, cell: (r: any) => <span className="text-muted">{r.batchNo}</span> },
+          { key: 'type', label: 'Type', align: 'center', sort: (r: any) => r.type, csv: (r: any) => LOSS[r.type], cell: (r: any) => <Chip tone={r.type === 'added' ? 'sage' : r.type === 'shortage' ? 'amber' : 'rose'}>{LOSS[r.type]}</Chip> },
+          { key: 'qty', label: 'Quantity', align: 'right', sort: (r: any) => r.qty, csv: (r: any) => (r.type === 'added' ? r.qty : -r.qty), cell: (r: any) => `${r.type === 'added' ? '+' : '−'}${r.qty}` },
+          { key: 'reason', label: 'Reason', csv: (r: any) => r.reason, cell: (r: any) => <div className="max-w-[260px] truncate" title={r.reason}>{r.reason}</div> },
+          { key: 'cost', label: 'Cost', align: 'right', sort: (r: any) => r.costPaise ?? 0, csv: (r: any) => (r.costPaise === null ? '' : (r.costPaise / 100).toFixed(2)), cell: (r: any) => (r.costPaise === null ? '—' : money(r.costPaise)) },
+          { key: 'by', label: 'Who', sort: (r: any) => r.by, csv: (r: any) => r.by, cell: (r: any) => <span className="text-muted">{r.by}</span> },
+        ]}
+      />
     </div>
   );
 }
@@ -303,7 +345,7 @@ function Row({ a, b }: { a: React.ReactNode; b: React.ReactNode }) {
  *  and the invoices the owner left out (with why). Every document counts at the GSTIN and rates it was issued with. */
 function GstReport({ from, to, canExport }: { from: string; to: string; canExport: boolean }) {
   const q = useQuery({ queryKey: ['gst', from, to], queryFn: () => get(`/reports/gst?from=${from}&to=${to}`) }); const g: any = q.data;
-  if (q.isError) return <div className="card text-[14px]">Couldn't load the GST report. {errText(q.error)}</div>;
+  if (q.isError && !g) return <div className="card"><LoadError what="the GST report" onRetry={() => q.refetch()} /></div>;
   if (!g) return <Skeleton rows={4} />;
   const pct = (bp: number) => (bp ? `${bp / 100}%` : 'Exempt');
   const rates = (rs: any[]) => rs.map((x) => `${pct(x.rateBp)} ${money(x.taxablePaise)}${x.rateBp ? ` + ${money(x.cgstPaise + x.sgstPaise)}` : ''}`).join(' · ');
@@ -317,12 +359,13 @@ function GstReport({ from, to, canExport }: { from: string; to: string; canExpor
   };
   return (
     <div className="space-y-4">
-      <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-4">
-        <Stat label="Taxable value" value={money(g.totals.taxablePaise)} sub="Tax Invoices less credit notes" />
-        <Stat label="CGST" value={money(g.totals.cgstPaise)} delay={40} />
-        <Stat label="SGST" value={money(g.totals.sgstPaise)} delay={80} />
-        <Stat label="Exempt (0%)" value={money(g.totals.exemptPaise)} sub={g.billsOfSupply.count ? `and ${g.billsOfSupply.count} Bill${g.billsOfSupply.count === 1 ? '' : 's'} of Supply, ${money(g.billsOfSupply.totalPaise)}${g.billsOfSupply.creditedPaise ? ` after ${money(g.billsOfSupply.creditedPaise)} in credit notes` : ''}` : 'no Bills of Supply'} delay={120} />
-      </div>
+      {q.isError && <LoadError what="the latest figures; what you see may be out of date" onRetry={() => q.refetch()} />}
+      <Stats>
+        <Stat icon="rupee" label="Taxable value" value={money(g.totals.taxablePaise)} sub="Tax Invoices less credit notes" />
+        <Stat icon="list" label="CGST" value={money(g.totals.cgstPaise)} delay={40} />
+        <Stat icon="list" label="SGST" value={money(g.totals.sgstPaise)} delay={80} />
+        <Stat icon="wallet" label="Exempt (0%)" value={money(g.totals.exemptPaise)} sub={g.billsOfSupply.count ? `and ${g.billsOfSupply.count} Bill${g.billsOfSupply.count === 1 ? '' : 's'} of Supply, ${money(g.billsOfSupply.totalPaise)}${g.billsOfSupply.creditedPaise ? ` after ${money(g.billsOfSupply.creditedPaise)} in credit notes` : ''}` : 'No Bills of Supply'} delay={120} />
+      </Stats>
       <div className="card-flat overflow-x-auto"><table className="table min-w-[520px]"><thead><tr><th className="pl-4">Rate</th><th className="text-right">Taxable value</th><th className="text-right">CGST</th><th className="text-right">SGST</th><th className="pr-4 text-right">Total</th></tr></thead>
         <tbody>{g.summary.length ? g.summary.map((x: any) => <tr key={x.rateBp}><td className="pl-4">{pct(x.rateBp)}</td><td className="text-right tabular-nums">{money(x.taxablePaise)}</td><td className="text-right tabular-nums">{money(x.cgstPaise)}</td><td className="text-right tabular-nums">{money(x.sgstPaise)}</td><td className="pr-4 text-right tabular-nums">{money(x.taxablePaise + x.cgstPaise + x.sgstPaise)}</td></tr>)
           : <tr><td colSpan={5} className="p-4 text-sm text-muted">No Tax Invoices in these dates.</td></tr>}</tbody></table></div>
