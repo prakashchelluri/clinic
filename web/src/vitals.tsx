@@ -1,7 +1,7 @@
 import { useRef, useState } from 'react';
 import { useMutation, useQuery } from '@tanstack/react-query';
 import { get, patch, qc, errText } from './api';
-import { Floating, NumInput, fmtDate, toast } from './ui';
+import { Floating, LoadError, NumInput, fmtDate, toast } from './ui';
 
 /** The clinic's vitals, one list for check-in, the pad, past values and the printed prescription:
  *  the six every clinic knows, plus any the owner adds in Settings › Vitals. settings.vitals says which are taken. */
@@ -68,7 +68,7 @@ export function VitalsCard({ encounterId, patientId, details, heightCm, readOnly
       <Floating anchor={anchor} open={past} onClose={() => setPast(false)} width={Math.min(140 + (VITALS.length + 1) * 92, 900)}>
         <div className="overflow-x-auto p-2">
           <div className="mb-2 text-[13px] font-semibold">Past values <span className="font-normal text-muted">· newest first, in the order they are taken</span></div>
-          {hist.isLoading ? <div className="text-xs text-muted">Loading…</div> : rows.length === 0 ? <div className="text-xs text-muted">No earlier visits with vitals.</div> : (
+          {hist.isError && !hist.data ? <LoadError what="the past values" onRetry={() => hist.refetch()} className="!py-2" /> : hist.isLoading ? <div className="text-xs text-muted">Loading…</div> : rows.length === 0 ? <div className="text-xs text-muted">No earlier visits with vitals.</div> : (
             <table className="w-full text-[12.5px]"><thead><tr><th className="py-1 text-left text-[11px] font-semibold uppercase tracking-[.06em] text-muted">Date</th>{[...VITALS.map((v) => v.label), 'BMI'].map((l) => <th key={l} className="px-2 py-1 text-left text-[11px] font-semibold uppercase tracking-[.06em] text-muted">{l}</th>)}</tr></thead>
               <tbody>{rows.slice(0, 6).map((r: any) => { const b = bmiOf(r.weight_kg, r.height_cm); return (
                 <tr key={r.day} className="border-t border-line"><td className="whitespace-nowrap py-1.5 text-muted">{fmtDate(r.day)}</td>

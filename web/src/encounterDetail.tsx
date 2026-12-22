@@ -1,7 +1,7 @@
 import { useState } from 'react';
 import { useQuery } from '@tanstack/react-query';
 import { get, post, today } from './api';
-import { Drawer, Chip, Icon, Segmented, Skeleton, fmtDate, toast } from './ui';
+import { Drawer, Chip, Icon, LoadError, Segmented, Skeleton, fmtDate, toast } from './ui';
 import { openPrint } from './printPreview';
 import { PrintRx } from './pages/PrintRx';
 import { openViewer } from './viewer';
@@ -96,6 +96,7 @@ export function EncounterDetail({ id }: { id: string }) {
       {notes && <Row label="Notes"><span className="whitespace-pre-line">{notes}</span></Row>}
       {canvases.length > 0 && <Row label="Drawings"><div className="flex flex-wrap gap-2">{canvases.map((c: any, k: number) => <button key={c.id ?? k} type="button" title={c.name} aria-label={`Open ${c.name}`} onClick={() => openViewer({ docs: canvases.map((x: any) => ({ id: x.docId, title: x.name, mime: 'image/png', kind: 'canvas', createdAt: e.createdAt })), index: k })}><img src={`/api/documents/${c.docId}/file`} alt={c.name} className="h-24 rounded-md border border-line bg-white object-contain" loading="lazy" /></button>)}</div></Row>}
       {encDocs.length > 0 && <Row label="Photos & files"><DocList docs={encDocs} /></Row>}
+      {(pr.isError && !pr.data) || (docs.isError && !docs.data) ? <LoadError what="the results and files of this visit" onRetry={() => { pr.refetch(); docs.refetch(); }} className="!py-2" /> : null}
       {(e.amendments ?? []).length > 0 && <Row label="Amended">{e.amendments.map((a: any, k: number) => <div key={k}>{fmtDate(a.at)}: {a.reason}</div>)}</Row>}
       {priv && <div className="mt-3"><Row label="Private note" tone="private"><span className="whitespace-pre-line">{priv}</span><div className="text-[12px] text-muted">Never printed or sent</div></Row></div>}
       {overrides.length > 0 && <div className="mt-2"><Row label="Warnings overridden" tone="private">{overrides.map((o: any, k: number) => <div key={k}><b className="font-semibold">{(o.warnings ?? []).join('; ')}</b><span className="text-ink-2"> — {o.reason}</span>{o.at && <span className="text-[12px] text-muted"> · {fmtDate(o.at)}</span>}</div>)}</Row></div>}

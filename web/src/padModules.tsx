@@ -5,7 +5,8 @@ import { useRef, useState } from 'react';
 import { useQuery } from '@tanstack/react-query';
 import { History as HistoryIcon, Info, Lock } from 'lucide-react';
 import { get, patch, post, del, qc, errText } from './api';
-import { Drawer, Floating, Icon, Tabs, ask, toast, fmtDate } from './ui';
+import { Chip, Drawer, Floating, Icon, LoadError, SearchInput, Tabs, ask, toast, fmtDate } from './ui';
+import { Stale } from './table';
 
 export type PadModule = { id: string; name: string; columns: string[]; used: boolean; createdBy: string | null; createdByName: string | null; onPad: boolean; canEdit: boolean };
 /** What a pad keeps for a module: its name and columns as they were (so a past pad reads the same), and the lines. */
@@ -105,8 +106,9 @@ export function AddModuleDrawer({ onClose, editing: edit0 }: { onClose: () => vo
     <Drawer title="Add custom module" onClose={onClose} width="max-w-2xl" dirty={tab === 'new' && !!name.trim()}>
       <Tabs className="-mt-1 mb-4" value={tab} onChange={(v) => { setTab(v); if (v === 'existing' && editing) startNew(); }} options={[{ value: 'existing', label: 'Select existing module' }, { value: 'new', label: editing ? 'Edit module' : 'Create new module' }]} />
       {tab === 'existing' ? <div>
-        <div className="relative mb-3"><Icon name="search" className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-muted" /><input className="input w-full !pl-9" aria-label="Search modules" placeholder="Search by module name, creator or column labels" value={q} onChange={(e) => setQ(e.target.value)} /></div>
-        {list.isLoading ? <div className="text-sm text-muted">Loading…</div>
+        <SearchInput className="mb-3 w-full" placeholder="Search by module name, creator or column labels" value={q} onChange={setQ} />
+        {list.isError && list.data && <Stale className="mb-3" onRetry={() => list.refetch()} />}
+        {list.isError && !list.data ? <LoadError what="the modules" onRetry={() => list.refetch()} /> : list.isLoading ? <div className="text-sm text-muted">Loading…</div>
           : !shown.length ? <div className="rounded-[10px] border border-dashed border-line-2 px-4 py-6 text-center text-sm text-muted">{q ? 'No module matches that.' : 'No custom modules yet.'} <button type="button" className="font-semibold text-clay hover:underline" onClick={() => setTab('new')}>Create a new module</button></div>
           : <div className="space-y-2">{shown.map((m) => (
             <div key={m.id} className={`rounded-[10px] border bg-field px-4 py-3 ${more === m.id ? 'border-ink/40' : 'border-line'}`}>
@@ -114,9 +116,9 @@ export function AddModuleDrawer({ onClose, editing: edit0 }: { onClose: () => vo
                 <div className="min-w-0 flex-1">
                   <div className="text-[15px] font-bold">{m.name}</div>
                   <div className="mt-1 flex flex-wrap items-center gap-1.5 text-[12px]">
-                    <span className="rounded-full bg-surface-2 px-2 py-0.5 font-medium text-muted">{m.createdByName ?? 'Former user'}</span>
-                    <span className="rounded-full bg-surface-2 px-2 py-0.5 font-medium text-muted">{two(m.columns.length)} {m.columns.length === 1 ? 'column' : 'columns'}</span>
-                    {m.used && <span className="inline-flex items-center gap-1 rounded-full bg-surface-2 px-2 py-0.5 font-medium text-muted" title="Used on a prescription, so it can no longer be changed"><Lock className="h-3 w-3" aria-hidden />Locked</span>}
+                    <Chip>{m.createdByName ?? 'Former user'}</Chip>
+                    <Chip>{two(m.columns.length)} {m.columns.length === 1 ? 'column' : 'columns'}</Chip>
+                    {m.used && <span className="inline-flex" title="Used on a prescription, so it can no longer be changed"><Chip><Lock className="mr-1 h-3 w-3" aria-hidden />Locked</Chip></span>}
                     <button type="button" className="font-medium text-clay underline-offset-2 hover:underline" aria-expanded={more === m.id} onClick={() => setMore(more === m.id ? null : m.id)}>{more === m.id ? 'View less' : 'View more'}</button>
                   </div>
                 </div>

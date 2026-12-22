@@ -1,7 +1,8 @@
 import { useState } from 'react';
 import { useMutation, useQuery } from '@tanstack/react-query';
 import { get, patch, post, qc, today, errText } from './api';
-import { Drawer, Chip, Icon, fmtDate, toast } from './ui';
+import { Drawer, Chip, Icon, LoadError, fmtDate, toast } from './ui';
+import { Stale } from './table';
 import { openViewer } from './viewer';
 import { LabHistoryDrawer, dedupe } from './labHistory';
 import { UploadButton } from './encounterDetail';
@@ -101,9 +102,10 @@ export function LabResultsCard({ patientId, encounterId, recIds, params, readOnl
   return (
     <div>
       {orderedList}
+      {q.isError && (q.data ? <Stale className="mb-2" onRetry={() => q.refetch()} /> : <LoadError what="the lab values" onRetry={() => q.refetch()} className="!py-2" />)}
       <div className="mb-1.5 flex flex-wrap items-center gap-3 text-xs text-muted">
         {shown.length > 0 && <span>{mine.length ? 'Values for this consultation' : 'Latest values on record'}</span>}
-        {shown.length === 0 && <span>{q.isLoading ? 'Loading…' : 'No values yet.'}</span>}
+        {shown.length === 0 && !q.isError && <span>{q.isLoading ? 'Loading…' : 'No values yet.'}</span>}
         {shown.length > 0 && <label className="ml-auto inline-flex items-center gap-1.5 font-medium text-ink-2"><input type="checkbox" className="accent-ink" checked={printOut} disabled={readOnly} onChange={(e) => onPrintOut(e.target.checked)} />Print only out-of-range</label>}
         {all.length > 0 && <button type="button" className={`btn btn-sm ${shown.length ? '' : 'ml-auto'}`} onClick={() => setHistory('')}><Icon name="chart" className="h-3.5 w-3.5" />See history</button>}
         {!readOnly && <button type="button" className={`btn btn-sm ${shown.length || all.length ? "" : "ml-auto"}`} onClick={() => { setInlineFor(null); setDraft([]); setAdding(true); }}><Icon name="plus" className="h-3.5 w-3.5" />{ordered?.length ? 'Add other values' : 'Add values'}</button>}

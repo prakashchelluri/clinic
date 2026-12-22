@@ -4,7 +4,7 @@ import { useQuery, useMutation } from '@tanstack/react-query';
 import { useNavigate, useParams, useOutletContext, useSearchParams } from 'react-router';
 import { get, post, patch, api, qc, ApiError, errText } from '../api';
 import { can } from '../App';
-import { BackButton, Drawer, Avatar, Chip, Empty, Icon, Modal, MoreMenu, PageHeader, Section, Skeleton, Tabs, fmtDate, money, toast, NumInput, usePageSearch, useAddFromNew } from '../ui';
+import { BackButton, Drawer, Avatar, Chip, Empty, Icon, Modal, MoreMenu, PageHeader, Section, Skeleton, Tabs, fmtDate, money, toast, NumInput, usePageSearch, useAddFromNew, LoadError, SearchInput } from '../ui';
 import { BroadcastDialog, SentMessages, PatientMessages } from './Broadcast';
 import { EncounterDetail, UploadButton, VisitSwitch, joinList, useVisitView } from '../encounterDetail';
 import { PrintRx } from './PrintRx';
@@ -16,7 +16,7 @@ import { TakePayment } from '../takePayment';
 import { BillingHistory } from '../billing';
 import { CourseDialog, useCourses } from '../courses';
 import { FlagChips, FlagEditor, FlagPick, NO_FLAGS, flagBody, flagDraftBad } from '../flags';
-import { DataTable, filterValue, pageOf, type FilterDef } from '../table';
+import { DataTable, Stale, filterValue, pageOf, type FilterDef } from '../table';
 import { ProcedurePlans } from '../procPlans';
 import { ExtraDetails, NO_EXTRAS, extrasBody, extrasOf, type Extras } from '../components/PatientExtras';
 import { BasicDetails, Checks, Tags, Label, NO_BASICS, basicsBody, basicsOf, cleanPhone, phoneProblem, type Basics } from '../components/PatientBasics';
@@ -46,7 +46,7 @@ export function Patients() {
       {id ? <Timeline key={id} id={id} /> : canMsg && view === 'sent' ? <SentMessages /> : <div className="space-y-3">
         {list.data && <div className="text-sm font-semibold text-ink-2" role="status">{list.data.total.toLocaleString('en-IN')} {list.data.total === 1 ? 'patient' : 'patients'}</div>}
         <DataTable
-          id="patients" exportName={`patients-${new Date().toISOString().slice(0, 10)}`} rows={list.data?.rows ?? []} rowKey={(p: any) => p.id}
+          id="patients" label="Patients" exportName={`patients-${new Date().toISOString().slice(0, 10)}`} rows={list.data?.rows ?? []} rowKey={(p: any) => p.id}
           server={{ total: list.data?.total ?? 0 }} loading={list.isLoading} error={list.error} onRetry={() => list.refetch()} onRow={(p: any) => nav(`/patients/${p.id}`, { viewTransition: true })}
           search={{ placeholder: 'Search by name, phone or patient ID' }} sort={{ key: 'registered', dir: -1 }} filters={[SEEN, FLAG]}
           empty={{ title: 'No patients found', hint: q ? 'Try part of the name, the phone number or the patient number.' : undefined }}
@@ -89,7 +89,7 @@ function Timeline({ id }: { id: string }) {
   const isOwner = (me?.roles ?? []).includes('owner'); const [merging, setMerging] = useState(false);
   const save = useMutation({ mutationFn: (b: any) => patch(`/patients/${id}`, b), onSuccess: () => { setEdit(null); qc.invalidateQueries({ queryKey: ['timeline', id] }); qc.invalidateQueries({ queryKey: ['patients'] }); toast('Saved'); }, onError: (e: any) => toast(errText(e), 'err') });
   const del = useMutation({ mutationFn: (docId: string) => api('DELETE', `/documents/${docId}`), onSuccess: () => { qc.invalidateQueries({ queryKey: ['documents', id] }); toast('Removed', 'info'); } });
-  if (!t.data) return <div className="card"><Skeleton rows={4} /></div>;
+  if (!t.data) return <div className="card">{t.isError ? <><BackButton to="/patients" /><LoadError what="this patient's record" onRetry={() => t.refetch()} /></> : <Skeleton rows={4} />}</div>;
   const { patient: p, encounters, recommendations, charges, outstandingPaise, waitingPaise = 0, visits, sharingPhone } = t.data;
   const openPlans = recommendations.filter((r: any) => !['done', 'cancelled'].includes(r.status));
   const reports = (docs.data ?? []).filter((d: any) => d.kind !== 'photo' && d.kind !== 'canvas' && !isCertificate(d));
@@ -125,6 +125,7 @@ function Timeline({ id }: { id: string }) {
   const Line = ({ label, children }: { label: string; children: React.ReactNode }) => <div><div className="text-[11px] font-bold uppercase tracking-wider text-muted">{label}</div><div className="text-[14px] font-semibold">{children}</div></div>;
   return (
     <div className="space-y-3">
+      {t.isError && <Stale onRetry={() => t.refetch()} />}
       {/* one compact card: back, who, how to reach them and the few actions; the record's tabs in their own row below */}
       {/* the record's header: on a record the app's top bar steps aside, so this bar sticks to the top in its place */}
       <div className="rec-head z-20 md:sticky md:top-0">
@@ -216,9 +217,9 @@ function Timeline({ id }: { id: string }) {
                   <button className="btn btn-sm !px-2" aria-label="Newer visit" disabled={vi === 0} onClick={() => setVi(vi - 1)}><Icon name="chevL" className="h-4 w-4" /></button>
                   {/* the count opens the list of visit dates: any visit is one pick away */}
                   <label className="relative min-w-[56px] cursor-pointer rounded-md px-1.5 py-1 text-center text-sm font-bold hover:bg-surface-2" title="Pick a visit">{Math.min(vi, encounters.length - 1) + 1} / {encounters.length}
-                    <select aria-label="Pick a visit" className="absolute inset-0 cursor-pointer opacity-0" value={e.id} onChange={(ev) => setVi(encounters.findIndex((x: any) => x.id === ev.target.value))}>
-                      {encounters.map((x: any) => <option key={x.id} value={x.id}>{fmtDate(x.createdAt)} · {joinList(x.data?.assessment?.diagnosis) || joinList(x.data?.complaint?.chief_complaint) || 'Consultation'}</option>)}
-                    </select></label>
+                    <Select aria-label="Pick a visit" className="absolute inset-0 cursor-pointer opacity-0" value={e.id} onChange={(ev) => setVi(encounters.findIndex((x: any) => x.id === ev.target.value))}>
+                      {encounters.map((x: any) => <option key={x.id} value={x.id}>{`${fmtDate(x.createdAt)} · ${joinList(x.data?.assessment?.diagnosis) || joinList(x.data?.complaint?.chief_complaint) || 'Consultation'}`}</option>)}
+                    </Select></label>
                   <button className="btn btn-sm !px-2" aria-label="Older visit" disabled={vi >= encounters.length - 1} onClick={() => setVi(vi + 1)}><Icon name="chevR" className="h-4 w-4" /></button>
                   {canNotes && <VisitSwitch value={view} onChange={setView} />}
                   <button className="btn btn-sm" onClick={() => openPrint({ title: 'Prescription', rx: e.id })}><Icon name="print" className="h-3.5 w-3.5" />Print</button>
@@ -234,7 +235,8 @@ function Timeline({ id }: { id: string }) {
           </div>}
 
           {sec === 'certificates' && <section className="card-flat overflow-hidden anim-fade-up">
-            <div className="p-3">{certificates.length === 0 ? <div className="p-1 text-sm text-muted">Signed consents and estimates are kept here. They cannot be deleted.</div> : <ReportList docs={certificates} patientId={id} who={p.fullName} />}</div>
+            {docs.isError && docs.data && <Stale onRetry={() => docs.refetch()} />}
+            <div className="p-3">{docs.isError && !docs.data ? <LoadError what="the certificates" onRetry={() => docs.refetch()} /> : certificates.length === 0 ? <div className="p-1 text-sm text-muted">Signed consents and estimates are kept here. They cannot be deleted.</div> : <ReportList docs={certificates} patientId={id} who={p.fullName} />}</div>
           </section>}
 
           {sec === 'photos' && <>
@@ -242,11 +244,13 @@ function Timeline({ id }: { id: string }) {
           </>}
 
           {sec === 'reports' && <section className="card-flat overflow-hidden anim-fade-up">
-            <div className="p-3">{reports.length === 0 ? <div className="p-1 text-sm text-muted">Lab reports, scans and letters. Upload a PDF or a photo of the paper. Clinical photos live under Photos.</div> : <ReportList docs={reports} patientId={id} who={p.fullName} onDelete={can(perms, 'document.write') ? (d) => del.mutate(d) : undefined} />}</div>
+            {docs.isError && docs.data && <Stale onRetry={() => docs.refetch()} />}
+            <div className="p-3">{docs.isError && !docs.data ? <LoadError what="the reports" onRetry={() => docs.refetch()} /> : reports.length === 0 ? <div className="p-1 text-sm text-muted">Lab reports, scans and letters. Upload a PDF or a photo of the paper. Clinical photos live under Photos.</div> : <ReportList docs={reports} patientId={id} who={p.fullName} onDelete={can(perms, 'document.write') ? (d) => del.mutate(d) : undefined} />}</div>
             {labHist && <LabHistoryDrawer patientId={id} docs={reports} onClose={() => setLabHist(false)} />}
           </section>}
 
           {/* every session of every procedure, a package's procedures together; Price & payments has the course (price, advance, booking) */}
+          {sec === 'plans' && courses.isError && <LoadError what="the prices and payments of these procedures" onRetry={() => courses.refetch()} />}
           {sec === 'plans' && <ProcedurePlans encounters={encounters} onVisit={(x) => { setVi(Math.max(0, encounters.findIndex((v: any) => v.id === x))); setSec('visits'); }} patientId={id} patientName={p.fullName} patientPhone={p.phone} plans={allPlans} sessions={sessions} missed={missed} calls={t.data.planCalls ?? []} courses={courses.data ?? []} procName={procName} onOpen={(r) => setCourseOf({ id: r.id, procedureId: r.procedureId, procedure: procName(r), sittings: r.sittings, amountPaise: r.amountPaise, package: r.package })} />}
           {courseOf && <CourseDialog rec={courseOf} patientId={id} patientName={p.fullName} onClose={() => setCourseOf(null)} />}
 
@@ -273,8 +277,9 @@ function MergeDialog({ keep, onClose }: { keep: any; onClose: (merged?: boolean)
   return (
     <Modal title="Merge a duplicate record" subtitle={`Keep ${keep.fullName} (${keep.patientNo}). Visits, notes, bills, payments, bookings, sessions and photos of the other record move here.`} onClose={() => onClose()} width="max-w-lg">
       <div className="space-y-3">
-        <input className="input" placeholder="Find the other record: name, phone or patient number" value={q} onChange={(e) => { setQ(e.target.value); setPick(null); }} />
-        {q.trim().length < 2 && <div className="text-xs text-muted">{dups.isLoading ? 'Looking for likely duplicates…' : list.length ? 'Likely duplicates:' : 'No likely duplicates found. Search for the other record.'}</div>}
+        <SearchInput placeholder="Find the other record: name, phone or patient number" value={q} onChange={(v) => { setQ(v); setPick(null); }} />
+        {[dups, found].some((x) => x.isError) && <LoadError what={q.trim().length >= 2 ? 'the search results' : 'the likely duplicates'} onRetry={() => (q.trim().length >= 2 ? found.refetch() : dups.refetch())} className="!py-2" />}
+        {q.trim().length < 2 && !dups.isError && <div className="text-xs text-muted">{dups.isLoading ? 'Looking for likely duplicates…' : list.length ? 'Likely duplicates:' : 'No likely duplicates found. Search for the other record.'}</div>}
         <div className="max-h-64 space-y-1 overflow-y-auto">{list.map((p: any) => <button key={p.id} type="button" className={`row w-full rounded-xl text-left ${pick?.id === p.id ? 'bg-clay-soft' : ''}`} onClick={() => setPick(p)}><div className="min-w-0 flex-1"><div className="text-sm font-medium">{p.fullName}</div><div className="text-xs text-muted">{line(p)}</div></div>{pick?.id === p.id && <Icon name="check" className="h-4 w-4 text-clay" />}</button>)}</div>
         {pick && <div className="rounded-xl bg-rose-soft px-3 py-2 text-sm text-ink-2" role="alert"><b>{pick.fullName} ({pick.patientNo})</b> will be archived: it stops showing in lists and search, and everything on it moves to {keep.patientNo}. Missing details (phone, age, address) are filled in from it; both records' allergies are kept. This is recorded in the audit log and cannot be undone here.</div>}
         <div className="modal-foot"><button className="btn btn-ghost" onClick={() => onClose()}>Cancel</button><button className="btn !bg-rose-soft !text-rose" disabled={!pick || merge.isPending} onClick={() => merge.mutate()}>{pick ? `Merge ${pick.patientNo} into ${keep.patientNo}` : 'Pick the other record'}</button></div>
@@ -312,6 +317,7 @@ function NewPatient({ onClose }: { onClose: (p?: any) => void }) {
       <div className="space-y-3">
         <div><Label htmlFor="np-name" required>Full name</Label><input id="np-name" autoFocus maxLength={100} aria-invalid={nameBad} className={`input !py-3 ${nameBad ? '!border-rose' : ''}`} value={f.fullName} onChange={(e) => edit({ fullName: e.target.value })} />{nameBad && <div className="mt-1 text-xs text-rose">Enter the name (at least 2 letters).</div>}</div>
         <div><Label htmlFor="np-phone" required>Phone</Label><input id="np-phone" className={`input ${phoneBad ? '!border-rose' : ''}`} inputMode="numeric" placeholder="10-digit mobile number" aria-invalid={!!phoneBad} value={f.phone} onChange={(e) => edit({ phone: cleanPhone(e.target.value) })} />{phoneBad && <div className="mt-1 text-xs text-rose">{phoneBad}</div>}</div>
+        {seen.isError && <LoadError what="the check for an already registered patient" onRetry={() => seen.refetch()} className="!py-2" />}
         {(seen.data ?? []).length > 0 && !dup && <div className="space-y-1 rounded-xl bg-amber-soft p-3 text-sm" role="status">
           <div>Already registered, check before you add another:</div>
           {(seen.data ?? []).map((d: any) => <div key={d.id} className="flex flex-wrap items-center gap-2"><span className="min-w-0 flex-1"><b>{d.fullName}</b> <span className="text-muted">{[d.patientNo, d.phone, d.ageYears != null ? `${d.ageYears}y` : null, d.why].filter(Boolean).join(' · ')}</span></span><button type="button" className="btn btn-sm" onClick={() => onClose({ id: d.id })}>Open this record</button></div>)}</div>}

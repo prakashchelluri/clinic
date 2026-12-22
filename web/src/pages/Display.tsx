@@ -7,7 +7,7 @@ import { WORDS, asLang } from '../i18n/patient';
 
 type Lane = { doctor: string; now: string | null; next: string[]; withJunior: string[] };
 
-const clock = () => new Date().toLocaleTimeString('en-IN', { hour: 'numeric', minute: '2-digit', hour12: true, timeZone: 'Asia/Kolkata' }).replace(/\s?([AaPp])\.?[Mm]\.?/, (_, a: string) => ` ${a.toLowerCase()}m`);
+const clock = (at: number = Date.now()) => new Date(at).toLocaleTimeString('en-IN', { hour: 'numeric', minute: '2-digit', hour12: true, timeZone: 'Asia/Kolkata' }).replace(/\s?([AaPp])\.?[Mm]\.?/, (_, a: string) => ` ${a.toLowerCase()}m`);
 /** Only these mean the link itself is wrong; anything else is a blip and the board stays up. */
 const badLink = (e: unknown) => e instanceof ApiError && [401, 403, 404].includes(e.status);
 
@@ -19,7 +19,7 @@ export function Display() {
   // browsers play sound only after one tap on the page: ask for it once
   const [sound, setSound] = useState(false);
   // the clock ticks on its own, whether or not the queue changes
-  const [time, setTime] = useState(clock);
+  const [time, setTime] = useState(() => clock());
   useEffect(() => { const t = setInterval(() => setTime(clock()), 30_000); return () => clearInterval(t); }, []);
   useEffect(() => {
     if (!q.data) return;
@@ -37,7 +37,7 @@ export function Display() {
       {!sound && <button type="button" className="fixed inset-0 z-50 grid place-items-center bg-[#15181B]/90 text-center text-white" onClick={() => { chime('ready'); setSound(true); }}>
         <span><span className="block text-[40px] font-semibold">{say('tapSound')}</span><span className="mt-3 block text-[20px] text-white/70">{say('chimeHint')}</span></span>
       </button>}
-      <div className="flex items-center justify-between text-[22px] text-white/70"><span className="font-semibold text-white">{d.clinic}</span><span className="flex items-center gap-4">{q.isError && <span className="text-[16px] text-[#F2B8A2]" role="status">Reconnecting…</span>}{time}</span></div>
+      <div className="flex items-center justify-between text-[22px] text-white/70"><span className="font-semibold text-white">{d.clinic}</span><span className="flex items-center gap-4">{q.isError && <span className="text-[16px] text-[#F2B8A2]" role="status">Reconnecting… Last updated {clock(q.dataUpdatedAt)}</span>}{time}</span></div>
       <div className={`mt-8 grid gap-6 ${many ? 'md:grid-cols-2' : ''}`}>
         {d.lanes.length === 0 && d.unassigned.length === 0 && <div className="py-24 text-center text-[28px] text-white/50">{say('nobody')}</div>}
         {d.lanes.map((l) => (

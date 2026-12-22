@@ -8,7 +8,16 @@ import { Icon, Modal, MoneyInput, Section, ask, money, toPaise, toast, fmtDate }
 import { showPaid } from './paid';
 import { stdTotal } from './procedureSettings';
 import { orderedTests, testState, whyNot } from './testPricing';
-import { BlockedTests, useLabTests } from './blockedTests';
+import { BlockedTests, useLabTests, useLabTestsQuery } from './blockedTests';
+import { Stale } from './table';
+import { LoadError } from './ui';
+
+/** One request key for each set of amounts and items while a money popup is open: pressing again after "No answer from the server"
+ *  sends the same key, so the server returns what it already saved instead of taking the money twice. */
+export function useIdemKey() {
+  const keys = useRef(new Map<string, string>());
+  return (what: unknown) => { const s = JSON.stringify(what); let k = keys.current.get(s); if (!k) keys.current.set(s, (k = crypto.randomUUID())); return k; };
+}
 
 /** The money codes the server sends, in the desk's words. */
 export function moneyErr(e: any): string {
@@ -95,6 +104,7 @@ export function CollectButton({ patientId, patientName, recommendationId, amount
 export function PaymentStrip({ patientId, patientName, recommendationId, m, started, tag }: { patientId: string; patientName: string; recommendationId: string; m: { kind: string; amountPaise: number } | null | undefined; started: boolean; tag: React.ReactNode }) {
   const { perms } = useOutletContext<any>(); const pays = !!m && can(perms, 'payment.record');
   const cs = useQuery({ queryKey: ['courses', patientId], queryFn: () => get(`/courses?patientId=${patientId}`), enabled: pays });
+  if (pays && cs.isError && !cs.data) return <>{tag}<LoadError what="what is to be collected" onRetry={() => cs.refetch()} /></>;
   if (!pays || !cs.data) return <>{tag}</>;
   const t = treatmentOf(recommendationId, cs.data); const amount = t ? t.collectPaise : m.kind === 'on_done' ? m.amountPaise : 0;
   if (!amount && !t?.waitingOffPaise) return <>{tag}</>;
@@ -123,11 +133,15 @@ export function TakePayment({ patientId, patientName, ahead, onlyBill, tickTests
   const asks = useQuery({ queryKey: ['discount-asks', patientId], queryFn: () => get(`/discount-asks?patientId=${patientId}`) });
   const adv = useQuery({ queryKey: ['advance', patientId], queryFn: () => get(`/patients/${patientId}/advance`) });
   const bl = useQuery({ queryKey: ['bills', 'patient', patientId], queryFn: () => get(`/patients/${patientId}/bills`) });
+  const labs = useLabTestsQuery();
+  const all = [t, cs, asks, adv, bl]; const failed = all.filter((x) => x.isError && !x.data); const stale = [...all, labs].filter((x) => x.isError && x.data);
   const ready = t.data && cs.data && asks.data && adv.data && bl.data; const gstOn = !!cfg?.tenant?.settings?.gstin;
   return (
     <Modal title={ahead || onlyBill || tickTests ? 'Collect payment' : 'Record payment'} subtitle={`${patientName}${gstOn ? ' · GST included' : ''}`} onClose={onClose} width="max-w-6xl">
       {onOther && <div className="-mt-1 mb-2 text-[13px] text-muted">Not for an item? <button type="button" className="font-medium text-clay hover:underline" onClick={onOther}>Pay what is due or keep it on account</button></div>}
-      {!ready ? <div className="text-sm text-muted">Loading…</div> : <BillForm patientId={patientId} patientName={patientName} ahead={ahead} onlyBill={onlyBill} tickTests={tickTests} invoiceNo={Object.fromEntries((bl.data?.bills ?? []).map((b: any) => [b.id, b.invoiceNo]))} tl={t.data} courses={cs.data} asks={asks.data} advPaise={adv.data.balancePaise} dayClosed={!!adv.data.dayClosed} cfg={cfg} perms={perms} onClose={onClose} />}
+      {stale.length > 0 && <Stale className="mb-3" onRetry={() => stale.forEach((x) => x.refetch())} />}
+      {labs.isError && !labs.data && <LoadError what="the test price list" onRetry={() => labs.refetch()} />}
+      {failed.length > 0 ? <LoadError what="the bill details" onRetry={() => failed.forEach((x) => x.refetch())} /> : !ready ? <div className="text-sm text-muted">Loading…</div> : <BillForm patientId={patientId} patientName={patientName} ahead={ahead} onlyBill={onlyBill} tickTests={tickTests} invoiceNo={Object.fromEntries((bl.data?.bills ?? []).map((b: any) => [b.id, b.invoiceNo]))} tl={t.data} courses={cs.data} asks={asks.data} advPaise={adv.data.balancePaise} dayClosed={!!adv.data.dayClosed} cfg={cfg} perms={perms} onClose={onClose} />}
     </Modal>
   );
 }
@@ -186,7 +200,7 @@ function BillForm({ patientId, patientName, ahead, onlyBill, tickTests, invoiceN
   const [xv, setXv] = useState(''); const [xUnit, setXUnit] = useState<Unit>('pct'); const [why, setWhy] = useState('');
   const [parts, setParts] = useState<Part[]>([{ method: 'upi', amount: '', reference: '', lender: '' }]);
   const [q, setQ] = useState(''); const [keep, setKeep] = useState(true);
-  const [key] = useState(() => crypto.randomUUID());
+  const keyFor = useIdemKey();
   const setLine = (k: string, patch: Partial<Line>) => setLines((ls) => ls.map((l) => (l.key === k ? { ...l, ...patch } : l)));
 
   // the sums, the same way the server does them
@@ -239,7 +253,7 @@ function BillForm({ patientId, patientName, ahead, onlyBill, tickTests, invoiceN
   const save = () => { if (busy.current) return; busy.current = true; go.mutate(undefined, { onSettled: () => { busy.current = false; } }); };
   const go = useMutation({
     mutationFn: () => post('/bills', {
-      patientId, idempotencyKey: key, reason: why.trim(), extraDiscountPaise: extra_, keepExtraAsAdvance: keep && total > payable,
+      patientId, idempotencyKey: keyFor([on.map((l) => [l.key, l.qty, l.dv, l.unit]), xv, xUnit, parts.map((p) => p.amount), useAdv, later_]), reason: why.trim(), extraDiscountPaise: extra_, keepExtraAsAdvance: keep && total > payable,
       lines: on.map((l) => ({ ...(l.kind === 'charge' ? { chargeId: l.id } : l.kind === 'proc' ? { procedureId: l.id, qty: l.qty } : l.kind === 'service' ? { serviceId: l.id, qty: l.qty } : l.kind === 'test' ? { testName: l.name ?? l.id, testId: l.id, orderId: l.orderId, pricePaise: l.unitPaise } : { recommendationId: l.id }), discountPaise: lineOff(l) })),
       parts: [...(advUse ? [{ method: 'advance', amountPaise: advUse }] : []), ...(later ? [] : parts).map((p, i) => ({ method: p.method, amountPaise: amt(p, i), reference: p.method !== 'cash' ? p.reference.trim() || undefined : undefined, lender: p.method === 'emi' ? p.lender.trim() || undefined : undefined })).filter((p) => p.amountPaise > 0)],
     }),
@@ -265,6 +279,7 @@ function BillForm({ patientId, patientName, ahead, onlyBill, tickTests, invoiceN
   ];
   const term = q.trim().toLowerCase();
   const found = term ? hits.filter((h) => `${h.l} ${h.kind}`.toLowerCase().includes(term)).slice(0, 8) : [];
+  const [at, setAt] = useState(0); const pickAt = Math.min(at, Math.max(0, found.length - 1)); // the suggestion the arrow keys are on
   const add = (v: string) => {
     setQ('');
     if (v.startsWith('x:')) { const t = labTests?.find((x) => x.id === v.slice(2)); if (!t?.pricePaise) return; if (lines.some((l) => l.key === v)) { setLine(v, { on: true }); return; } setLines((ls) => [...ls, testLine({ testId: t.id, key: t.name, orderId: tests.find((x) => x.testId === t.id)?.orderId, paise: t.pricePaise! }, 'from the test price list', true)]); return; }
@@ -292,10 +307,14 @@ function BillForm({ patientId, patientName, ahead, onlyBill, tickTests, invoiceN
         <div className="relative">
           <Icon name="search" className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-muted" />
           <input className="input !pl-9" placeholder="Search procedures, services and tests to add…" aria-label="Search the price list" autoComplete="off" value={q} maxLength={60}
-            onChange={(e) => setQ(e.target.value)} onKeyDown={(e) => { if (e.key === 'Enter' && found[0]) { e.preventDefault(); add(found[0].v); } if (e.key === 'Escape' && q) { e.stopPropagation(); setQ(''); } }} />
-          {term && <div className="absolute inset-x-0 top-full z-20 mt-1 overflow-hidden rounded-xl border border-line bg-surface shadow-lg" role="listbox" aria-label="Matching items">
-            {found.length === 0 ? <div className="p-3 text-sm text-muted">Nothing on the price list matches “{q.trim()}”.</div> : found.map((h) => (
-              <button key={h.v} type="button" role="option" aria-selected={false} className="flex w-full items-center justify-between gap-3 border-b border-line/60 px-3 py-2.5 text-left text-sm last:border-0 hover:bg-surface-2" onClick={() => add(h.v)}>
+            role="combobox" aria-autocomplete="list" aria-expanded={!!term} aria-controls="bill-hits" aria-activedescendant={found[pickAt] ? `bill-hit-${pickAt}` : undefined}
+            onChange={(e) => { setQ(e.target.value); setAt(0); }} onKeyDown={(e) => {
+              if ((e.key === 'ArrowDown' || e.key === 'ArrowUp') && found.length) { e.preventDefault(); setAt((pickAt + (e.key === 'ArrowDown' ? 1 : found.length - 1)) % found.length); }
+              if (e.key === 'Enter' && found[pickAt]) { e.preventDefault(); add(found[pickAt].v); }
+              if (e.key === 'Escape' && q) { e.stopPropagation(); setQ(''); } }} />
+          {term && <div className="absolute inset-x-0 top-full z-20 mt-1 overflow-hidden rounded-xl border border-line bg-surface shadow-lg" role="listbox" id="bill-hits" aria-label="Matching items">
+            {found.length === 0 ? <div className="p-3 text-sm text-muted">Nothing on the price list matches “{q.trim()}”.</div> : found.map((h, i) => (
+              <button key={h.v} id={`bill-hit-${i}`} type="button" role="option" tabIndex={-1} aria-selected={i === pickAt} ref={i === pickAt ? (el) => el?.scrollIntoView({ block: 'nearest' }) : undefined} className={`flex w-full items-center justify-between gap-3 border-b border-line/60 px-3 py-2.5 text-left text-sm last:border-0 ${i === pickAt ? 'bg-surface-2' : ''}`} onMouseEnter={() => setAt(i)} onClick={() => add(h.v)}>
                 <span><b className="font-semibold">{h.l}</b> <span className="text-muted">· {h.kind}</span></span><span className="tabular-nums">{money(h.p)}{gstOn && <span className="text-xs text-muted"> GST {h.taxBp / 100}%</span>}</span>
               </button>))}
           </div>}
@@ -381,9 +400,11 @@ export function EmiAwaiting() {
   const [open, setOpen] = useState<any>(null); const [fee, setFee] = useState(''); const [ref, setRef] = useState('');
   const settle = useMutation({ mutationFn: () => post(`/payments/${open.id}/settle`, { feePaise: toPaise(fee), reference: ref.trim() || undefined }), onSuccess: () => { refresh(); toast('Matched with the bank credit'); setOpen(null); }, onError: (e) => toast(moneyErr(e), 'err') });
   const rows: any[] = q.data ?? [];
+  if (q.isError && !q.data) return <LoadError what="the EMI payments awaiting settlement" onRetry={() => q.refetch()} />;
   if (!rows.length) return null;
   return (
     <Section title={<>EMI awaiting settlement <span className="text-muted font-normal">· {rows.length}</span></>} className="mt-5">
+      {q.isError && <Stale onRetry={() => q.refetch()} />}
       <div className="overflow-x-auto"><table className="table min-w-[460px]"><tbody>{rows.map((r) => <tr key={r.id}><td className="pl-4">{r.patient}<div className="text-xs text-muted">{r.lender} · code {r.reference} · approved {fmtDate(r.receivedAt)}</div></td><td className="text-right">{money(r.amountPaise)}</td><td className="text-right pr-4 no-print"><button className="btn btn-sm" onClick={() => { setOpen(r); setFee(''); setRef(''); }}>Bank credit arrived</button></td></tr>)}</tbody></table></div>
       {open && <Modal title="Match the bank credit" subtitle={`${open.patient} · ${open.lender} · ${money(open.amountPaise)}`} onClose={() => setOpen(null)} width="max-w-md">
         <div className="space-y-3"><div><label className="label">What the lender kept (fee)</label><MoneyInput autoFocus value={fee} onChange={setFee} /><div className={`mt-1 text-xs ${toPaise(fee) > open.amountPaise ? 'text-rose' : 'text-muted'}`}>{toPaise(fee) > open.amountPaise ? `The fee cannot be more than the ${money(open.amountPaise)} paid.` : 'Booked as an expense.'}</div></div>
@@ -399,7 +420,8 @@ export function DiscountAsks() {
   const decide = useMutation({ mutationFn: (b: { id: string; action: 'approve' | 'reject' }) => post(`/discount-asks/${b.id}/decide`, { action: b.action }),
     onSuccess: (r: any) => { refresh(); toast(r.status === 'approved' ? 'Discount approved: it comes off the bill' : 'Said no: the full amount stays due'); }, onError: (e) => toast(moneyErr(e), 'err') });
   const rows: any[] = q.data ?? [];
-  return <>{rows.map((a) => {
+  if (q.isError && !q.data) return <LoadError what="the discounts awaiting approval" onRetry={() => q.refetch()} />;
+  return <>{q.isError && <Stale onRetry={() => q.refetch()} />}{rows.map((a) => {
     const inv = a.invoices?.length ? a.invoices.join(', ') : 'the bill';
     const final = a.listPaise - a.offPaise;
     return <div key={a.id} className="row flex-wrap">

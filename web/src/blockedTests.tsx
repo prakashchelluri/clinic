@@ -7,7 +7,8 @@ import { toast } from './ui';
 import { blockedTests, whyNot, type LabTest, type TestState } from './testPricing';
 
 /** The clinic's tests. Read again every half minute, so a price set on another computer reaches the desk by itself. */
-export const useLabTests = (enabled = true) => useQuery<{ tests: LabTest[] }>({ queryKey: ['lab-tests'], queryFn: () => get('/lab-tests'), refetchInterval: 30_000, staleTime: 0, enabled }).data?.tests;
+export const useLabTestsQuery = (enabled = true) => useQuery<{ tests: LabTest[] }>({ queryKey: ['lab-tests'], queryFn: () => get('/lab-tests'), refetchInterval: 30_000, staleTime: 0, enabled });
+export const useLabTests = (enabled = true) => useLabTestsQuery(enabled).data?.tests;
 
 export function BlockedTests({ states, patientName }: { states: TestState[]; patientName: string }) {
   const nav = useNavigate();

@@ -50,11 +50,8 @@
 .dt-pg.on { background: var(--color-ink); border-color: var(--color-ink); color: var(--color-paper); }
 .dt-pg:disabled { opacity: .4; cursor: default; }
 
-/* status: a dot and words; colour only on what needs attention */
-.dt-st { display: inline-flex; align-items: center; gap: 7px; font-weight: 600; white-space: nowrap; }
-.dt-dot { width: 7px; height: 7px; border-radius: 999px; flex: none; background: var(--color-line-2); }
-.dt-dot.amber { background: var(--color-amber); } .dt-dot.sky { background: var(--color-sky); } .dt-dot.rose { background: var(--color-rose); } .dt-dot.green { background: var(--color-clay); }
-.dt-av { width: 30px; height: 30px; flex: none; border-radius: 999px; display: grid; place-items: center; background: var(--color-paper-2); color: var(--color-ink-2); font-size: 11.5px; font-weight: 700; }
+/* a list inside a card (invoices): the card already draws the edge */
+.card-flat .dt, .card .dt { box-shadow: none; border-radius: 0; }
 
 /* a phone: every row is a card; the header goes, each cell stacks under the first */
 @media (max-width: 767px) {

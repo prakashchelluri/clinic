@@ -2,7 +2,12 @@ import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { useSearchParams } from 'react-router';
 import { Floating, Icon, PageSearchBox, Skeleton, Tabs, useFitHeight, usePageSearch } from './ui';
 import { listOut, qc, useMe } from './api';
+import { Select } from './controls';
 import './table.css';
+
+/** A refresh failed while older data is on screen: keep the data and say it may be old. */
+export const Stale = ({ onRetry, className = '' }: { onRetry: () => void; className?: string }) =>
+  <div role="status" className={`flex flex-wrap items-center gap-2 rounded-[8px] bg-amber-soft px-3 py-2 text-[13px] font-semibold text-amber ${className}`}>Couldn't refresh. What you see may be out of date.<button type="button" className="dt-link" onClick={onRetry}>Retry</button></div>;
 
 /** One column: what its cell shows, and optionally how it sorts and what it exports. */
 export type Col<T> = {
@@ -188,7 +193,7 @@ export function DataTable<T>(p: Props<T>) {
           <span>Showing <b>{(page - 1) * size + 1}–{Math.min(total, page * size)}</b> of <b>{total}</b></span>
           {hiddenByFilters > 0 && <button type="button" className="dt-link" onClick={() => write(Object.fromEntries(filters.map((f) => [f.key, f.options[0].value === (f.initial ?? f.options[0].value) ? null : f.options[0].value])))}>+ {hiddenByFilters} hidden by filters</button>}
           <div className="flex-1" />
-          <label className="inline-flex items-center gap-2">Rows per page<select className="dt-select" value={size} onChange={(e) => write({ n: Number(e.target.value) === (p.pageSize ?? 25) ? null : e.target.value })}>{SIZES.map((n) => <option key={n} value={n}>{n}</option>)}</select></label>
+          <label className="inline-flex items-center gap-2">Rows per page<Select aria-label="Rows per page" className="dt-select" value={size} onChange={(e) => write({ n: Number(e.target.value) === (p.pageSize ?? 25) ? null : e.target.value })}>{SIZES.map((n) => <option key={n} value={n}>{n}</option>)}</Select></label>
           {pages > 1 && <>
             <span>Page <b>{page}</b> of {pages}</span>
             <nav aria-label="Pages" className="flex gap-1">

@@ -2,7 +2,8 @@ import { useEffect, useState } from 'react';
 import { useMutation, useQuery } from '@tanstack/react-query';
 import { api, get, qc, errText } from '../api';
 import { useOutletContext } from 'react-router';
-import { Icon, Section, Skeleton, toast } from '../ui';
+import { Icon, LoadError, SearchInput, Section, Skeleton, toast } from '../ui';
+import { Stale } from '../table';
 import { vitalFields } from '../vitals';
 
 type Sec = { key: string; show: boolean; required: boolean; print: boolean };
@@ -21,6 +22,7 @@ export function PadTab({ onSaved }: { onSaved: () => void }) {
   const reset = (d: PadData) => { setSecs(d.sections); setPrint(d.print); setTelugu(d.telugu); setHist(Object.fromEntries(d.history.map((c) => [c.key, c.options]))); };
   useEffect(() => { if (q.data) reset(q.data); }, [q.data]);
   const save = useMutation({ mutationFn: () => api('PUT', '/admin/pad', { sections: secs, print, telugu, historyOptions: hist }), onSuccess: () => { toast('Pad saved'); qc.invalidateQueries({ queryKey: ['admin-pad'] }); qc.invalidateQueries({ queryKey: ['config'] }); onSaved(); }, onError: (e) => toast(errText(e), 'err') });
+  if (q.isError && !q.data) return <div className="card"><LoadError what="the pad settings" onRetry={() => q.refetch()} /></div>;
   if (!q.data || !print) return <div className="card"><Skeleton rows={6} /></div>;
   const d = q.data;
   const known = (k: string) => d.known.find((x) => x.key === k)!;
@@ -31,6 +33,7 @@ export function PadTab({ onSaved }: { onSaved: () => void }) {
   const Tick = ({ on, onChange, disabled, label }: { on: boolean; onChange: (v: boolean) => void; disabled?: boolean; label: string }) => <input type="checkbox" className="h-4 w-4 accent-ink disabled:opacity-30" aria-label={label} checked={on} disabled={disabled} onChange={(e) => onChange(e.target.checked)} />;
   return (
     <div className="space-y-4">
+      {q.isError && <Stale onRetry={() => q.refetch()} />}
       <div className="grid grid-cols-1 gap-4 xl:grid-cols-[minmax(0,1.3fr)_minmax(0,1fr)] xl:items-start">
         <Section title="Sections on the pad" aside={<span className="text-xs text-muted">Tick Required for what Finish needs; nothing is required unless ticked</span>}>
           <div className="grid grid-cols-[24px_minmax(0,1fr)_64px_80px_64px_64px] items-center gap-2 px-4 py-2 text-[11.5px] font-semibold text-muted"><span /><span>Section</span><span>Show</span><span>Required</span><span>Print</span><span>Order</span></div>
@@ -88,7 +91,7 @@ function TeluguTable({ value, defaults, onChange }: { value: Record<string, stri
   const addRow = () => { const k = newKey.trim().toLowerCase(); if (!k) return; onChange({ ...value, [k]: newVal.trim() }); setNewKey(''); setNewVal(''); };
   return (
     <Section title={<>Telugu phrases <span className="font-normal text-muted">· {Object.keys(value).length}{changed ? ` · ${changed} changed` : ''}</span></>}
-      aside={<><input className="input !w-48 !py-1.5" placeholder="Find a phrase" value={q} onChange={(e) => setQ(e.target.value)} />{changed > 0 && <button type="button" className="btn btn-sm" onClick={() => onChange({ ...defaults })}>Reset all</button>}</>}>
+      aside={<><SearchInput className="!h-8 w-48" placeholder="Find a phrase" value={q} onChange={setQ} />{changed > 0 && <button type="button" className="btn btn-sm" onClick={() => onChange({ ...defaults })}>Reset all</button>}</>}>
       <div className="grid grid-cols-[minmax(0,1fr)_minmax(0,1.4fr)_32px] items-center gap-2 px-4 py-2 text-[11.5px] font-semibold text-muted"><span>Phrase as typed on the pad</span><span>Printed under it in Telugu</span><span /></div>
       <div className="max-h-[420px] overflow-y-auto">
         {keys.map((k) => { const def = defaults[k]; const isNew = def === undefined; const edited = !isNew && def !== value[k]; return (

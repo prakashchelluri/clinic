@@ -2,7 +2,8 @@ import { Select } from './controls';
 import { useState } from 'react';
 import { useQuery, useMutation } from '@tanstack/react-query';
 import { get, post, patch, errText, qc } from './api';
-import { Drawer, Chip, Empty, Icon, Skeleton, money, toast, ask, NumInput, MoneyInput, toPaise } from './ui';
+import { Drawer, Chip, Empty, Icon, Skeleton, money, toast, ask, NumInput, MoneyInput, toPaise, LoadError } from './ui';
+import { Stale } from './table';
 
 /** Consultation types: what a patient comes in for. One record holds the fee charged at check-in and how it is booked on the calendar
  *  (it used to be two lists, Consultation fees and Visit types). The server keeps the fee and its visit type in step. */
@@ -40,7 +41,8 @@ export function ConsultTypesTab({ cfg, onSaved }: { cfg: any; onSaved: () => voi
         <button type="button" className="btn btn-primary ml-auto" onClick={add}><Icon name="plus" />Add consultation type</button>
       </div>
       <div className="card !p-0 overflow-x-auto">
-        {q.isLoading ? <div className="p-4"><Skeleton rows={4} /></div> : rows.length === 0 ? <Empty icon="calendar" title={show === 'active' ? 'No consultation types yet' : 'Nothing inactive'} hint={show === 'active' ? 'Add what patients come in for: a new consultation, a review, a report review.' : undefined} /> : (
+        {q.isError && q.data && <Stale onRetry={() => q.refetch()} />}
+        {q.isError && !q.data ? <LoadError what="the consultation types" onRetry={() => q.refetch()} /> : q.isLoading ? <div className="p-4"><Skeleton rows={4} /></div> : rows.length === 0 ? <Empty icon="calendar" title={show === 'active' ? 'No consultation types yet' : 'Nothing inactive'} hint={show === 'active' ? 'Add what patients come in for: a new consultation, a review, a report review.' : undefined} /> : (
           <table className="table min-w-[760px]">
             <thead><tr><th className="pl-4">Name</th><th>Code</th><th className="!text-right">Fee</th><th>Booking</th><th>Doctors</th><th>Rules</th></tr></thead>
             <tbody>{rows.map((t) => (

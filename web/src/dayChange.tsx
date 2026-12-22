@@ -2,7 +2,7 @@ import { DateInput } from './controls';
 import { useState } from 'react';
 import { useMutation, useQuery } from '@tanstack/react-query';
 import { del, errText, get, post, qc, today } from './api';
-import { fmtTime, Icon, Modal, Skeleton, toast } from './ui';
+import { fmtTime, Icon, LoadError, Modal, Skeleton, toast } from './ui';
 
 export type ChangeKind = 'late' | 'break' | 'early' | 'extra' | 'away' | 'stop';
 const toMin = (t: string) => { const [h, m] = t.split(':').map(Number); return h * 60 + m; };
@@ -37,9 +37,9 @@ export function ChangeMyDay({ practitionerId, name, initialKind = 'late', initia
   const needsTime = kind === 'early' || kind === 'extra';
   const timeBad = needsTime && (!/^\d{2}:\d{2}$/.test(t) || (kind === 'early' && (!first || !last || toMin(t) <= toMin(first) || toMin(t) >= toMin(last)))
     || (kind === 'extra' && toMin(t) + mins > 23 * 60 + 59) || (isToday && kind === 'early' && t < nowHHMM()));
-  const notWorking = kind !== 'extra' && !cal.isLoading && !ws.length;
+  const notWorking = kind !== 'extra' && !!cal.data && !ws.length;
   const body = { practitionerId, day, kind, minutes: ['late', 'break', 'extra'].includes(kind) ? mins : undefined, time: needsTime ? t : undefined, reason: reason.trim() || undefined };
-  const ready = !cal.isLoading && !notWorking && !timeBad;
+  const ready = !!cal.data && !notWorking && !timeBad;
   const pv = useQuery({ queryKey: ['day-change', body], queryFn: () => post('/calendar/day-change', { ...body, preview: true }), enabled: ready, retry: false });
   const affected: any[] = pv.data?.affected ?? [];
   const here = affected.filter((a) => a.status === 'arrived'); // already checked in: the desk sees them too and decides
@@ -72,8 +72,10 @@ export function ChangeMyDay({ practitionerId, name, initialKind = 'late', initia
           : <div className="flex flex-wrap items-center gap-2 text-[13.5px]">
             <label className="text-muted" htmlFor="dc-day">{kind === 'away' ? 'Which day?' : 'Day'}</label>
             <DateInput id="dc-day" min={today()} className="input !w-auto !py-1.5" value={day} onChange={(e) => e.target.value >= today() && setDay(e.target.value)} />
-            <span className="text-muted">{cal.isLoading ? '…' : ws.length ? `hours ${fmtTime(first!)}–${fmtTime(last!)}` : 'not working'}</span>
+            <span className="text-muted">{!cal.data ? (cal.isError ? '—' : '…') : ws.length ? `hours ${fmtTime(first!)}–${fmtTime(last!)}` : 'not working'}</span>
           </div>}
+
+        {cal.isError && !cal.data && <LoadError what="the doctor's hours" onRetry={() => cal.refetch()} className="!py-2" />}
 
         {ask && <div><div className="mb-1.5 text-[13.5px] text-muted">{ask}</div>
           <div className="flex flex-wrap gap-1.5" role="radiogroup" aria-label={ask}>

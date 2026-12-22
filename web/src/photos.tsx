@@ -2,7 +2,8 @@ import { useEffect, useMemo, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { useMutation, useQuery } from '@tanstack/react-query';
 import { get, patch, post, api, qc, errText } from './api';
-import { Chip, Empty, Icon, Section, Skeleton, ask, toast, useScrollLock } from './ui';
+import { Chip, Empty, Icon, LoadError, Section, Skeleton, ask, toast, useScrollLock } from './ui';
+import { Stale } from './table';
 import { ConsentForm, ConsentNote, photoConsentText } from './consent';
 
 /* Clinical photos: consent, capture with a faint copy of the last photo, timeline by area and sitting, before/after compare. */
@@ -115,7 +116,7 @@ export function PhotoCapture({ patient, sitting, phase, onClose }: { patient: { 
         <div className="min-w-0 flex-1"><div className="truncate font-semibold">{patient.fullName}</div><div className="truncate text-xs text-white/70">{sitting?.label ?? 'Not tied to a session'}</div></div>
         {consent && <span className="rounded-full bg-sage-soft px-2.5 py-1 text-[11px] font-bold text-sage">consent ✓</span>}
       </div>
-      {q.isLoading ? <div className="p-6"><Skeleton rows={3} /></div> : !consent ? <div className="flex flex-1 items-center p-4"><ConsentStep dark patientId={patient.id} name={patient.fullName} /></div> : (<>
+      {q.isLoading ? <div className="p-6"><Skeleton rows={3} /></div> : q.isError && !q.data ? <div className="m-4 rounded-xl bg-white"><LoadError what="the photo consent and photos" onRetry={() => q.refetch()} /></div> : !consent ? <div className="flex flex-1 items-center p-4"><ConsentStep dark patientId={patient.id} name={patient.fullName} /></div> : (<>
         <div className="no-scrollbar flex gap-1.5 overflow-x-auto px-4 pb-2" role="radiogroup" aria-label="Area">
           {allAreas.map((a) => <button key={a} role="radio" aria-checked={curArea === a} onClick={() => setArea(a)} className={`whitespace-nowrap rounded-full px-3.5 py-2 text-[13.5px] font-semibold ${curArea === a ? 'bg-white text-ink' : 'bg-white/15'}`}>{a}</button>)}
           {adding ? <span className="flex items-center gap-1"><input autoFocus aria-label="New area" maxLength={40} className="w-32 rounded-full bg-white/15 px-3 py-2 text-[13.5px] outline-none placeholder:text-white/50" placeholder="Area name" value={custom} onChange={(e) => setCustom(e.target.value)} onKeyDown={(e) => e.key === 'Enter' && addArea()} /><button className="rounded-full bg-white/15 px-3 py-2 text-[13.5px]" onClick={addArea}>Add</button></span>
@@ -182,7 +183,8 @@ export function PhotoTimeline({ patient, canWrite }: { patient: { id: string; fu
     <Section title={<>Photos <span className="font-normal text-muted">· {photos.length}{nSittings ? ` · ${nSittings} session${nSittings === 1 ? '' : 's'}` : ''}</span></>}
       aside={canWrite && <button className="btn btn-sm btn-accent" onClick={() => setCapturing(true)}><Icon name="plus" className="h-3.5 w-3.5" />Take photos</button>}>
       <div className="space-y-3 p-4">
-        {q.isLoading ? <Skeleton rows={2} /> : (<>
+        {q.isError && q.data && <Stale onRetry={() => q.refetch()} />}
+        {q.isError && !q.data ? <LoadError what="the photos" onRetry={() => q.refetch()} /> : q.isLoading ? <Skeleton rows={2} /> : (<>
           <div className="flex flex-wrap items-center gap-2 text-xs text-muted">
             {consent ? <><Chip tone="sage">photo consent</Chip>{consent.how ? <ConsentNote c={consent} /> : <span>given {shortDay(consent.grantedAt)} · {consent.by}</span>}{canWrite && <button className="underline hover:text-ink" onClick={async () => { const r = await ask({ title: `Withdraw photo consent for ${patient.fullName}?`, body: 'Existing photos stay in the patient’s history. No new photos can be taken until consent is recorded again.', confirmLabel: 'Withdraw consent', tone: 'danger' }); if (r) withdraw.mutate(); }}>Withdraw</button>}</>
               : <><Chip tone="amber">no photo consent yet</Chip><span>Asked when you first take photos.</span></>}

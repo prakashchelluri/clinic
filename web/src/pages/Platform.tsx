@@ -1,23 +1,29 @@
 import { useState } from 'react';
 import { useQuery, useMutation } from '@tanstack/react-query';
 import { get, post, qc, errText } from '../api';
-import { Chip, Empty, Icon, Modal, PageHeader, Section, Skeleton, fmtDate, toast } from '../ui';
+import { Chip, Icon, Modal, PageHeader, Section, fmtDate, toast } from '../ui';
+import { DataTable, type Col } from '../table';
 
 /** CUBOTT staff: every clinic on the platform, and onboarding of a new one in under a minute. */
 export function Platform() {
   const list = useQuery({ queryKey: ['tenants'], queryFn: () => get('/platform/tenants') });
   const [onboard, setOnboard] = useState(false);
   const rows: any[] = list.data ?? [];
+  const num = (key: string, label: string): Col<any> => ({ key, label, align: 'right', sort: (t) => Number(t[key]), cell: (t) => t[key] });
+  const columns: Col<any>[] = [
+    { key: 'name', label: 'Clinic', fixed: true, sort: (t) => t.name, cell: (t) => <span className="font-medium">{t.name}</span> },
+    { key: 'slug', label: 'Sign-in', cell: (t) => <Chip>{t.slug}</Chip> },
+    num('users', 'Users'), num('patients', 'Patients'), num('visits_30d', 'Visits · 30d'),
+    { key: 'last', label: 'Last activity', sort: (t) => t.last_activity ?? '', cell: (t) => <span className="text-muted">{t.last_activity ? fmtDate(t.last_activity) : '—'}</span> },
+    { key: 'since', label: 'Since', sort: (t) => t.created_at, cell: (t) => <span className="text-muted">{fmtDate(t.created_at)}</span> },
+  ];
   return (
     <div>
-      <PageHeader title="Clinics" subtitle={`${rows.length} clinic${rows.length === 1 ? '' : 's'} on the platform`}>
+      <PageHeader title="Clinics" subtitle={list.data ? `${rows.length} clinic${rows.length === 1 ? '' : 's'} on the platform` : undefined}>
         <button className="btn btn-primary" onClick={() => setOnboard(true)}><Icon name="plus" />Onboard a clinic</button>
       </PageHeader>
       <Section>
-        {list.isLoading ? <Skeleton rows={3} /> : rows.length === 0 ? <Empty icon="door" title="No clinics yet" /> : (
-          <table className="table"><thead><tr><th className="pl-4">Clinic</th><th>Sign-in</th><th className="text-right">Users</th><th className="text-right">Patients</th><th className="text-right">Visits · 30d</th><th>Last activity</th><th>Since</th></tr></thead>
-            <tbody>{rows.map((t) => <tr key={t.id}><td className="pl-4 font-medium">{t.name}</td><td><Chip>{t.slug}</Chip></td><td className="text-right">{t.users}</td><td className="text-right">{t.patients}</td><td className="text-right">{t.visits_30d}</td><td className="text-muted">{t.last_activity ? fmtDate(t.last_activity) : '—'}</td><td className="text-muted">{fmtDate(t.created_at)}</td></tr>)}</tbody></table>
-        )}
+        <DataTable id="clinics" label="Clinics" rows={rows} rowKey={(t: any) => t.id} columns={columns} exportable={false} loading={list.isLoading} error={list.error} onRetry={() => list.refetch()} empty={{ title: 'No clinics yet' }} />
       </Section>
       <div className="card mt-4 text-xs text-muted anim-fade-up" style={{ animationDelay: '80ms' }}>Each clinic is fully isolated: its own users, patients, forms, fees and rooms. Onboarding installs the dermatology pack (forms, medicines, procedures, fee categories, three rooms) which the owner then edits in their Settings.</div>
       {onboard && <OnboardModal onClose={() => { setOnboard(false); qc.invalidateQueries({ queryKey: ['tenants'] }); }} />}

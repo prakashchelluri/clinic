@@ -35,9 +35,6 @@
 /* ---------- v66: Settings has its own left menu; one topic at a time ---------- */
 .settings-shell { display: grid; grid-template-columns: 236px minmax(0, 1fr); gap: 32px; align-items: start; }
 .settings-nav { position: sticky; top: 72px; display: flex; flex-direction: column; gap: 1px; max-height: calc(100dvh - 88px); overflow-y: auto; padding: 4px 2px 12px; }
-.settings-find { display: flex; align-items: center; gap: 8px; height: 36px; margin-bottom: 6px; padding: 0 10px; border-radius: 6px; background: var(--color-field); box-shadow: inset 0 0 0 1px var(--color-line-2); }
-.settings-find:focus-within { box-shadow: inset 0 0 0 1px var(--color-clay), 0 0 0 3px var(--color-clay-soft); }
-.settings-find input { min-width: 0; flex: 1; background: transparent; outline: none; font-size: 13px; color: var(--color-ink); }
 .settings-nav-group { padding: 14px 10px 4px; font-size: 11.5px; font-weight: 600; letter-spacing: .02em; text-transform: uppercase; color: var(--color-muted); }
 .settings-nav-item { display: flex; width: 100%; align-items: center; justify-content: space-between; gap: 8px; min-height: 32px; padding: 0 10px; border-radius: 6px; text-align: left; font-size: 13.5px; color: var(--color-ink-2); transition: background-color .15s var(--ease); }
 .settings-nav-item:hover { background: var(--color-paper-2); color: var(--color-ink); }

@@ -1,14 +1,15 @@
 import { DateInput, Select } from './controls';
-import { Fragment, useEffect, useState } from 'react';
+import { useEffect, useState } from 'react';
 import { useMutation, useQuery } from '@tanstack/react-query';
 import { useOutletContext } from 'react-router';
 import { get, post, qc, errText } from './api';
 import { can } from './App';
-import { Chip, Empty, Icon, Modal, MoneyInput, MoreMenu, Section, Stat, Tabs, ask, fmtDate, money, toPaise, toast } from './ui';
+import { Chip, Empty, Icon, Modal, MoneyInput, MoreMenu, Section, Stat, Stats, Tabs, ask, fmtDate, money, toPaise, toast, LoadError, SearchInput, type StatTone } from './ui';
+import { DataTable, Stale, type Col } from './table';
 import { printReceipt, printWindow } from './invoices';
 import { docPaper, headHtml, pageHtml, signHtml } from './paperHtml';
 import { showPaid } from './paid';
-import { TakePayment, CollectButton, BILL_KEYS, moneyErr, treatmentOf } from './takePayment';
+import { TakePayment, CollectButton, BILL_KEYS, moneyErr, treatmentOf, useIdemKey } from './takePayment';
 import { stdTotal } from './procedureSettings';
 
 const esc = (s: unknown) => String(s ?? '').replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]!));
@@ -94,7 +95,8 @@ async function cancelInvoice(id: string, invoiceNo: string) {
 const offWord = (b: any) => (b.refundedOffPaise && b.removedPaise ? 'Refunded & removed' : b.removedPaise ? 'Removed' : 'Refunded');
 const modesText = (p: any) => p.modes.map((m: any) => MODE[m.method] ?? m.method).join(' + ');
 /** The invoices table, the same on the patient's Bills tab and on the clinic's Billing page. Every row adds up: billed − discount − refunded = paid + due. */
-export function InvoiceTable({ bills, showPatient, onView, onCollect, onRefund, empty }: { bills: any[]; showPatient?: boolean; onView: (b: any) => void; onCollect?: (b: any) => void; onRefund?: (b: any) => void; empty: string }) {
+export function InvoiceTable({ bills, showPatient, onView, onCollect, onRefund, empty, reset, error, onRetry }: { bills: any[]; showPatient?: boolean; onView: (b: any) => void; onCollect?: (b: any) => void; onRefund?: (b: any) => void; empty: string;
+  /** what the list is filtered to: a change goes back to page 1 */ reset?: string; error?: unknown; onRetry: () => void }) {
   const { perms } = useOutletContext<any>();
   const mayRefund = can(perms, 'payment.refund'); const mayCollect = can(perms, 'payment.record'); const mayExclude = can(perms, 'config.write'); // the owner: it changes the GST report
   const [refunding, setRefunding] = useState<any>(null);
@@ -102,38 +104,40 @@ export function InvoiceTable({ bills, showPatient, onView, onCollect, onRefund, 
     const a = await ask({ title: `Leave ${b.invoiceNo} out of the tax reports?`, confirmLabel: 'Leave out', field: { label: 'Why (at least 3 letters)', required: true, minLength: 3, maxLength: 200 } }); if (!a) return;
     try { for (const c of b.lines.filter((c: any) => !c.excludedAt)) await post(`/charges/${c.id}/exclude`, { reason: a.value }); refreshBills(); toast('Left out of the tax reports'); } catch (e) { toast(errText(e), 'err'); }
   };
-  if (!bills.length) return <Empty icon="rupee" title="No invoices" hint={empty} />;
+  if (!bills.length && !error) return <Empty icon="rupee" title="No invoices" hint={empty} />;
+  const paysOf = (b: any): any[] => b.payments ?? []; const backOf = (b: any) => b.refundedOffPaise + b.removedPaise;
+  const num = 'tabular-nums';
+  const columns: Col<any>[] = [
+    { key: 'invoice', label: 'Invoice & date', fixed: true, cell: (b) => <div className="whitespace-nowrap"><button type="button" className="font-semibold text-clay hover:underline" onClick={() => onView(b)}>{b.invoiceNo}</button><div className="text-xs text-muted">{fmtDate(b.createdAt)}</div></div> },
+    ...(showPatient ? [{ key: 'patient', label: 'Patient', cell: (b: any) => <><div className="font-medium">{b.patient.fullName}</div><div className="text-xs text-muted">{b.patient.phone ?? b.patient.patientNo}</div></> }] : []),
+    { key: 'for', label: 'For', cell: (b) => <div className="max-w-[260px]"><div className="truncate text-sm" title={b.items.join(', ')}>{b.items.join(', ')}</div>{b.waitingOffPaise > 0 && <div className="text-xs text-amber">{money(b.waitingOffPaise)} discount awaiting approval</div>}</div> },
+    { key: 'billed', label: 'Billed', align: 'right', cell: (b) => <span className={num}>{b.status === 'cancelled' ? <s className="text-muted">{money(b.lines.reduce((n: number, c: any) => n + c.amountPaise + c.discountPaise, 0))}</s> : money(b.listPaise)}</span> },
+    { key: 'discount', label: 'Discount', align: 'right', cell: (b) => <span className={num}>{b.totalDiscountPaise ? <>−{money(b.totalDiscountPaise)}<div className="text-xs text-muted">{Math.round((b.totalDiscountPaise / b.listPaise) * 1000) / 10}%</div></> : '–'}</span> },
+    { key: 'refunded', label: 'Refunded', align: 'right', cell: (b) => <span className={num}>{backOf(b) ? <>−{money(backOf(b))}{b.removedPaise > 0 && <div className="text-xs text-muted">{offWord(b)}</div>}</> : '–'}</span> },
+    { key: 'paid', label: 'Paid', align: 'right', cell: (b) => { const pays = paysOf(b);
+      const how = [pays.length === 1 ? modesText(pays[0]) : '', b.fromAdvancePaise > 0 ? `${money(b.fromAdvancePaise)} from advance` : ''].filter(Boolean).join(' · ');
+      return <div className={num}>{b.paidPaise ? money(b.paidPaise) : '–'}{!!b.paidPaise && how && <div className="text-xs text-muted">{how}</div>}
+        {/* paid in parts: each part, with its own receipt */}
+        {pays.length > 1 && pays.map((p: any, i: number) => <div key={i} className="whitespace-nowrap text-xs text-muted">{fmtDate(p.at)} · {modesText(p)} · {money(p.amountPaise)}{p.receiptNo && <button type="button" className="ml-1 font-semibold text-clay hover:underline" aria-label={`Print receipt ${p.receiptNo}`} title={`Print receipt ${p.receiptNo}`} onClick={() => printReceipt(p.receiptNo)}>{p.receiptNo}</button>}</div>)}</div>; } },
+    { key: 'due', label: 'Due', align: 'right', cell: (b) => <span className={`${num} ${b.duePaise ? 'font-semibold text-amber' : ''}`}>{b.duePaise ? money(b.duePaise) : '–'}</span> },
+    { key: 'status', label: 'Status', align: 'center', cell: (b) => { const [label, tone] = STATUS[b.status] ?? [b.status, '']; return <><Chip tone={tone as any}>{label}</Chip>{b.excluded && <span> <Chip>Not in tax reports</Chip></span>}</>; } },
+    { key: 'act', label: 'Action', align: 'right', fixed: true, className: 'dt-act', cell: (b) => { const pays = paysOf(b); const cancelled = b.status === 'cancelled'; return (
+      <span className="flex items-center justify-end gap-1" onClick={(e) => e.stopPropagation()}>
+        {mayCollect && onCollect && b.collectablePaise > 0 && <button type="button" className="btn btn-sm btn-primary" onClick={() => onCollect(b)}>Collect</button>}
+        <button type="button" className="btn btn-ghost btn-sm !px-2" title="Print invoice" aria-label={`Print ${b.invoiceNo}`} onClick={() => printInvoice(b.id)}><Icon name="print" className="h-4 w-4" /></button>
+        <MoreMenu items={[
+          { label: 'Print receipt', hidden: !(pays.length === 1 && pays[0].receiptNo), onClick: () => printReceipt(pays[0].receiptNo) },
+          { label: b.paidPaise > 0 ? 'Refund' : 'Remove item', hidden: !(mayRefund && !cancelled && (b.billedPaise - b.creditedPaise > 0 || b.paidPaise > 0)), danger: true, onClick: () => (onRefund ?? setRefunding)(b) },
+          { label: 'Cancel invoice', hidden: !(mayRefund && b.status === 'unpaid' && !b.creditedPaise), danger: true, onClick: () => cancelInvoice(b.id, b.invoiceNo) },
+          { label: 'Leave out of tax reports', hidden: !(mayExclude && !b.excluded && !cancelled), onClick: () => exclude(b) },
+        ]} />
+      </span>); } },
+  ];
   return (
-    <div className="overflow-x-auto overflow-y-hidden"><table className="table min-w-[960px]">
-      <thead><tr><th className="pl-4">Invoice &amp; date</th>{showPatient && <th>Patient</th>}<th>For</th><th className="text-right">Billed</th><th className="text-right">Discount</th><th className="text-right">Refunded</th><th className="text-right">Paid</th><th className="text-right">Due</th><th>Status</th><th className="pr-4 text-right">Action</th></tr></thead>
-      <tbody>{bills.map((b) => { const [label, tone] = STATUS[b.status] ?? [b.status, '']; const cancelled = b.status === 'cancelled'; const pays: any[] = b.payments ?? [];
-        const how = [pays.length === 1 ? modesText(pays[0]) : '', b.fromAdvancePaise > 0 ? `${money(b.fromAdvancePaise)} from advance` : ''].filter(Boolean).join(' · '); const back = b.refundedOffPaise + b.removedPaise;
-        return <Fragment key={b.id}><tr className="cursor-pointer hover:bg-surface-2/60" onClick={() => onView(b)}>
-          <td className="pl-4 whitespace-nowrap"><button type="button" className="font-semibold text-clay hover:underline" onClick={(e) => { e.stopPropagation(); onView(b); }}>{b.invoiceNo}</button><div className="text-xs text-muted">{fmtDate(b.createdAt)}</div></td>
-          {showPatient && <td><div className="font-medium">{b.patient.fullName}</div><div className="text-xs text-muted">{b.patient.phone ?? b.patient.patientNo}</div></td>}
-          <td className="max-w-[260px]"><div className="truncate text-sm" title={b.items.join(', ')}>{b.items.join(', ')}</div>{b.waitingOffPaise > 0 && <div className="text-xs text-amber">{money(b.waitingOffPaise)} discount awaiting approval</div>}</td>
-          <td className="text-right tabular-nums">{cancelled ? <s className="text-muted">{money(b.lines.reduce((n: number, c: any) => n + c.amountPaise + c.discountPaise, 0))}</s> : money(b.listPaise)}</td>
-          <td className="text-right tabular-nums">{b.totalDiscountPaise ? <>−{money(b.totalDiscountPaise)}<div className="text-xs text-muted">{Math.round((b.totalDiscountPaise / b.listPaise) * 1000) / 10}%</div></> : '–'}</td>
-          <td className="text-right tabular-nums">{back ? <>−{money(back)}{b.removedPaise > 0 && <div className="text-xs text-muted">{offWord(b)}</div>}</> : '–'}</td>
-          <td className="text-right tabular-nums">{b.paidPaise ? money(b.paidPaise) : '–'}{!!b.paidPaise && how && <div className="text-xs text-muted">{how}</div>}</td>
-          <td className={`text-right tabular-nums ${b.duePaise ? 'font-semibold text-amber' : ''}`}>{b.duePaise ? money(b.duePaise) : '–'}</td>
-          <td><Chip tone={tone as any}>{label}</Chip>{b.excluded && <span> <Chip>Not in tax reports</Chip></span>}</td>
-          <td className="pr-4" onClick={(e) => e.stopPropagation()}><span className="flex items-center justify-end gap-1">
-            {mayCollect && onCollect && b.collectablePaise > 0 && <button type="button" className="btn btn-sm btn-primary" onClick={() => onCollect(b)}>Collect</button>}
-            <button type="button" className="btn btn-ghost btn-sm !px-2" title="Print invoice" aria-label={`Print ${b.invoiceNo}`} onClick={() => printInvoice(b.id)}><Icon name="print" className="h-4 w-4" /></button>
-            <MoreMenu items={[
-              { label: 'Print receipt', hidden: !(pays.length === 1 && pays[0].receiptNo), onClick: () => printReceipt(pays[0].receiptNo) },
-              { label: b.paidPaise > 0 ? 'Refund' : 'Remove item', hidden: !(mayRefund && !cancelled && (b.billedPaise - b.creditedPaise > 0 || b.paidPaise > 0)), danger: true, onClick: () => (onRefund ?? setRefunding)(b) },
-              { label: 'Cancel invoice', hidden: !(mayRefund && b.status === 'unpaid' && !b.creditedPaise), danger: true, onClick: () => cancelInvoice(b.id, b.invoiceNo) },
-              { label: 'Leave out of tax reports', hidden: !(mayExclude && !b.excluded && !cancelled), onClick: () => exclude(b) },
-            ]} />
-          </span></td>
-        </tr>{pays.length > 1 && pays.map((p: any, i: number) => <tr key={i} className="bg-surface-2/40">
-          <td className="pl-4 whitespace-nowrap text-xs text-muted">{fmtDate(p.at)}</td>{showPatient && <td />}
-          <td className="text-sm text-muted" colSpan={4}>Part payment · {modesText(p)}{p.receiptNo ? ` · ${p.receiptNo}` : ''}</td>
-          <td className="text-right text-sm tabular-nums">{money(p.amountPaise)}</td><td colSpan={2} />
-          <td className="pr-4"><span className="flex justify-end">{p.receiptNo && <button type="button" className="btn btn-ghost btn-sm !px-2" title="Print receipt" aria-label={`Print receipt ${p.receiptNo}`} onClick={() => printReceipt(p.receiptNo)}><Icon name="print" className="h-4 w-4" /></button>}</span></td></tr>)}</Fragment>; })}</tbody>
-    </table>{refunding && <RefundBill bill={refunding} onClose={() => setRefunding(null)} />}</div>
+    <>
+      <DataTable id="invoices" label="Invoices" rows={bills} rowKey={(b) => b.id} columns={columns} onRow={onView} exportable={false} tab={reset} error={error} onRetry={onRetry} empty={{ title: 'No invoices', hint: empty }} />
+      {refunding && <RefundBill bill={refunding} onClose={() => setRefunding(null)} />}
+    </>
   );
 }
 
@@ -145,7 +149,8 @@ export function InvoiceView({ id, onClose, onCollect }: { id: string; onClose: (
   const Row = ({ k, val, tone = '' }: { k: string; val: string; tone?: string }) => <div className="flex justify-between"><span className="text-muted">{k}</span><b className={`tabular-nums ${tone}`}>{val}</b></div>;
   return (
     <Modal title={v ? `Invoice ${v.invoiceNo}` : 'Invoice'} subtitle={v ? `${v.patient.fullName} · ${when(v.createdAt)}` : undefined} onClose={onClose} width="max-w-5xl">
-      {!v ? <div className="text-sm text-muted">Loading…</div> : (
+      {q.isError && v && <Stale className="mb-3" onRetry={() => q.refetch()} />}
+      {!v ? (q.isError ? <LoadError what="this invoice" onRetry={() => q.refetch()} /> : <div className="text-sm text-muted">Loading…</div>) : (
         <div className="grid gap-5 md:grid-cols-[230px_minmax(0,1fr)]">
           <div className="space-y-2">
             <button className="btn w-full justify-start" onClick={() => printInvoice(v.id)}><Icon name="print" className="h-4 w-4" />Print invoice</button>
@@ -179,12 +184,12 @@ type RPart = { method: 'cash' | 'upi' | 'card' | 'bank'; amount: string; referen
 export function RefundBill({ bill, onClose }: { bill: any; onClose: () => void }) {
   const q = useQuery({ queryKey: ['bills', 'one', bill.id], queryFn: () => get(`/bills/${bill.id}`) });
   const acc = useQuery({ queryKey: ['bills', 'account', bill.patient.id], queryFn: () => get(`/patients/${bill.patient.id}/account`) });
-  if (!q.data) return <Modal title={`Refund on ${bill.invoiceNo}`} onClose={onClose} width="max-w-lg"><div className="text-sm text-muted">Loading…</div></Modal>;
+  if (!q.data) return <Modal title={`Refund on ${bill.invoiceNo}`} onClose={onClose} width="max-w-lg">{q.isError ? <LoadError what="this invoice" onRetry={() => q.refetch()} /> : <div className="text-sm text-muted">Loading…</div>}</Modal>;
   return <RefundForm b={q.data} closed={!!acc.data?.dayClosed} onClose={onClose} />;
 }
 
 function RefundForm({ b, closed, onClose }: { b: any; closed: boolean; onClose: () => void }) {
-  const [key] = useState(() => crypto.randomUUID()); // one refund, however many times it is sent
+  const keyFor = useIdemKey(); // one refund, however many times it is sent
   const [why, setWhy] = useState(''); const [offs, setOffs] = useState<Record<string, string>>({});
   const [dest, setDest] = useState<'back' | 'advance'>('back'); const [mistake, setMistake] = useState(false);
   const [typedParts, setParts] = useState<RPart[] | null>(null); // null until someone changes the refund lines by hand
@@ -205,6 +210,8 @@ function RefundForm({ b, closed, onClose }: { b: any; closed: boolean; onClose: 
     : back && parts.some((p) => p.method === 'card' && toPaise(p.amount) > 0 && p.reference.trim().length < 4) ? 'Card refunds need the reference' : why.trim().length < 3 ? 'Say why' : '';
   const go = useMutation({
     mutationFn: () => {
+      // only what was typed goes into the key: the default refund line follows the server's figures, which change once the first try lands
+      const key = keyFor([mistake, offs, typedParts?.map((p) => p.amount)]);
       const named = rows.filter((r: any) => r.off > 0); const reason = why.trim();
       const money_ = parts.filter((p) => toPaise(p.amount) > 0).map((p) => ({ method: p.method, amountPaise: toPaise(p.amount), reference: p.method !== 'cash' ? p.reference.trim() || undefined : undefined }));
       if (mistake) return post(`/bills/${b.id}/refund`, { lower: false, idempotencyKey: key, reason, parts: money_, lines: named.map((r: any) => ({ chargeId: r.id, amountPaise: r.off })) });
@@ -272,12 +279,12 @@ function RefundForm({ b, closed, onClose }: { b: any; closed: boolean; onClose: 
 /** Money tiles above an invoice list: billed as issued, credit notes, paid, due. */
 function Totals({ t }: { t: any }) {
   return (
-    <div className="mb-4 grid grid-cols-[repeat(auto-fit,minmax(150px,1fr))] gap-3">
-      <Stat label={`Billed (${t.n})`} value={money(t.listPaise)} sub={t.refundedOffPaise + t.removedPaise ? `${money(t.refundedOffPaise + t.removedPaise)} ${offWord(t).toLowerCase()}` : 'before discount'} />
-      {t.totalDiscountPaise > 0 && <Stat label="Discount" value={money(t.totalDiscountPaise)} sub={`${Math.round((t.totalDiscountPaise / t.listPaise) * 1000) / 10}% of billed`} />}
-      <Stat label="Paid on invoices" value={money(t.paidPaise)} tone="sage" sub={`${t.fromAdvancePaise ? `${money(t.fromAdvancePaise)} from advance · ` : ''}${t.paidFully} paid fully`} />
-      <Stat label={`Due (${t.withDue})`} value={money(t.duePaise)} tone={t.duePaise ? 'clay' : ''} sub={t.waitingOffPaise ? `${money(t.waitingOffPaise)} is a discount awaiting approval` : t.duePaise ? 'Collect on its row' : 'nothing owed'} />
-    </div>
+    <Stats className="mb-4">
+      <Stat icon="list" label={`Billed (${t.n})`} value={money(t.listPaise)} sub={t.refundedOffPaise + t.removedPaise ? `${money(t.refundedOffPaise + t.removedPaise)} ${offWord(t).toLowerCase()}` : 'before discount'} />
+      {t.totalDiscountPaise > 0 && <Stat icon="spark" label="Discount" value={money(t.totalDiscountPaise)} sub={`${Math.round((t.totalDiscountPaise / t.listPaise) * 1000) / 10}% of billed`} />}
+      <Stat icon="check" label="Paid on invoices" value={money(t.paidPaise)} tone="sage" sub={`${t.fromAdvancePaise ? `${money(t.fromAdvancePaise)} from advance · ` : ''}${t.paidFully} paid fully`} />
+      <Stat icon="rupee" label={`Due (${t.withDue})`} value={money(t.duePaise)} tone={t.duePaise ? 'clay' : ''} sub={t.waitingOffPaise ? `${money(t.waitingOffPaise)} is a discount awaiting approval` : t.duePaise ? 'Collect on its row' : 'nothing owed'} />
+    </Stats>
   );
 }
 
@@ -289,7 +296,7 @@ const TYPE: Record<Act['type'], [string, string]> = { invoice: ['Invoice', 'sky'
 export function RecordPayment({ patientId, patientName, dues, dayClosed, onClose }: { patientId: string; patientName: string; dues: { invoiceNo: string; duePaise: number }[]; dayClosed?: boolean; onClose: () => void }) {
   const owed = dues.reduce((s, d) => s + d.duePaise, 0);
   const [amount, setAmount] = useState(owed ? String(owed / 100) : ''); const [mode, setMode] = useState<(typeof MODES)[number]>('upi');
-  const [ref, setRef] = useState(''); const [lender, setLender] = useState(''); const [key] = useState(() => crypto.randomUUID());
+  const [ref, setRef] = useState(''); const [lender, setLender] = useState(''); const keyFor = useIdemKey();
   const paise = toPaise(amount);
   let left = paise; const goes = dues.map((d) => { const take = Math.min(left, d.duePaise); left -= take; return { ...d, take }; }).filter((d) => d.take > 0);
   const bad = dayClosed ? 'Today has been closed: no money can be taken today' : paise <= 0 ? 'Type the amount' : mode === 'emi' && paise > owed ? `EMI pays a bill: at most the ${money(owed)} due` : mode === 'emi' && (!lender.trim() || !ref.trim()) ? 'EMI needs the lender and the approval code' : (mode === 'upi' || mode === 'card') && !ref.trim() ? 'Type the UPI or card reference' : '';
@@ -297,7 +304,7 @@ export function RecordPayment({ patientId, patientName, dues, dayClosed, onClose
     if (left > 0 && !(await ask({ title: owed ? `${money(left)} more than is due` : `Take ${money(paise)} as advance?`, body: owed ? `${money(owed)} clears what is due; ${money(left)} goes to ${patientName.split(' ')[0]}'s advance, to use on the next bill or give back.` : 'Nothing is due: all of it goes to the advance.', confirmLabel: `Record ${money(paise)}` }))) return;
     go.mutate();
   };
-  const go = useMutation({ mutationFn: () => post(`/patients/${patientId}/payments`, { amountPaise: paise, method: mode, reference: mode !== 'cash' ? ref.trim() || undefined : undefined, lender: mode === 'emi' ? lender.trim() || undefined : undefined, idempotencyKey: key }),
+  const go = useMutation({ mutationFn: () => post(`/patients/${patientId}/payments`, { amountPaise: paise, method: mode, reference: mode !== 'cash' ? ref.trim() || undefined : undefined, lender: mode === 'emi' ? lender.trim() || undefined : undefined, idempotencyKey: keyFor(paise) }),
     onSuccess: (r: any) => { refreshBills(); showPaid({ receiptNo: r.receiptNo, note: r.keptAsAdvancePaise ? `${money(r.keptAsAdvancePaise)} to the advance` : '' }); onClose(); },
     onError: (e) => toast(moneyErr(e), 'err') });
   return (
@@ -326,8 +333,8 @@ export function PatientRefund({ patientId, patientName, advancePaise, emiHeldPai
   const paise = toPaise(amount);
   const bad = dayClosed ? 'Today has been closed: no money can be given back today' : !advancePaise ? 'Nothing in the advance to give back' : paise <= 0 ? 'Type the amount' : paise > advancePaise ? `Only ${money(advancePaise)} is in the advance`
     : paise > free ? `${money(emiHeldPaise)} of the advance is EMI the lender has not paid yet: at most ${money(free)} can go back now` : why.trim().length < 3 ? 'Say why' : '';
-  const [key] = useState(() => crypto.randomUUID());
-  const go = useMutation({ mutationFn: () => post(`/patients/${patientId}/advance/refund`, { idempotencyKey: key, amountPaise: paise, method: mode, reference: mode !== 'cash' ? ref.trim() || undefined : undefined, reason: why.trim() }),
+  const keyFor = useIdemKey();
+  const go = useMutation({ mutationFn: () => post(`/patients/${patientId}/advance/refund`, { idempotencyKey: keyFor(paise), amountPaise: paise, method: mode, reference: mode !== 'cash' ? ref.trim() || undefined : undefined, reason: why.trim() }),
     onSuccess: (r: any) => { refreshBills(); toast(`Refunded ${money(paise)} to ${patientName.split(' ')[0]}`, 'ok', r?.receiptNo ? { label: 'Print receipt', run: () => printReceipt(r.receiptNo) } : undefined); onClose(); }, onError: (e) => toast(moneyErr(e), 'err') });
   return (
     <Modal title="Refund" subtitle={`${patientName} · from the patient's advance`} onClose={onClose} width="max-w-md">
@@ -371,13 +378,17 @@ export function BillingHistory({ patientId, patientName }: { patientId: string; 
       if (paise > 0) out.push({ id: r.id, what: r.package?.name ? `${r.package.name} package` : nameOf(r.procedureId), n: g.reduce((s, x) => s + (x.sittings ?? 1), 0), paise }); }
     return out; })();
   const on = FILTERS[f] && (f === 'all' || bills.some(FILTERS[f])) ? f : 'all'; const shown = bills.filter(FILTERS[on]);
-  const tile = (k: string, label: string, paise: number, tone = '', sub?: string) => <button key={k} type="button" aria-pressed={on === k} className={`rounded-[10px] border px-4 py-2.5 text-left ${on === k ? 'border-ink bg-surface-2' : 'border-line hover:bg-surface-2'}`} onClick={() => setF(on === k ? 'all' : k)}>
-    <span className="block text-[12.5px] text-muted">{label}</span><b className={`text-[18px] tabular-nums ${tone}`}>{money(paise)}</b>{sub && <span className="block text-xs text-muted">{sub}</span>}</button>;
+  const tile = (k: string, icon: string, label: string, paise: number, tone: StatTone = '', sub?: string) => <Stat key={k} icon={icon} label={label} value={money(paise)} tone={tone} sub={sub} on={on === k} onClick={() => setF(on === k ? 'all' : k)} />;
   const detail = (r: Act) => r.type === 'payment' ? <><div>{r.receiptNo ?? 'Payment'} · {r.modes.map((m: any) => `${MODE[m.method] ?? m.method}${m.reference ? ` ${m.reference}` : ''}`).join(' + ')}</div><div className="text-xs text-muted">{[r.invoices.length ? `Paid ${r.invoices.join(', ')}` : '', r.toAdvancePaise ? `${money(r.toAdvancePaise)} to the advance` : ''].filter(Boolean).join(' · ')}</div></>
     : r.type === 'refund' ? <><div>{r.receiptNo ?? 'Refund'} · {MODE[r.methods[0]] ?? r.methods[0]}{/^(.+?) · Refund:/.exec(String(r.note ?? ''))?.[1] ? ` ${/^(.+?) · Refund:/.exec(String(r.note))![1]}` : ''}{r.invoiceNo ? ` · on ${r.invoiceNo}` : ' · from the advance'}</div><div className="text-xs text-muted">{String(r.note ?? '').replace(/^.*Refund:?\s*(INV-\S+\s*·\s*)?/, '')}</div></>
     : <><div>Discount of {money(r.amountPaise)} not given</div><div className="text-xs text-muted">{r.note}</div></>;
+  const fails = [q, tl, cs].filter((x) => x.isError);
+  const retry = () => fails.forEach((x) => x.refetch());
+  if (q.isError && !q.data) return <div className="card"><LoadError what="the bills and payments" onRetry={() => q.refetch()} /></div>;
   return (
     <div className="space-y-4">
+      {[tl, cs].some((x) => x.isError && x.data) && <Stale onRetry={retry} />}
+      {fails.some((x) => !x.data) && <div className="card"><LoadError what="the treatments not invoiced yet" onRetry={retry} /></div>}
       <section className="card-flat overflow-hidden anim-fade-up">
         <div className="flex flex-wrap items-center gap-2 px-4 pt-3.5">
           <b className="mr-auto text-[15px]">Invoices</b>
@@ -385,19 +396,19 @@ export function BillingHistory({ patientId, patientName }: { patientId: string; 
           {t?.advancePaise > 0 && can(perms, 'payment.refund') && <button className="btn" disabled={q.data?.dayClosed} title={q.data?.dayClosed ? 'Today has been closed' : 'Give money back from the advance'} onClick={() => setOpen('refund')}><Icon name="undo" className="h-4 w-4" />Refund advance</button>}
           {can(perms, 'payment.record') && <button className={`btn ${toInvoice.length || dues.length ? '' : 'btn-primary'}`} onClick={() => setOpen('invoice')}><Icon name="wallet" className="h-4 w-4" />Record payment</button>}
         </div>
-        {!bt ? <div className="px-4 py-3.5 text-sm text-muted">Loading…</div> : bills.length > 0 && <div className="grid grid-cols-[repeat(auto-fit,minmax(140px,1fr))] gap-2 px-4 pt-3" role="group" aria-label="Show invoices">
-          {tile('all', 'Billed', bt.listPaise)}
-          {bt.totalDiscountPaise > 0 && tile('discount', 'Discount', bt.totalDiscountPaise)}
-          {bt.refundedOffPaise + bt.removedPaise > 0 && tile('off', offWord(bt), bt.refundedOffPaise + bt.removedPaise)}
-          {tile('paid', 'Paid', bt.paidPaise, bt.paidPaise ? 'text-sage' : '')}
-          {tile('due', 'Due', bt.duePaise, bt.duePaise ? 'text-amber' : '', bt.waitingOffPaise ? `${money(bt.waitingOffPaise)} is a discount awaiting approval` : undefined)}
-        </div>}
+        {!bt ? <div className="px-4 py-3.5 text-sm text-muted">Loading…</div> : bills.length > 0 && <div role="group" aria-label="Show invoices"><Stats className="px-4 pt-3">
+          {tile('all', 'list', 'Billed', bt.listPaise)}
+          {bt.totalDiscountPaise > 0 && tile('discount', 'spark', 'Discount', bt.totalDiscountPaise)}
+          {bt.refundedOffPaise + bt.removedPaise > 0 && tile('off', 'undo', offWord(bt), bt.refundedOffPaise + bt.removedPaise)}
+          {tile('paid', 'check', 'Paid', bt.paidPaise, bt.paidPaise ? 'sage' : '')}
+          {tile('due', 'rupee', 'Due', bt.duePaise, bt.duePaise ? 'amber' : '', bt.waitingOffPaise ? `${money(bt.waitingOffPaise)} is a discount awaiting approval` : undefined)}
+        </Stats></div>}
         {toInvoice.map((x) => <div key={x.id} className="mx-4 mt-3 flex flex-wrap items-center gap-3 rounded-[10px] bg-amber-soft px-4 py-2.5">
           <div className="min-w-0 flex-1 text-sm"><b>{x.what}</b> · {x.n} session{x.n === 1 ? '' : 's'}<div className="text-[12.5px] text-amber">Not invoiced yet</div></div>
           <CollectButton patientId={patientId} patientName={patientName} recommendationId={x.id} amountPaise={x.paise} />
           {!can(perms, 'payment.record') && <b className="tabular-nums">{money(x.paise)}</b>}
         </div>)}
-        <div className="pt-3">{q.data && <InvoiceTable bills={shown} onView={(b) => setViewing(b.id)} onCollect={setCollecting} onRefund={(b) => get(`/bills/${b.id}`).then(setRefundingBill, (e) => toast(errText(e), 'err'))} empty={toInvoice.length ? 'Collect makes the invoice and takes the payment, all or part, in one step.' : 'Record payment makes the invoice and takes the money, all or part, in one step.'} />}</div>
+        <div className="pt-3">{q.data && <InvoiceTable bills={shown} reset={on} error={q.error} onRetry={() => q.refetch()} onView={(b) => setViewing(b.id)} onCollect={setCollecting} onRefund={(b) => get(`/bills/${b.id}`).then(setRefundingBill, (e) => toast(errText(e), 'err'))} empty={toInvoice.length ? 'Collect makes the invoice and takes the payment, all or part, in one step.' : 'Record payment makes the invoice and takes the money, all or part, in one step.'} />}</div>
       </section>
       {rows.length > 0 && <section className="card-flat overflow-hidden anim-fade-up">
         <div className="px-4 py-3"><b className="text-[15px]">Advance &amp; refunds</b></div>
@@ -434,16 +445,16 @@ export function Billing() {
     <div className="space-y-4">
       <div className="flex flex-wrap items-end gap-3">
         <span className="mr-auto" />
-        <div className="relative"><Icon name="search" className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-muted" /><input className="input !w-64 !pl-9" aria-label="Search invoices" placeholder="Patient, phone or invoice no" maxLength={60} value={term} onChange={(e) => setTerm(e.target.value)} /></div>
+        <SearchInput className="!h-9 w-full sm:w-64" placeholder="Patient, phone or invoice no" value={term} onChange={(v) => setTerm(v.slice(0, 60))} />
         <div className="flex gap-1.5">{[['Today', today, today], ['This month', monthStart, today]].map(([l, f, t]) => <button key={l} type="button" aria-pressed={from === f && to === t} className={`toggle-opt ${from === f && to === t ? 'on' : ''}`} onClick={() => preset(f, t)}>{l}</button>)}</div>
         <label className="text-xs text-muted">From<DateInput className="input !w-auto" value={from} max={to} onChange={(e) => e.target.value && setFrom(e.target.value)} /></label>
         <label className="text-xs text-muted">To<DateInput className="input !w-auto" value={to} min={from} max={today} onChange={(e) => e.target.value && setTo(e.target.value)} /></label>
       </div>
-      {!d ? <div className="text-sm text-muted">Loading…</div> : <>
+      {!d ? (q.isError ? <div className="card"><LoadError what="the invoices" onRetry={() => q.refetch()} /></div> : <div className="text-sm text-muted">Loading…</div>) : <>
         <Totals t={d.totals} />
         <Section title={<>Invoices <span className="font-normal text-muted">· {d.count ?? d.bills.length}</span></>}>
           {d.count > d.bills.length && <div className="px-4 pb-2 text-xs text-amber">Showing the newest {d.bills.length} of {d.count}. The totals above are for all {d.count}; pick fewer dates or search to see the rest.</div>}
-          <InvoiceTable bills={d.bills} showPatient onView={(b) => setViewing(b.id)} onCollect={setCollecting} onRefund={setRefunding} empty={find ? `No invoices match “${find}” in these dates.` : 'No invoices in these dates.'} />
+          <InvoiceTable bills={d.bills} showPatient reset={`${from}|${to}|${find}`} error={q.error} onRetry={() => q.refetch()} onView={(b) => setViewing(b.id)} onCollect={setCollecting} onRefund={setRefunding} empty={find ? `No invoices match “${find}” in these dates.` : 'No invoices in these dates.'} />
         </Section>
       </>}
       {viewing && <InvoiceView id={viewing} onClose={() => setViewing(null)} onCollect={(b) => { setViewing(null); setCollecting(b); }} onRefund={(b) => { setViewing(null); setRefunding(b); }} />}

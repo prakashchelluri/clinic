@@ -2,7 +2,8 @@ import { useEffect, useMemo, useState } from 'react';
 import { openPrint } from '../printPreview';
 import { useMutation, useQuery } from '@tanstack/react-query';
 import { get, patch, post, api, errText } from '../api';
-import { fmtWhen, Chip, Icon, Section, Skeleton, Tabs, toast, NumInput } from '../ui';
+import { fmtWhen, Chip, Icon, Section, Skeleton, Tabs, toast, NumInput, LoadError } from '../ui';
+import { Stale } from '../table';
 import { RoutineEditor, DEFAULT_ROUTINE, routineSummary } from '../routine';
 import { ChangeMyDay } from '../dayChange';
 
@@ -143,7 +144,8 @@ export function MessagesTab({ cfg, onSaved }: { cfg: any; onSaved: () => void })
       <div className="settings-save"><button className="btn btn-primary" disabled={m.isPending || allUnknown || hBad} onClick={() => m.mutate()}><Icon name="check" />Save</button></div>
       </>}
       {view === 'log' && <Section title="Last 30 messages">
-        {outbox.isLoading ? <div className="p-4"><Skeleton rows={3} /></div> : (outbox.data ?? []).length === 0 ? <div className="p-4 text-sm text-muted">Nothing yet.</div> : (outbox.data ?? []).map((x: any) => (
+        {outbox.isError && outbox.data && <Stale onRetry={() => outbox.refetch()} />}
+        {outbox.isError && !outbox.data ? <LoadError what="the messages" onRetry={() => outbox.refetch()} /> : outbox.isLoading ? <div className="p-4"><Skeleton rows={3} /></div> : (outbox.data ?? []).length === 0 ? <div className="p-4 text-sm text-muted">Nothing yet.</div> : (outbox.data ?? []).map((x: any) => (
           <div key={x.id} className="row text-sm">
             <Chip tone={x.status === 'sent' ? 'sage' : x.status === 'failed' ? 'rose' : x.status === 'pending' ? 'amber' : ''}>{x.status === 'logged' ? 'ready' : x.status === 'pending' ? 'due' : x.status}</Chip>
             <div className="min-w-0 flex-1"><div className="truncate"><b className="font-medium">{x.patient ?? '—'}</b> · {KINDS.find((k) => k[0] === x.kind)?.[1] ?? x.kind}</div><div className="truncate text-xs text-muted">{x.body}</div></div>

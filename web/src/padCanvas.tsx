@@ -4,7 +4,7 @@ import { Excalidraw, exportToBlob, convertToExcalidrawElements } from '@excalidr
 import '@excalidraw/excalidraw/index.css';
 import { ArrowLeft, LayoutTemplate, Save, Printer, Plus, Trash2 } from 'lucide-react';
 import { api, post, qc, errText } from './api';
-import { Floating, Icon, ask, toast } from './ui';
+import { Floating, Icon, LoadError, ask, toast } from './ui';
 import { useTemplates } from './templates';
 import { printWindow } from './invoices';
 
@@ -107,6 +107,7 @@ function CanvasBoard({ canvas, patientId, encounterId, readOnly, onClose, onSave
             <div className="p-1.5"><div className="px-2 pb-1 pt-1 text-[11px] font-semibold uppercase tracking-wider text-muted">Canvas templates</div>
               {FIGURES.map((f) => <button key={f.name} type="button" className="flex w-full rounded-md px-2.5 py-2 text-left text-[13px] font-medium hover:bg-paper-2" onClick={() => load(figureScene(f))}>{f.name}</button>)}
               {mine.map((t) => <button key={t.id} type="button" className="flex w-full rounded-md px-2.5 py-2 text-left text-[13px] font-medium hover:bg-paper-2" onClick={() => { load(t.payload as any); post(`/templates/${t.id}/use`).catch(() => {}); }}>{t.name}</button>)}
+              {sets.isError && !sets.data && <LoadError what="your saved templates" onRetry={() => sets.refetch()} className="!px-2 !py-2" />}
             </div>
           </Floating>
           <button type="button" className={B} onClick={() => { void saveAsTemplate(); }}><Save className="h-3.5 w-3.5" aria-hidden />Save as template</button>

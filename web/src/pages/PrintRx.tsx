@@ -3,6 +3,7 @@ import { useQuery } from '@tanstack/react-query';
 import { useParams } from 'react-router';
 import { get } from '../api';
 import { joinList } from '../encounterDetail';
+import { LoadError } from '../ui';
 import { ageText } from '../rxLine';
 import { Paper, rxPaper } from '../paper';
 
@@ -22,7 +23,7 @@ export function PrintRx({ id: idProp, embed = false, mode: modeProp, data, page 
   const q = useQuery({ queryKey: ['print', id], queryFn: () => get(`/encounters/${id}/print`), enabled: !data }); // data: the sample in Settings › Printing
   useEffect(() => { if (!embed && q.data && new URLSearchParams(location.search).get('auto') !== '0') setTimeout(() => window.print(), 400); }, [q.data]);
   const e = data ?? q.data;
-  if (!e) return <div className="p-8">Loading…</div>; const p = e.patient; const d = e.data ?? {};
+  if (!e) return q.isError ? <LoadError what="this prescription" onRetry={() => q.refetch()} /> : <div className="p-8">Loading…</div>; const p = e.patient; const d = e.data ?? {};
   const pr = e.printRx ?? { lang: 'te+en', outOfRangeOnly: true, vitals: ['weight_kg', 'bp'] };
   const padOn = (k: string) => (e.pad ?? []).find((s: any) => s.key === k)?.print ?? true;
   const on = (k: string) => (results ? !['symptoms', 'exam', 'history', 'vitals', 'tests'].includes(k) : true) && padOn(k);

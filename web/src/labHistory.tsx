@@ -1,7 +1,8 @@
 import { useMemo, useState } from 'react';
 import { useQuery } from '@tanstack/react-query';
 import { ArrowDown, ArrowUp, ChevronRight, FileText, Star } from 'lucide-react';
-import { Chip, Drawer, Icon, ask, fmtDate, toast } from './ui';
+import { Chip, Drawer, Icon, LoadError, SearchInput, ask, fmtDate, toast } from './ui';
+import { Stale } from './table';
 import { errText, get } from './api';
 import { useLabResults, isOut, rangeText, saveLabValues, reportFor, type LabRow } from './labs';
 import { openViewer } from './viewer';
@@ -46,8 +47,10 @@ export function LabHistoryDrawer({ patientId, docs, test: first, onClose }: { pa
     <Drawer title={test ?? 'Test results history'} width="max-w-5xl" onClose={onClose}>
     <div className="flex flex-1 flex-col gap-4">
       {test && <button className="btn btn-sm self-start" onClick={() => setTest(null)}><Icon name="chevL" className="h-3.5 w-3.5" />All tests</button>}
-      {test ? <Trend rows={byTest.find(([t]) => t === test)?.[1] ?? []} docOf={docOf} visitOf={visitOf} /> : <>
-        <input autoFocus className="input" placeholder="Search a test" aria-label="Search a test" value={find} onChange={(e) => setFind(e.target.value)} />
+      {q.isError && q.data && <Stale onRetry={() => q.refetch()} />}
+      {tl.isError && !tl.data && <LoadError what="which visit each value belongs to" onRetry={() => tl.refetch()} className="!py-2" />}
+      {q.isError && !q.data ? <LoadError what="the test results" onRetry={() => q.refetch()} /> : test ? <Trend rows={byTest.find(([t]) => t === test)?.[1] ?? []} docOf={docOf} visitOf={visitOf} /> : <>
+        <SearchInput autoFocus placeholder="Search a test" value={find} onChange={setFind} />
         {q.isLoading ? <div className="text-sm text-muted">Loading…</div> : byTest.length === 0 ? <div className="text-sm text-muted">No values have been typed for this patient yet. Values come from the report form when a report arrives.</div> : (
           <div className="overflow-x-auto">
             <table className="w-full min-w-[640px] text-[13.5px]">
@@ -122,6 +125,7 @@ export function ReportValues({ doc, patientId, encounterId }: { doc: any; patien
     } catch (e) { toast(errText(e), 'err'); } finally { setBusy(false); }
   };
   if (q.isLoading) return <div className="p-3 text-sm text-muted">Loading…</div>;
+  if (q.isError && !q.data) return <LoadError what="the values" onRetry={() => q.refetch()} />;
   if (!vals.length) return <div className="p-3 text-sm text-muted">No values were typed from this report.</div>;
   return (
     <div className="flex h-full min-h-0 flex-col">
@@ -158,6 +162,7 @@ export function ReportList({ docs, patientId, encounterId, who, onDelete }: { do
   const open = (d: any) => openViewer({ docs: list, index: list.indexOf(d), who, canDelete: !!onDelete, patientId, encounterId });
   return (
     <div className="space-y-3">
+      {q.isError && (q.data ? <Stale onRetry={() => q.refetch()} /> : <LoadError what="the values typed from these files" onRetry={() => q.refetch()} className="!py-2" />)}
       {kinds.length > 2 && <div className="flex flex-wrap gap-1.5" role="group" aria-label="Show">{kinds.map(([k, l]) => <button key={k} type="button" aria-pressed={kind === k} className={`toggle-opt !py-1 !text-xs ${kind === k ? 'on' : ''}`} onClick={() => setKind(k)}>{l}{k && ` (${docs.filter((d) => d.kind === k).length})`}</button>)}</div>}
       {months.map(([m, ds]) => (
         <div key={m}>
