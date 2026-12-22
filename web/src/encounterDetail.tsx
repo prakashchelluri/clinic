@@ -65,7 +65,10 @@ export function EncounterDetail({ id }: { id: string }) {
   const notes = String(d.plan?.notes ?? '').trim();
   const priv = typeof d.notes?.private === 'string' ? d.notes.private.trim() : '';
   const overrides: any[] = Array.isArray(d.overrides) ? d.overrides : [];
-  const encDocs = (docs.data ?? []).filter((x: any) => x.encounterId === id && !canvases.some((c) => c.docId === x.id)); // a drawing shows once, under Drawings
+  // this visit's files: uploaded on it, or tagged to one of its tests (a report added from the profile carries only the test)
+  const encDocs = (docs.data ?? []).filter((x: any) => (x.encounterId === id || tests.some((r) => x.recommendationIds?.includes(r.id))) && !canvases.some((c) => c.docId === x.id)); // a drawing shows once, under Drawings
+  // written after the prescription first went out (at the return with results, or an amendment)
+  const later = (x: any) => !!e.completedAt && new Date(x.createdAt).getTime() > new Date(e.completedAt).getTime() + 60_000 && <Chip tone="sky">Added later</Chip>;
   const recStatus = (r: any) => <Chip tone={r.status === 'done' ? 'sage' : r.status === 'cancelled' ? '' : 'amber'}>{({ done: 'Done', cancelled: 'Cancelled', open: 'Pending' } as Record<string, string>)[r.status] ?? r.status}</Chip>;
   const empty = !d.review?.response && !arrival && !vit && !answers.length && !syms.length && !exams.length && !extra.length && !modules.length && !e.prescription.length && !recs.length && !advice.length && !notes && !d.referral?.to && !canvases.length && !encDocs.length && !priv && !overrides.length;
   return (
@@ -83,8 +86,8 @@ export function EncounterDetail({ id }: { id: string }) {
       {others.map((x: any) => <Row key={x.key} label={x.label}>{Array.isArray(x.v) ? asList(x.v).join(', ') : `${x.v}${x.unit ? ` ${x.unit}` : ''}`}</Row>)}
       {modules.map((m: any, k: number) => <Row key={`m${k}`} label={m.name}><table className="w-full text-[13px]"><thead><tr>{m.columns.map((c: string) => <th key={c} className="py-0.5 pr-3 text-left font-semibold text-muted">{c}</th>)}</tr></thead><tbody>{m.rows.map((r: string[], i: number) => <tr key={i}>{m.columns.map((c: string, j: number) => <td key={c} className="py-0.5 pr-3">{r[j] ?? ''}</td>)}</tr>)}</tbody></table></Row>)}
       {e.prescription.length > 0 && <Row label="Medicines">{e.prescription.map((i: any) => { const s = rxState(i, e); return (
-        <div key={i.id} className="flex flex-wrap items-baseline gap-x-2"><b className="font-semibold">{i.name}</b>{i.dose && <span>{i.dose}</span>}<span className="text-ink-2">{[i.frequency, i.timing, i.durationDays ? `${i.durationDays} days` : i.durationNote, i.route && i.route !== 'oral' ? i.route : null].filter(Boolean).join(' · ')}{i.instructions ? ` — ${i.instructions}` : ''}</span>{s && <Chip tone={s.tone}>{s.text}</Chip>}</div>); })}</Row>}
-      {tests.length > 0 && <Row label="Tests">{tests.map((r) => <div key={r.id} className="flex flex-wrap items-center gap-2"><span>{r.notes}{d.plan?.testNotes?.[r.notes] ? <span className="text-ink-2"> · {d.plan.testNotes[r.notes]}</span> : null}</span>{recStatus(r)}</div>)}</Row>}
+        <div key={i.id} className="flex flex-wrap items-baseline gap-x-2"><b className="font-semibold">{i.name}</b>{i.dose && <span>{i.dose}</span>}<span className="text-ink-2">{[i.frequency, i.timing, i.durationDays ? `${i.durationDays} days` : i.durationNote, i.route && i.route !== 'oral' ? i.route : null].filter(Boolean).join(' · ')}{i.instructions ? ` — ${i.instructions}` : ''}</span>{s && <Chip tone={s.tone}>{s.text}</Chip>}{later(i)}</div>); })}</Row>}
+      {tests.length > 0 && <Row label="Tests">{tests.map((r) => <div key={r.id} className="flex flex-wrap items-center gap-2"><span>{r.notes}{d.plan?.testNotes?.[r.notes] ? <span className="text-ink-2"> · {d.plan.testNotes[r.notes]}</span> : null}</span>{recStatus(r)}{later(r)}</div>)}</Row>}
       {labs.length > 0 && <Row label="Results">{labs.map((r: any, k: number) => <span key={r.id ?? k} className={`mr-3 inline-block ${['low', 'high', 'abnormal'].includes(r.flag) ? 'font-semibold text-rose' : ''}`}>{r.test} {r.value}{r.unit ? ` ${r.unit}` : ''}{r.flag && r.flag !== 'normal' ? ` (${r.flag})` : ''}</span>)}</Row>}
       {advice.length > 0 && <Row label="Advice">{advice.join(' · ')}</Row>}
       {followup.map((r) => <Row key={r.id} label="Follow-up"><span className="mr-2">{r.dueOn ? `Review on ${fmtDate(r.dueOn)}` : 'Review as advised'}{d.plan?.followupNote ? ` — ${d.plan.followupNote}` : ''}</span>{recStatus(r)}</Row>)}

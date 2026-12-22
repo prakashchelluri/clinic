@@ -1,7 +1,7 @@
 import type { FastifyInstance } from 'fastify';
 import { z } from 'zod';
 import { and, desc, eq, sql, inArray, notInArray } from 'drizzle-orm';
-import { bill, course, charge, creditLine, creditNote, encounter, payment, practitioner, procedureCatalog, procedureSession, quote, recommendation } from '../db/schema.js';
+import { bill, course, charge, creditLine, creditNote, discountAsk, encounter, payment, practitioner, procedureCatalog, procedureSession, quote, recommendation } from '../db/schema.js';
 import { advanceBalance, issueCredit, lineMoney, settle } from '../lib/money.js';
 import type { Tx } from '../db/index.js';
 import { route } from '../lib/route.js';
@@ -61,8 +61,10 @@ async function courseDetail(tx: Tx, t: string, c: Course) {
   const invoices = bills.map((b) => ({ id: b.id, invoiceNo: b.invoiceNo, at: b.createdAt, methods: [...new Set(pays.filter((p) => p.amountPaise > 0 && chs.some((x) => x.id === p.chargeId && x.billId === b.id)).map((p) => p.method))] }));
   const sessions = await tx.select().from(procedureSession)
     .where(and(eq(procedureSession.tenantId, t), eq(procedureSession.recommendationId, c.recommendationId), sql`${procedureSession.state} <> 'cancelled'`)).orderBy(procedureSession.day, procedureSession.startTime);
+  const asks = ids.length ? await tx.select({ lines: discountAsk.lines }).from(discountAsk).where(and(eq(discountAsk.tenantId, t), eq(discountAsk.patientId, c.patientId), eq(discountAsk.status, 'pending'))) : [];
+  const waitingOffPaise = asks.flatMap((a) => a.lines).filter((l) => l.chargeId && ids.includes(l.chargeId)).reduce((s, l) => s + l.offPaise, 0); // not to be collected until someone decides
   const discountCredit = total(/^Discount/); const refunded = total(/^Refunded/);
-  return { invoices, sessions, discountCreditPaise: discountCredit, refundedOffPaise: refunded, removedPaise: off.reduce((s, x) => s + x.amountPaise, 0) - discountCredit - refunded };
+  return { invoices, sessions, waitingOffPaise, discountCreditPaise: discountCredit, refundedOffPaise: refunded, removedPaise: off.reduce((s, x) => s + x.amountPaise, 0) - discountCredit - refunded };
 }
 
 /**
@@ -184,13 +186,18 @@ export async function sittingMoney(tx: Tx, t: string, ps: { id: string; recommen
   const c = await tx.select().from(course).where(and(eq(course.tenantId, t), eq(course.recommendationId, ps.recommendationId))).then((r) => r[0]);
   if (c) {
     const st = await standing(tx, t, c);
-    if (st.invoiced && st.uninvoicedSessions > 0) return { kind: 'on_done', amountPaise: st.uninvoicedPaise }; // sessions added since: marking one done invoices them
+    // still to invoice, now or when a session is done: this treatment (or the sessions added since) and, in a package, all its procedures
+    const sibs = c.packageGroup ? (await tx.select().from(course).where(and(eq(course.tenantId, t), eq(course.patientId, c.patientId), eq(course.packageGroup, c.packageGroup)))).filter((x) => x.id !== c.id) : [];
+    let toInvoice = st.uninvoicedPaise; for (const x of sibs) toInvoice += (await standing(tx, t, x)).uninvoicedPaise;
+    if (toInvoice > 0) return { kind: 'on_done', amountPaise: toInvoice };
     if (st.invoiced) return st.stillToPayPaise > 0 ? { kind: 'invoiced', amountPaise: st.stillToPayPaise } : { kind: 'paid', amountPaise: 0 };
     return { kind: 'on_done', amountPaise: st.uninvoicedPaise };
   }
-  const rec = await tx.select({ amountPaise: recommendation.amountPaise, sittings: recommendation.sittings }).from(recommendation).where(eq(recommendation.id, ps.recommendationId)).then((r) => r[0]);
-  const proc = ps.procedureId ? await tx.select().from(procedureCatalog).where(eq(procedureCatalog.id, ps.procedureId)).then((r) => r[0]) : null;
-  const total = rec?.amountPaise && rec.amountPaise > 0 ? rec.amountPaise : (proc?.pricePaise ?? 0) * (rec?.sittings ?? 1);
+  // no price agreed yet: the same price ensureCourse will fix (a package: every procedure of it)
+  const rec = await tx.select().from(recommendation).where(eq(recommendation.id, ps.recommendationId)).then((r) => r[0]);
+  const recs = !rec ? [] : rec.package ? await tx.select().from(recommendation).where(and(eq(recommendation.tenantId, t), eq(recommendation.encounterId, rec.encounterId), eq(recommendation.kind, 'procedure'), sql`${recommendation.package}->>'group' = ${rec.package.group}`)) : [rec];
+  let total = 0;
+  for (const r of recs) total += r.amountPaise && r.amountPaise > 0 ? r.amountPaise : stdTotal(r.procedureId ? await tx.select().from(procedureCatalog).where(eq(procedureCatalog.id, r.procedureId)).then((x) => x[0]) : null, r.sittings ?? 1);
   return total ? { kind: 'on_done', amountPaise: total } : { kind: 'none', amountPaise: 0 };
 }
 

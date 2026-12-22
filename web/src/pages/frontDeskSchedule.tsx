@@ -74,7 +74,7 @@ export function DaySchedule({ today, visitsToday, doctors, rooms, selectedId, ki
     onSuccess: (r: any, { appt, to }: any) => { ['calendar', 'frontdesk', 'queue'].forEach((k) => qc.invalidateQueries({ queryKey: [k] })); toast(`${appt.name} moved to ${fmtTime(to.startTime)}. ${told(r?.whatsapp)}`); },
     onError: (e: any, vars: any) => {
       if (e instanceof ApiError && e.body?.code === 'WINDOW_FULL' && canOverbook && !vars.overbook && !e.body?.extraTaken) {
-        ask({ title: `${fmtTime(vars.to.startTime)} is full`, body: `Move ${vars.appt.name} into it as one extra? Only one extra is allowed in an hour.`, confirmLabel: 'Add one extra (over the limit)', cancelLabel: 'Leave it' }).then((r) => { if (r) move.mutate({ ...vars, overbook: true }); });
+        ask({ title: `${fmtTime(vars.to.startTime)} is full`, body: `Move ${vars.appt.name} into it as one extra? Only one extra is allowed in an hour.`, confirmLabel: 'Add one extra (over the limit)' }).then((r) => { if (r) move.mutate({ ...vars, overbook: true }); });
         return;
       }
       toast(errText(e), 'err');

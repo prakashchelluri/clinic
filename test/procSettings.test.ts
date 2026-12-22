@@ -50,10 +50,14 @@ test('a procedure with its sessions: upfront total, each session its own length 
   assert.equal((await owner('POST', '/bills', { patientId: pt.id, idempotencyKey: 'tattoo-upfront-1', lines: [{ recommendationId: rec.id }], parts: [{ method: 'cash', amountPaise: 900000 }] })).status, 200, 'invoiced and paid in full');
   assert.equal((await owner('PATCH', `/procedure-sessions/${ps.id}`, { state: 'in_progress', consent: true })).status, 200);
   assert.equal((await owner('PATCH', `/procedure-sessions/${ps.id}`, { state: 'completed' })).status, 200);
-  // the plan books session 2 ten days later (its own gap), 45 minutes long
-  const next = (await owner('GET', `/patients/${pt.id}/timeline`)).body.sessions.find((s: any) => s.recommendationId === rec.id && s.sittingNo === 2);
-  assert.ok(next, 'session 2 booked by the plan');
-  const d = Math.round((Date.parse(next.day) - Date.parse(today())) / 864e5); assert.ok(d >= 10 && d <= 17, `about ten days later, got ${d}`);
+  // the plan does not book session 2: it falls due ten days later (its own gap), shown as a date to aim for
+  const timeline = (await owner('GET', `/patients/${pt.id}/timeline`)).body.sessions;
+  assert.equal(timeline.find((s: any) => s.recommendationId === rec.id && s.sittingNo === 2), undefined, 'not booked by the plan');
+  const due = (await owner('GET', `/procedure-sessions/${ps.id}`)).body.plan.dueOn;
+  const d = Math.round((Date.parse(due) - Date.parse(today())) / 864e5); assert.ok(d >= 10 && d <= 17, `about ten days later, got ${d}`);
+  // the patient agrees a day: booked with the session's own length, 45 minutes long
+  const next = (await owner('POST', '/procedure-sessions', { recommendationId: rec.id, day: due, startTime: '17:00', minutes: 30, autoMinutes: true, practitionerId: doc, force: true })).body;
+  assert.equal(next.sittingNo, 2); assert.equal(next.autoBooked, false);
   const mins = (Number(next.endTime.slice(0, 2)) * 60 + Number(next.endTime.slice(3))) - (Number(next.startTime.slice(0, 2)) * 60 + Number(next.startTime.slice(3)));
   assert.equal(mins, 45);
 });

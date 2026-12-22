@@ -216,7 +216,7 @@ function ItemView({ id, go }: { id: string; go: Go }) {
   const what: Record<string, string> = { receive: 'Received', sale: 'Sold', patient_return: 'Returned by patient', vendor_return: 'Returned to vendor', count: 'Stock count', adjust: 'Adjusted', procedure: 'Used in procedure' };
   const live = d.batches.filter((b: any) => b.qty > 0);
   const doAdjust = async (b: any) => {
-    const a = await ask({ title: `Adjust ${m.name} · batch ${b.batchNo}`, body: `On hand ${b.qty}. Enter the change, e.g. -1 for a damaged strip.`, confirmLabel: 'Next', field: { label: 'Change (+ or -)', required: true, maxLength: 6 } });
+    const a = await ask({ title: `Adjust ${m.name} · batch ${b.batchNo}`, body: `On hand ${b.qty}. Enter the change, e.g. -1 for a damaged strip.`, confirmLabel: 'Continue', field: { label: 'Change (+ or -)', required: true, maxLength: 6 } });
     if (!a) return; const change = Number(a.value.trim()); if (!Number.isInteger(change) || change === 0) return toast('Enter a whole number like -1 or 2.', 'err');
     if (b.qty + change < 0) return toast(`Only ${b.qty} in this batch.`, 'err');
     const r = await ask({ title: 'Reason for the adjustment', confirmLabel: 'Adjust', field: { label: 'Reason', required: true, maxLength: 200, placeholder: 'Damaged, expired, found in store…' } });
@@ -378,7 +378,7 @@ function OrdersTab({ sp, go }: { sp: URLSearchParams; go: Go }) {
           <div className="mt-3 flex items-center gap-2 border-t border-line/60 pt-3" onClick={(e) => e.stopPropagation()}>
             <small className="mr-auto text-[12px] text-muted">{r.dueDate ? `Deliver by ${fmtDate(r.dueDate)}` : `By ${r.createdByName ?? 'staff'}`}</small>
             {['open', 'part'].includes(r.status) && can(perms, 'stock.write') && <>
-              {r.status === 'open' && <button className="btn btn-sm btn-ghost" onClick={async () => { if (await ask({ title: `Cancel ${r.docNo}?`, confirmLabel: 'Cancel order', cancelLabel: 'Keep', tone: 'danger' })) cancel.mutate(r.id); }}>Cancel</button>}
+              {r.status === 'open' && <button className="btn btn-sm btn-ghost" onClick={async () => { if (await ask({ title: `Cancel ${r.docNo}?`, confirmLabel: 'Cancel order', tone: 'danger' })) cancel.mutate(r.id); }}>Cancel</button>}
               <button className="btn btn-sm btn-primary" onClick={() => go({ tab: 'orders', receive: r.id })}><Icon name="inbox" className="h-3.5 w-3.5" />Receive</button></>}
           </div>
         </div>; })}</div> : <DataTable id={`inventory-${kind}`} exportName={`${kind === 'receipt' ? 'deliveries' : kind === 'return' ? 'returns' : 'orders'}-${today()}`} rows={rows} rowKey={(r: any) => r.id}

@@ -1,5 +1,5 @@
-// A sitting done with more to come books the next one by the plan: the gap after it, same time, room and doctor; tentative and marked.
-// Another sitting in the way moves it to the nearest free time; nothing is booked after the last sitting or when one is booked already.
+// A sitting done with more to come does not book the next one: the plan only gives a date to aim for (one gap after it, shown as indicative).
+// The next sitting is booked only when the desk books it with the patient, who has agreed a day.
 import { test, before, after } from 'node:test';
 import assert from 'node:assert/strict';
 import { rmSync } from 'node:fs';
@@ -20,7 +20,6 @@ const as = async (email: string) => {
 };
 const today = () => new Date().toLocaleDateString('en-CA', { timeZone: 'Asia/Kolkata' });
 const plus = (d: string, n: number) => { const x = new Date(d + 'T00:00:00Z'); x.setUTCDate(x.getUTCDate() + n); return x.toISOString().slice(0, 10); };
-const notSunday = (d: string) => (new Date(d + 'T00:00:00Z').getUTCDay() === 0 ? plus(d, 1) : d);
 before(async () => { await migrate(); await applyRls(); await seedIfEmpty(); app = await buildApp(); });
 after(async () => { await app.close(); });
 
@@ -39,30 +38,17 @@ async function setup(name: string, phone: string, sittings: number) {
 const sittingsOf = async (R: any, patientId: string) => (await R('GET', `/patients/${patientId}/timeline`)).json().sessions as any[];
 const finish = async (R: any, id: string) => { assert.equal((await R('PATCH', `/procedure-sessions/${id}`, { state: 'in_progress', consent: true })).statusCode, 200); assert.equal((await R('PATCH', `/procedure-sessions/${id}`, { state: 'completed' })).statusCode, 200); };
 
-test('done with more to come: the next sitting is booked by the plan, the gap after, same time, room and doctor', async () => {
+test('done with more to come: nothing is booked; the plan gives an indicative date, the desk books it with the patient', async () => {
   const { desk, rec, roomId, drId, p } = await setup('Auto Next', '9848077701', 3);
   const s1 = (await desk('POST', '/procedure-sessions', { recommendationId: rec.id, day: today(), startTime: '11:00', minutes: 30, roomId, practitionerId: drId, force: true })).json();
   await finish(desk, s1.id);
-  const next = (await sittingsOf(desk, p.id)).find((x) => x.state === 'confirmed');
-  assert.ok(next, 'booked');
-  assert.equal(next.day, notSunday(plus(today(), 30))); assert.equal(next.startTime, '11:00'); assert.equal(next.roomId, roomId); assert.equal(next.practitionerId, drId);
-  assert.equal(next.sittingNo, 2); assert.equal(next.autoBooked, true); assert.notEqual(next.approval, 'approved', 'tentative: the coordinator confirms it');
-  assert.equal(next.patientConfirmedAt, null);
-  // someone moves it: no longer "by the plan"
-  const moved = await desk('POST', `/procedure-sessions/${next.id}/reschedule`, { day: plus(next.day, 1), startTime: '12:00', minutes: 30, roomId, practitionerId: drId, force: true });
-  assert.equal(moved.statusCode, 200, moved.body); assert.equal(moved.json().autoBooked, false);
-});
-
-test('the room taken at that time: the nearest free time that day', async () => {
-  const { desk, rec, roomId, drId, p } = await setup('Auto Clash', '9848077702', 3);
-  const target = notSunday(plus(today(), 30));
-  // someone else's sitting in the same room at 15:00 on the day the plan would pick
-  const other = await setup('Auto Blocker', '9848077703', 1);
-  await desk('POST', '/procedure-sessions', { recommendationId: other.rec.id, day: target, startTime: '15:00', minutes: 30, roomId, practitionerId: drId, force: true });
-  const s1 = (await desk('POST', '/procedure-sessions', { recommendationId: rec.id, day: today(), startTime: '15:00', minutes: 30, roomId, practitionerId: drId, force: true })).json();
-  await finish(desk, s1.id);
-  const next = (await sittingsOf(desk, p.id)).find((x) => x.state === 'confirmed');
-  assert.equal(next.day, target); assert.notEqual(next.startTime, '15:00'); assert.ok(['14:00', '14:30', '15:30', '16:00'].includes(next.startTime), next.startTime);
+  assert.equal((await sittingsOf(desk, p.id)).filter((x) => x.state === 'confirmed').length, 0, 'not booked by the plan');
+  const due = plus(today(), 30);
+  const detail = (await desk('GET', `/procedure-sessions/${s1.id}`)).json();
+  assert.equal(detail.plan.dueOn, due, 'indicative date: one gap after the sitting done');
+  // the patient agrees a day: booked with the patient, a plain booking (not by the plan)
+  const booked = (await desk('POST', '/procedure-sessions', { recommendationId: rec.id, day: due, startTime: '11:00', minutes: 30, roomId, practitionerId: drId, force: true })).json();
+  assert.equal(booked.sittingNo, 2); assert.equal(booked.autoBooked, false);
 });
 
 test('nothing after the last sitting, nor when the next is booked already', async () => {

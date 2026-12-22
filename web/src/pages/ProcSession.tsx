@@ -8,6 +8,7 @@ import { get, patch, post, put, qc, today, errText, useConfig } from '../api';
 import { can } from '../App';
 import { BackButton, Chip, Icon, Skeleton, ask, toast, fmtDate, fmtTime, money, useFirstField } from '../ui';
 import { ConsentDialog, ConsentChip, ConsentNote, confirmDone, owingToast } from '../procDrawer';
+import { PaymentStrip } from '../takePayment';
 import { PhotoCapture, usePhotos } from '../photos';
 import { FieldInput, missingRequired, showValue, spanOf, type FormField, type FormSchema } from '../procForm';
 
@@ -56,7 +57,7 @@ export function ProcSessionPage() {
     window.clearTimeout(timer.current);
     if (!(await save())) return;
     if (missing.length) { toast(`Fill these first: ${missing.join(', ')}.`, 'err'); document.getElementById(`f-${sections.flatMap((x) => x.fields).find((f) => missing.includes(f.label))?.key}`)?.focus(); return; }
-    if (waiting.length && !(await ask({ title: 'The pharmacy has not issued everything yet', body: `${waiting.flatMap((a: any) => a.lines.map((l: any) => `${l.name} × ${l.qty}`)).join(', ')} is still asked for. Mark done anyway?`, confirmLabel: 'Mark done anyway', cancelLabel: 'Wait' }))) return;
+    if (waiting.length && !(await ask({ title: 'The pharmacy has not issued everything yet', body: `${waiting.flatMap((a: any) => a.lines.map((l: any) => `${l.name} × ${l.qty}`)).join(', ')} is still asked for. Mark done anyway?`, confirmLabel: 'Mark done anyway' }))) return;
     if (await confirmDone({ ...s, of: s.plan?.sittings })) setStateM.mutate({ state: 'completed' });
   };
 
@@ -90,9 +91,10 @@ export function ProcSessionPage() {
         {p.allergies && <Chip tone="rose">Allergy: {p.allergies}</Chip>}
         <Chip tone={stTone}>{stLabel}</Chip>
         {schema && editable && <span className="text-[12px] text-muted" aria-live="polite">{state === 'saving' ? 'Saving…' : state === 'dirty' ? 'Not saved yet' : 'Saved'}</span>}
-        {canAct && s.state === 'confirmed' && s.day === today() && <button className="btn btn-primary" disabled={setStateM.isPending} onClick={() => (s.consentNeeded ? setSigning(true) : setStateM.mutate({ state: 'in_progress' }))}><Icon name="check" className="h-4 w-4" />Start session</button>}
+        {canAct && s.state === 'confirmed' && s.day === today() && <button className={`btn ${['invoiced', 'on_done'].includes(s.money?.kind) && can(perms, 'payment.record') ? '' : 'btn-primary'}`} disabled={setStateM.isPending} onClick={() => (s.consentNeeded ? setSigning(true) : setStateM.mutate({ state: 'in_progress' }))}><Icon name="check" className="h-4 w-4" />Start session</button>}
         {canAct && s.state === 'in_progress' && <button className="btn btn-primary" disabled={setStateM.isPending} onClick={markDone}><Icon name="check" className="h-4 w-4" />Mark done</button>}
       </header>
+      {s.money && s.money.kind !== 'paid' && can(perms, 'payment.record') && <div className="px-3 pt-3 empty:hidden sm:px-5"><PaymentStrip patientId={p.id} patientName={p.fullName} recommendationId={s.recommendationId} m={s.money} started={s.state !== 'confirmed'} tag={null} /></div>}
 
       <div className="flex min-h-0 flex-1 flex-col gap-4 p-3 sm:p-5 lg:flex-row">
         <main ref={fields} className="min-w-0 flex-1 space-y-3">

@@ -20,7 +20,7 @@ import { ScreenBlock, ScreeningCard, checklists, complaintTexts, type Answers, t
 import { HistoryChips, HistorySheet } from '../historyChips';
 import { VitalsCard, vitalFields, vitalsText, bmiOf, vitalFlag } from '../vitals';
 import { LabResultsCard, ReportLink, reportFor } from '../labs';
-import { ReportList } from '../labHistory';
+import { ReportList, isCertificate } from '../labHistory';
 import type { PadCanvas } from '../padCanvas';
 import { AddModuleDrawer, ModuleInfo, ModuleLoadPrev, ModuleMenu, ModuleTable, deleteModule, filledRows, setOnPad, usePadModules, type ModuleData, type PadModule } from '../padModules';
 import { sessionsOf, stdTotal } from '../procedureSettings';
@@ -606,7 +606,7 @@ export function Encounter() {
       if (willHold || !open.length) return save.mutate({ complete: true });
       const left = open.map((r) => r.notes).join(', ');
       // results not added yet: Complete means the doctor saw them another way (paper reports); said out loud first
-      void ask({ title: `No result added for ${left}. Complete anyway?`, body: 'Complete marks them as seen (for example the patient brought the paper reports) and closes the consultation. The desk can still add those reports later. To wait for them instead, choose Keep open for the rest.', confirmLabel: 'Complete', cancelLabel: 'Go back' }).then((ok) => { if (ok) save.mutate({ complete: true }); });
+      void ask({ title: `No result added for ${left}. Complete anyway?`, body: 'Complete marks them as seen (for example the patient brought the paper reports) and closes the consultation. The desk can still add those reports later. To wait for them instead, press Cancel.', confirmLabel: 'Complete' }).then((ok) => { if (ok) save.mutate({ complete: true }); });
       return;
     }
     void toSheet(data);
@@ -938,7 +938,7 @@ export function Encounter() {
   // the left column (Tatva "Basic info"): what each row says, and what its drawer holds
   const records = myDocs.filter((d: any) => d.kind !== 'photo' && d.kind !== 'canvas');
   const testIds = new Set(testRecs.map((r: any) => r.id)); // a file uploaded for one of this visit's tests is shown with that test, not twice
-  const otherFiles = records.filter((d: any) => !(d.recommendationId && testIds.has(d.recommendationId)) && !(d.recommendationIds ?? []).some((x: string) => testIds.has(x)));
+  const otherFiles = records.filter((d: any) => !isCertificate(d) && !(d.recommendationId && testIds.has(d.recommendationId)) && !(d.recommendationIds ?? []).some((x: string) => testIds.has(x)));
   const canvases: PadCanvas[] = Array.isArray(data.canvases) ? data.canvases : [];
   const LEFT: Record<string, { title: string; brief: string | null; body: () => ReactNode; width?: string }> = {
     vitals: { title: 'Vitals & body composition', brief: brief.vitals, width: 'max-w-xl', body: () => <><VitalsCard encounterId={id!} patientId={p.id} details={e.visit?.details ?? {}} heightCm={p.history?.heightCm} readOnly={readOnly} settings={cfg?.tenant?.settings} /><div className="modal-foot"><span className="mr-auto text-[13px] text-muted">Each value saves as you change it</span><button type="button" className="btn btn-primary" onClick={() => setSide(null)}>Done</button></div></> },

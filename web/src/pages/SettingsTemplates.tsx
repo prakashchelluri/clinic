@@ -119,7 +119,7 @@ export function TemplatesTab({ cfg }: { cfg: any }) {
   const [q, setQ] = useState('');
   const refresh = () => { qc.invalidateQueries({ queryKey: ['templates'] }); qc.invalidateQueries({ queryKey: ['rx-templates'] }); };
   const upd = useMutation({ mutationFn: ({ id, ...b }: any) => patch(`/templates/${id}`, b), onSuccess: refresh, onError: (e) => toast(errText(e), 'err') });
-  const del = async (t: Tmpl) => { const a = await ask({ title: `Delete “${t.name}”?`, body: 'Notes already written keep what they have. Retire it instead if you may want it back.', confirmLabel: 'Delete', cancelLabel: 'Keep it' }); if (a) { try { await api('DELETE', `/templates/${t.id}`); refresh(); toast('Deleted', 'info'); } catch (e) { toast(errText(e), 'err'); } } };
+  const del = async (t: Tmpl) => { const a = await ask({ title: `Delete “${t.name}”?`, body: 'Notes already written keep what they have. Retire it instead if you may want it back.', confirmLabel: 'Delete' }); if (a) { try { await api('DELETE', `/templates/${t.id}`); refresh(); toast('Deleted', 'info'); } catch (e) { toast(errText(e), 'err'); } } };
   const rows = (all.data ?? []).filter((t) => t.kind === kind && (!q || t.name.toLowerCase().includes(q.toLowerCase())));
   const count = (k: string) => (k === 'protocol' ? protos.data?.length : (all.data ?? []).filter((t) => t.kind === k && t.active && !t.draft).length);
   const waiting = (all.data ?? []).filter((t) => t.draft);

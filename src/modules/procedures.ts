@@ -181,45 +181,6 @@ async function conflicts(tx: Tx, t: string, day: string, start: string, end: str
   return out;
 }
 
-/**
- * The next sitting, booked by the plan when one is done: the gap after the day it was done, the same time, room and doctor.
- * If that is taken (or the doctor is away) it takes the nearest free time that day, else the next day; a Sunday is skipped unless the doctor works Sundays, and it looks
- * a week ahead at most. Tentative (the coordinator confirms it with the patient in the week before); nothing is booked when nothing fits.
- */
-async function bookNextByPlan(tx: Tx, ctx: Ctx, done: typeof procedureSession.$inferSelect, gapDays: number) {
-  const t = ctx.tenantId; const want = toMin(done.startTime);
-  const rec = await tx.select({ practitionerId: recommendation.practitionerId, encounterId: recommendation.encounterId, doctorMinutes: recommendation.doctorMinutes }).from(recommendation).where(eq(recommendation.id, done.recommendationId)).then((r) => r[0]);
-  const doctor = done.practitionerId ?? (rec ? await courseDoctor(tx, rec) : null); // every session has a doctor; an old one without takes the course's
-  const worksSunday = doctor ? !!(await tx.select({ r: practitioner.routine }).from(practitioner).where(eq(practitioner.id, doctor)).then((r) => r[0]?.r?.days?.['0']?.length)) : false;
-  const proc = done.procedureId ? await tx.select().from(procedureCatalog).where(eq(procedureCatalog.id, done.procedureId)).then((r) => r[0]) : null;
-  const def = sessionDef(proc, done.sittingNo + 1); // the next session as set up in Settings: its own length
-  const span = def ? def.minutes + (proc?.bufferMinutes ?? 0) : toMin(done.endTime) - toMin(done.startTime);
-  const first = addDays(done.day, gapDays);
-  const dm = planDoctorMinutes(rec, proc, done.sittingNo + 1, span - (proc?.bufferMinutes ?? 0), !!done.practitionerId && !!(await tx.select({ k: practitioner.kind }).from(practitioner).where(eq(practitioner.id, done.practitionerId)).then((r) => r[0]?.k === 'technician')));
-  const need = proc?.requiredCapability; // a room that lost the equipment is not booked into again
-  const roomId = need && done.roomId && !(await tx.select({ c: room.capabilities }).from(room).where(eq(room.id, done.roomId)).then((r) => r[0]?.c.includes(need))) ? null : done.roomId;
-  // a free time first; if the week has none, the first time with only soft clashes (marked, never blocked)
-  for (const soft of [false, true]) for (let k = 0; k < 7; k++) {
-    const day = addDays(first, k);
-    if (new Date(day + 'T00:00:00Z').getUTCDay() === 0 && !worksSunday) continue; // Sunday, when the doctor does not work it
-    // the same start first, then the nearest half hour either side, inside the day
-    const starts = [want, ...Array.from({ length: 22 }, (_, i) => want + (i % 2 ? -1 : 1) * 30 * (Math.floor(i / 2) + 1))].filter((m) => m >= 9 * 60 && m + span <= DAY_END);
-    for (const m of starts) {
-      const startTime = toHHMM(m); const endTime = toHHMM(m + span);
-      const clash = await conflicts(tx, t, day, startTime, endTime, roomId, doctor, undefined, done.patientId, docEndOf(startTime, endTime, dm));
-      if (soft ? clash.some(isHard) : clash.length) continue;
-      const [{ n }] = await tx.select({ n: sql<number>`coalesce(max(${procedureSession.sittingNo}), 0)::int` }).from(procedureSession).where(and(eq(procedureSession.recommendationId, done.recommendationId), sql`${procedureSession.state} <> 'cancelled'`));
-      const [ps] = await tx.insert(procedureSession).values({ tenantId: t, recommendationId: done.recommendationId, patientId: done.patientId, procedureId: done.procedureId, practitionerId: doctor, roomId,
-        sittingNo: n + 1, day, startTime, endTime, doctorMinutes: dm, autoBooked: true, supervisorId: done.supervisorId, ...(await approval(tx, { ...ctx, practitionerId: null } as Ctx, doctor ? (await people(tx, t, doctor, done.supervisorId, null)).approver : null, day, true)), bookedBy: ctx.userId }).returning(); // never approved just because a doctor marked theirs done
-      await planSittingReminder(tx, t, ps.id);
-      if (doctor) await tx.insert(calendarBlock).values({ tenantId: t, practitionerId: doctor, roomId, day, startTime, endTime: docEndOf(startTime, endTime, dm), kind: 'procedure', note: `${proc?.name ?? 'Procedure'} · session ${n + 1}`, procedureSessionId: ps.id });
-      await emit(tx, ctx, 'procedure_session.scheduled', 'procedure_session', ps.id, { day, startTime, endTime, roomId, practitionerId: doctor, byPlan: true });
-      return ps;
-    }
-  }
-  return null;
-}
-
 const ScheduleIn = z.object({ recommendationId: z.string().uuid(), day: DAY, startTime: HHMM, minutes: z.number().int().min(5).max(480), autoMinutes: z.boolean().optional(), roomId: z.string().uuid().nullable().optional(), practitionerId: z.string().uuid().nullable().optional(), supervisorId: z.string().uuid().nullable().optional(), notes: z.string().optional(), force: z.boolean().default(false),
   // planned: placed on the coordinator's week, not booked with the patient, so it does not count as the patient's yes
   planned: z.boolean().default(false) });
@@ -488,7 +449,7 @@ export function procedureRoutes(app: FastifyInstance) {
       .where(and(eq(procedureSession.tenantId, t), eq(procedureSession.patientId, r.p.id), eq(procedureSession.procedureId, r.ps.procedureId), eq(procedureSession.state, 'completed'), sql`${procedureSession.id} <> ${id}`, lte(procedureSession.day, r.ps.day)))
       .orderBy(desc(procedureSession.day), desc(procedureSession.startTime)).limit(6) : [];
     return { ...r.ps, form, earlier, missing: form ? missingRequired(form.schema, r.ps.outcome) : [], patient: { ...r.p, history: normHistory(r.p.history) }, procedure: r.procedure, minutes: r.minutes, room: r.room, doctor: r.doctor, supervisor, money, ...(await procedureConsent(tx, t, r.ps)),
-      plan: r.rec ? { notes: r.rec.notes, sittings: r.rec.sittings, plannedOn: enc?.at ?? null, diagnosis: names((enc?.data as any)?.assessment?.diagnosis) } : null, sittings };
+      plan: r.rec ? { notes: r.rec.notes, sittings: r.rec.sittings, dueOn: r.rec.dueOn, plannedOn: enc?.at ?? null, diagnosis: names((enc?.data as any)?.assessment?.diagnosis) } : null, sittings };
   });
 
   // the desk moves any sitting; a doctor moves their own (from the approval list), and that move counts as approved
@@ -635,7 +596,8 @@ export function procedureRoutes(app: FastifyInstance) {
       const done = await tx.select({ n: sql<number>`count(*)::int` }).from(procedureSession).where(and(eq(procedureSession.recommendationId, rec.id), eq(procedureSession.state, 'completed')));
       const newStatus = body.state === 'completed' && rec.sittings && done[0].n >= rec.sittings ? 'done' : body.state === 'cancelled' ? 'open' : ['postponed', 'missed'].includes(body.state) ? 'contacted' : rec.status;
       const log = ['postponed', 'missed', 'cancelled'].includes(body.state) ? [...rec.contactLog, { at: new Date().toISOString(), by: req.ctx.name, outcome: `Session ${body.state}`, note: body.reason }] : rec.contactLog;
-      // a sitting done with more to come: the next falls due one gap after it (not after the original plan), unless one is booked already
+      // a sitting done with more to come: the next falls due one gap after it (not after the original plan), unless one is booked already.
+      // Only a date to aim for: nothing is booked here, since the patient has not agreed a day (the desk books it with them).
       let nextDue: string | undefined;
       const nextDef = cur.procedureId ? sessionDef(await tx.select().from(procedureCatalog).where(eq(procedureCatalog.id, cur.procedureId)).then((r) => r[0]), ps.sittingNo + 1) : undefined;
       const gap = nextDef?.gapDays || rec.gapDays;
@@ -644,8 +606,6 @@ export function procedureRoutes(app: FastifyInstance) {
         if (!ahead) nextDue = addDays(ps.day, gap);
       }
       await tx.update(recommendation).set({ status: newStatus, contactLog: log, ...(nextDue ? { dueOn: nextDue } : {}) }).where(eq(recommendation.id, rec.id));
-      // with no sitting booked ahead, the plan books the next one itself (the first is always booked with the patient)
-      if (nextDue && gap) { const nb = await bookNextByPlan(tx, req.ctx, ps, gap); if (nb) await tx.update(recommendation).set({ status: 'scheduled', dueOn: nb.day }).where(eq(recommendation.id, rec.id)); }
     }
     await planSittingReminder(tx, t, id); // only a sitting still booked keeps its reminder
     if (body.state === 'completed') await drawSitting(tx, req.ctx, ps);

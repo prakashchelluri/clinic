@@ -1,11 +1,13 @@
 import { useState } from 'react';
 import { useMutation, useQuery } from '@tanstack/react-query';
-import { useNavigate } from 'react-router';
+import { useNavigate, useOutletContext } from 'react-router';
 import { get, patch, post, qc, today, errText, useMe } from './api';
 import { Chip, Drawer, Icon, Skeleton, ask, money, toast } from './ui';
 import { FlagChips } from './flags';
 import { PhotoCapture, usePhotos } from './photos';
 import { ScheduleModal } from './pages/Worklist';
+import { PaymentStrip } from './takePayment';
+import { can } from './App';
 
 /** A session started with money owed past the clinic's due session: the desk is told to collect it (never blocked). */
 export const owingToast = (r: any) => { if (r?.owingPaise) toast(`${money(r.owingPaise)} is still owed: full payment was due by session ${r.payDueSession}. Please collect it.`, 'info'); };
@@ -41,7 +43,7 @@ export async function confirmDone(s: { procedure?: string | null; sittingNo: num
     : m.kind === 'due' ? <><b>{money(m.amountPaise)}</b> becomes due for this session.</>
     : m.kind === 'invoiced' ? <>Already on the patient's invoice. Nothing new is charged.</>
     : m.kind === 'paid' ? <>Already paid. Nothing new is charged.</> : <>No price is set, so nothing is charged.</>;
-  return !!(await ask({ title: `Mark ${what} session ${s.sittingNo}${s.of ? ` of ${s.of}` : ''} done for ${s.patient.fullName.split(' ')[0]}?`, body, confirmLabel: 'Mark done', cancelLabel: 'Not yet' }));
+  return !!(await ask({ title: `Mark ${what} session ${s.sittingNo}${s.of ? ` of ${s.of}` : ''} done for ${s.patient.fullName.split(' ')[0]}?`, body, confirmLabel: 'Mark done' }));
 }
 
 const STATE: Record<string, { label: string; tone: '' | 'sage' | 'amber' | 'rose' | 'sky' }> = {
@@ -55,7 +57,7 @@ const outcomeText = (o: any) => (o && typeof o === 'object' ? Object.entries(o).
 
 /** One procedure sitting, opened from the Calendar: only what the doctor needs for this procedure. The full record is one click away. */
 export function ProcedureDrawer({ id, canAct, onClose, extra }: { id: string; canAct: boolean; onClose: () => void; extra?: React.ReactNode }) {
-  const nav = useNavigate();
+  const nav = useNavigate(); const { perms } = useOutletContext<any>();
   const q = useQuery({ queryKey: ['procedure-session', id], queryFn: () => get(`/procedure-sessions/${id}`) });
   const [signing, setSigning] = useState(false);
   const [shoot, setShoot] = useState<'before' | 'after' | null>(null); const [booking, setBooking] = useState(false); const [moving, setMoving] = useState(false);
@@ -68,7 +70,7 @@ export function ProcedureDrawer({ id, canAct, onClose, extra }: { id: string; ca
   const decide = useMutation({ mutationFn: (b: { action: 'approve' | 'change'; note?: string }) => post('/procedure-approvals', { ids: [id], ...b }),
     onSuccess: (_r, b) => { ['procedure-session', 'calendar', 'psessions', 'pcounts', 'pweek', 'worklist', 'followups'].forEach((k) => qc.invalidateQueries({ queryKey: [k] })); toast(b.action === 'approve' ? 'Approved. The patient gets a reminder the day before.' : 'Sent back to the coordinator with your note.'); },
     onError: (e) => toast(errText(e), 'err') });
-  const sendBack = async () => { const a = await ask({ title: 'Send this session back to the coordinator?', body: 'It stays booked, flagged for the coordinator to move.', confirmLabel: 'Send back', cancelLabel: 'Keep it', field: { label: 'What should change', maxLength: 200 } }); if (a) decide.mutate({ action: 'change', note: a.value || undefined }); };
+  const sendBack = async () => { const a = await ask({ title: 'Send this session back to the coordinator?', body: 'It stays booked, flagged for the coordinator to move.', confirmLabel: 'Send back', field: { label: 'What should change', maxLength: 200 } }); if (a) decide.mutate({ action: 'change', note: a.value || undefined }); };
   const p = s?.patient;
   const conditions: any[] = p?.history?.conditions ?? [];
   const asked = conditions.length > 0 || (p?.history?.none ?? []).includes('conditions');
@@ -87,6 +89,7 @@ export function ProcedureDrawer({ id, canAct, onClose, extra }: { id: string; ca
   const [hold, setHold] = useState<string | null>(null); // the patient will let us know: the reason, while it is being typed
   const putOnHold = useMutation({ mutationFn: () => patch(`/procedure-sessions/${id}`, { state: 'postponed', reason: `Patient will inform: ${(hold ?? '').trim()}`.replace(/: $/, '') }), onSuccess: () => { setHold(null); refresh(); toast('On hold. It shows to the doctor and reception.'); }, onError: (e) => toast(errText(e), 'err') });
   const markMissed = useMutation({ mutationFn: () => patch(`/procedure-sessions/${id}`, { state: 'missed' }), onSuccess: () => { refresh(); toast('Marked as missed'); }, onError: (e) => toast(errText(e), 'err') });
+  const owes = can(perms, 'payment.record') && ['invoiced', 'on_done'].includes(s?.money?.kind); // money still to take for the treatment: collecting comes first, starting is never blocked
   const more = !!s && s.state === 'completed' && !nextBooked && (!s.plan?.sittings || s.sittingNo < s.plan.sittings);
 
   return (
@@ -102,9 +105,10 @@ export function ProcedureDrawer({ id, canAct, onClose, extra }: { id: string; ca
                 : s.approval === 'sent' ? <Chip tone="amber">{toApprove ? 'To approve' : s.changed ? 'Changed · approval pending' : 'Approval pending'}</Chip>
                 : s.approval === 'change' ? <Chip tone="rose">Change asked</Chip> : <Chip>Not sent for approval</Chip>)}
               {s.patientConfirmedAt ? <Chip tone="sage">Patient confirmed</Chip> : s.state === 'confirmed' && !overdue && <Chip tone="amber">Patient not confirmed</Chip>}
-              <MoneyChip m={s.money} state={s.state} />
+              {!owes && <MoneyChip m={s.money} state={s.state} />}
             </div>
           </div>
+          {owes && <PaymentStrip patientId={p.id} patientName={p.fullName} recommendationId={s.recommendationId} m={s.money} started={s.state !== 'confirmed'} tag={<div><MoneyChip m={s.money} state={s.state} /></div>} />}
 
           <div className="glass !rounded-[10px] p-4">
             <b>{s.procedure ?? 'Procedure'} · session {s.sittingNo}{s.plan?.sittings ? ` of ${s.plan.sittings}` : ''}</b>
@@ -113,7 +117,7 @@ export function ProcedureDrawer({ id, canAct, onClose, extra }: { id: string; ca
             {s.notes && <div className="mt-2 rounded-xl bg-paper px-3 py-2 text-sm">“{s.notes}”</div>}
             {s.stateReason && <div className="mt-2 text-sm text-amber">Reason: {s.stateReason}</div>}
           </div>
-          {canAct && s.state === 'confirmed' && s.day === today() && <button className="btn btn-primary justify-center" disabled={setState.isPending} onClick={() => s.consentNeeded ? setSigning(true) : setState.mutate({ state: 'in_progress' })}><Icon name="check" />Start session</button>}
+          {canAct && s.state === 'confirmed' && s.day === today() && <button className={`btn justify-center ${owes ? '' : 'btn-primary'}`} disabled={setState.isPending} onClick={() => s.consentNeeded ? setSigning(true) : setState.mutate({ state: 'in_progress' })}><Icon name="check" />Start session</button>}
           {canAct && (overdue || ['missed', 'postponed'].includes(s.state)) && <div className="rounded-[10px] border border-rose/25 bg-rose-soft/50 p-4">
             <div className="font-semibold">{overdue ? 'The patient did not come for this session' : s.state === 'missed' ? 'No-show for this session' : 'This session is on hold'}</div>
             <div className="mt-0.5 text-sm text-muted">Pick a new date and time when the patient lets us know. The course and its session number stay the same.</div>
@@ -146,6 +150,7 @@ export function ProcedureDrawer({ id, canAct, onClose, extra }: { id: string; ca
           </div>}
           {canAct && more && <div className="rounded-[10px] border border-clay-line bg-clay-soft px-4 py-3">
             <div className="text-[13.5px] font-semibold text-clay-ink">Book the next session</div>
+            {s.plan?.dueOn && <div className="mt-0.5 text-[13.5px]">Due about <b>{new Date(String(s.plan.dueOn).slice(0, 10) + 'T00:00:00').toLocaleDateString('en-IN', { weekday: 'short', day: 'numeric', month: 'short' })}</b>, one gap after this session. <span className="text-muted">Not booked: a guide only until the patient agrees a day.</span></div>}
             <div className="mt-0.5 text-[12.5px] text-muted">{s.plan?.sittings ? `Session ${s.sittingNo + 1} of ${s.plan.sittings}. ` : ''}Pick a date with the patient now; it is tentative until the doctor approves the week.</div>
             <button type="button" className="btn btn-primary btn-sm mt-2" onClick={() => setBooking(true)}>Book next session</button>
           </div>}

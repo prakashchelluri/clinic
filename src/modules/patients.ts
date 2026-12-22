@@ -222,6 +222,6 @@ export function patientRoutes(app: FastifyInstance) {
     const waitingPaise = Math.min(due, asks.reduce((s, a) => s + a.lines.reduce((n, l) => n + (l.chargeId ? l.offPaise : 0), 0), 0)); // owed, but a discount on it is waiting for a decision
     // roles without 'See fees and payments' see no prices, payments or amounts due
     const fees = can(req.perms, 'fees.see');
-    return { patient: p, sharingPhone: sharing, feesHidden: !fees, sessions: sessions.map((s) => ({ ...s.ps, procedure: s.proc, doctor: s.doctor })), missed, visits, encounters: encounters.map((e) => ({ ...e, data: listData(e.data, clinical(req.perms)), prescription: rx.filter((i) => i.encounterId === e.id) })), recommendations: recs, charges: acct ? charges.map((c) => ({ ...c, creditedPaise: lm.credited(c.id) })) : [], payments: acct ? payments : [], outstandingPaise: acct ? due : 0, waitingPaise };
+    return { patient: p, sharingPhone: sharing, feesHidden: !fees, sessions: sessions.map((s) => ({ ...s.ps, procedure: s.proc, doctor: s.doctor })), missed, planCalls: calls.filter((c) => recs.some((r) => r.kind === 'procedure' && r.id === c.refId)), visits, encounters: encounters.map((e) => ({ ...e, data: listData(e.data, clinical(req.perms)), prescription: rx.filter((i) => i.encounterId === e.id) })), recommendations: recs, charges: acct ? charges.map((c) => ({ ...c, creditedPaise: lm.credited(c.id) })) : [], payments: acct ? payments : [], outstandingPaise: acct ? due : 0, waitingPaise };
   });
 }

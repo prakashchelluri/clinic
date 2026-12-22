@@ -360,7 +360,7 @@ export function Modal({ title, subtitle, onClose, children, width = 'max-w-2xl',
   const panel = useRef<HTMLDivElement>(null); const close = useRef(onClose); close.current = onClose; const id = useId();
   const isDirty = useRef(dirty); isDirty.current = dirty;
   const tryClose = useRef(async () => {
-    if (isDirty.current && !(await ask({ title: 'Discard changes?', body: 'What you typed in this window will be lost.', confirmLabel: 'Discard', cancelLabel: 'Keep editing', tone: 'danger' }))) return;
+    if (isDirty.current && !(await ask({ title: 'Discard changes?', body: 'What you typed in this window will be lost.', confirmLabel: 'Discard', tone: 'danger' }))) return;
     close.current();
   }).current;
   useScrollLock(!side); useDialogFocus(panel);
@@ -370,7 +370,7 @@ export function Modal({ title, subtitle, onClose, children, width = 'max-w-2xl',
   const typed = useRef(false); // something typed or picked in this drawer: another drawer replacing it asks first
   useEffect(() => {
     if (!side || from !== 'right' || parent) return;
-    const me = { replace: async () => { if ((isDirty.current || typed.current) && !(await ask({ title: 'Discard changes?', body: 'What you typed in the open drawer will be lost.', confirmLabel: 'Discard', cancelLabel: 'Keep editing', tone: 'danger' }))) return false; close.current(); return true; } };
+    const me = { replace: async () => { if ((isDirty.current || typed.current) && !(await ask({ title: 'Discard changes?', body: 'What you typed in the open drawer will be lost.', confirmLabel: 'Discard', tone: 'danger' }))) return false; close.current(); return true; } };
     const open = [...rootDrawers]; rootDrawers.add(me);
     // the drawer already open gives way; one kept for its typing keeps its place and this one closes
     void (async () => { for (const o of open) if (rootDrawers.has(o) && !(await o.replace())) { close.current(); return; } })();
@@ -401,7 +401,7 @@ export function Modal({ title, subtitle, onClose, children, width = 'max-w-2xl',
 }
 
 /* ---------- Confirm and short questions, in the app's own style (replaces the browser's confirm / prompt / alert) ---------- */
-type AskOpts = { title: string; body?: ReactNode; confirmLabel?: string; cancelLabel?: string; /** a third answer between Cancel and the confirm: resolves { value: 'alt' } */ altLabel?: string; tone?: 'default' | 'danger'; field?: { label: string; placeholder?: string; required?: boolean; minLength?: number; initial?: string; maxLength?: number } };
+type AskOpts = { title: string; body?: ReactNode; confirmLabel?: string; /** a third answer between Cancel and the confirm: resolves { value: 'alt' } */ altLabel?: string; tone?: 'default' | 'danger'; field?: { label: string; placeholder?: string; required?: boolean; minLength?: number; initial?: string; maxLength?: number } };
 type Pending = AskOpts & { resolve: (v: { value: string } | null) => void };
 let pending: Pending | null = null; const askSubs = new Set<() => void>();
 const setPending = (p: Pending | null) => { pending = p; askSubs.forEach((s) => s()); };
@@ -431,14 +431,13 @@ export function DialogHost() {
       <div ref={panel} tabIndex={-1} className="modal-panel sm:max-w-[420px]" onClick={(e) => e.stopPropagation()}>
         <span className="modal-grab" aria-hidden />
         <div className="modal-body !pt-6">
-          {!p.field && danger && <span className={`mb-3 grid h-9 w-9 place-items-center rounded-[10px] text-base font-bold ${danger ? 'bg-rose-soft text-rose' : 'bg-amber-soft text-amber'}`} aria-hidden>!</span>}
           <h2 id={id} className="text-[16px] font-semibold leading-snug">{p.title}</h2>
           {p.body && <div className="mt-2 text-[13.5px] leading-snug text-ink-2">{p.body}</div>}
           {p.field && <div className="mt-4"><label className="label" htmlFor={id + 'f'}>{p.field.label}{p.field.required ? '' : ' (optional)'}</label>
             <input id={id + 'f'} data-autofocus className="input" maxLength={p.field.maxLength ?? 200} placeholder={p.field.placeholder} value={val} onChange={(e) => setVal(e.target.value)} onKeyDown={(e) => { if (e.key === 'Enter' && !bad) done({ value: val.trim() }); }} /></div>}
           <div className="modal-foot">
             {/* a danger confirm starts on Cancel, so a stray Enter never deletes */}
-            <button data-autofocus={danger && !p.field ? '' : undefined} className="btn" onClick={() => done(null)}>{p.cancelLabel ?? 'Cancel'}</button>
+            <button data-autofocus={danger && !p.field ? '' : undefined} className="btn" onClick={() => done(null)}>Cancel</button>
             {p.altLabel && <button className="btn" onClick={() => done({ value: 'alt' })}>{p.altLabel}</button>}
             <button data-autofocus={p.field || danger ? undefined : ''} className={danger ? 'btn !bg-rose-soft !text-rose' : 'btn btn-primary'} disabled={bad} onClick={() => done({ value: val.trim() })}>{p.confirmLabel ?? 'OK'}</button>
           </div>

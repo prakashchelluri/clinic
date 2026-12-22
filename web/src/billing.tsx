@@ -8,7 +8,8 @@ import { Chip, Empty, Icon, Modal, MoneyInput, MoreMenu, Section, Stat, Tabs, as
 import { printReceipt, printWindow } from './invoices';
 import { docPaper, headHtml, pageHtml, signHtml } from './paperHtml';
 import { showPaid } from './paid';
-import { TakePayment, BILL_KEYS, moneyErr } from './takePayment';
+import { TakePayment, CollectButton, BILL_KEYS, moneyErr, treatmentOf } from './takePayment';
+import { stdTotal } from './procedureSettings';
 
 const esc = (s: unknown) => String(s ?? '').replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]!));
 const MODE: Record<string, string> = { cash: 'Cash', upi: 'UPI', card: 'Card', bank: 'Bank', emi: 'EMI', advance: 'Advance' };
@@ -84,45 +85,54 @@ export async function printCreditNote(id: string) { try { printDoc(creditNoteHtm
 
 /** Cancel an unpaid invoice: the reason is asked (and checked) in the box; nothing paid, so nothing moves. */
 async function cancelInvoice(id: string, invoiceNo: string) {
-  const a = await ask({ title: `Cancel ${invoiceNo}?`, body: 'Nothing has been paid on it. It stays on record, struck through.', confirmLabel: 'Cancel invoice', cancelLabel: 'Keep', tone: 'danger', field: { label: 'Why (at least 3 letters)', placeholder: 'for example: wrong patient', required: true, minLength: 3, maxLength: 200 } });
+  const a = await ask({ title: `Cancel ${invoiceNo}?`, body: 'Nothing has been paid on it. It stays on record, struck through.', confirmLabel: 'Cancel invoice', tone: 'danger', field: { label: 'Why (at least 3 letters)', placeholder: 'for example: wrong patient', required: true, minLength: 3, maxLength: 200 } });
   if (!a) return;
   try { const v: any = await get(`/bills/${id}`); for (const c of v.lines.filter((c: any) => c.status === 'due')) await post(`/charges/${c.id}/cancel`, { reason: a.value }); refreshBills(); toast(`${invoiceNo} cancelled`); } catch (e) { toast(errText(e), 'err'); }
 }
 
-/** The invoices table, the same on the patient's Bills tab and on the clinic's Billing page. */
+/** What came off an invoice after it was issued, in the desk's words. */
+const offWord = (b: any) => (b.refundedOffPaise && b.removedPaise ? 'Refunded & removed' : b.removedPaise ? 'Removed' : 'Refunded');
+const modesText = (p: any) => p.modes.map((m: any) => MODE[m.method] ?? m.method).join(' + ');
+/** The invoices table, the same on the patient's Bills tab and on the clinic's Billing page. Every row adds up: billed − discount − refunded = paid + due. */
 export function InvoiceTable({ bills, showPatient, onView, onCollect, onRefund, empty }: { bills: any[]; showPatient?: boolean; onView: (b: any) => void; onCollect?: (b: any) => void; onRefund?: (b: any) => void; empty: string }) {
   const { perms } = useOutletContext<any>();
   const mayRefund = can(perms, 'payment.refund'); const mayCollect = can(perms, 'payment.record'); const mayExclude = can(perms, 'config.write'); // the owner: it changes the GST report
   const [refunding, setRefunding] = useState<any>(null);
   const exclude = async (b: any) => {
-    const a = await ask({ title: `Leave ${b.invoiceNo} out of the tax reports?`, confirmLabel: 'Leave out', cancelLabel: 'Keep in', field: { label: 'Why (at least 3 letters)', required: true, minLength: 3, maxLength: 200 } }); if (!a) return;
+    const a = await ask({ title: `Leave ${b.invoiceNo} out of the tax reports?`, confirmLabel: 'Leave out', field: { label: 'Why (at least 3 letters)', required: true, minLength: 3, maxLength: 200 } }); if (!a) return;
     try { for (const c of b.lines.filter((c: any) => !c.excludedAt)) await post(`/charges/${c.id}/exclude`, { reason: a.value }); refreshBills(); toast('Left out of the tax reports'); } catch (e) { toast(errText(e), 'err'); }
   };
   if (!bills.length) return <Empty icon="rupee" title="No invoices" hint={empty} />;
   return (
-    <div className="overflow-x-auto overflow-y-hidden"><table className="table min-w-[860px]">
-      <thead><tr><th className="pl-4">#</th><th>Invoice no &amp; date</th>{showPatient && <th>Patient</th>}<th>Items</th><th className="text-right">Billed</th><th className="text-right">Refunded</th><th className="text-right">Paid</th><th className="text-right">Due</th><th>Status</th><th className="pr-4 text-right">Action</th></tr></thead>
-      <tbody>{bills.map((b, i) => { const [label, tone] = STATUS[b.status] ?? [b.status, '']; const cancelled = b.status === 'cancelled';
-        return <tr key={b.id} className="cursor-pointer hover:bg-surface-2/60" onClick={() => onView(b)}>
-          <td className="pl-4 text-muted tabular-nums">{i + 1}</td>
-          <td><button type="button" className="font-semibold text-clay hover:underline" onClick={(e) => { e.stopPropagation(); onView(b); }}>{b.invoiceNo}</button><div className="text-xs text-muted">{fmtDate(b.createdAt)}</div></td>
+    <div className="overflow-x-auto overflow-y-hidden"><table className="table min-w-[960px]">
+      <thead><tr><th className="pl-4">Invoice &amp; date</th>{showPatient && <th>Patient</th>}<th>For</th><th className="text-right">Billed</th><th className="text-right">Discount</th><th className="text-right">Refunded</th><th className="text-right">Paid</th><th className="text-right">Due</th><th>Status</th><th className="pr-4 text-right">Action</th></tr></thead>
+      <tbody>{bills.map((b) => { const [label, tone] = STATUS[b.status] ?? [b.status, '']; const cancelled = b.status === 'cancelled'; const pays: any[] = b.payments ?? [];
+        const how = [pays.length === 1 ? modesText(pays[0]) : '', b.fromAdvancePaise > 0 ? `${money(b.fromAdvancePaise)} from advance` : ''].filter(Boolean).join(' · '); const back = b.refundedOffPaise + b.removedPaise;
+        return <Fragment key={b.id}><tr className="cursor-pointer hover:bg-surface-2/60" onClick={() => onView(b)}>
+          <td className="pl-4 whitespace-nowrap"><button type="button" className="font-semibold text-clay hover:underline" onClick={(e) => { e.stopPropagation(); onView(b); }}>{b.invoiceNo}</button><div className="text-xs text-muted">{fmtDate(b.createdAt)}</div></td>
           {showPatient && <td><div className="font-medium">{b.patient.fullName}</div><div className="text-xs text-muted">{b.patient.phone ?? b.patient.patientNo}</div></td>}
-          <td className="max-w-[260px]"><div className="truncate text-sm">{b.items.join(', ')}</div>{b.waitingOffPaise > 0 && <div className="text-xs text-amber">{money(b.waitingOffPaise)} discount waiting for approval</div>}</td>
-          <td className="text-right tabular-nums">{cancelled ? <s className="text-muted">{money(b.lines.reduce((n: number, c: any) => n + c.amountPaise, 0))}</s> : money(b.billedPaise)}{b.discountPaise > 0 && <div className="text-xs text-muted">−{money(b.discountPaise)} off</div>}</td>
-          <td className="text-right tabular-nums">{b.creditedPaise ? `−${money(b.creditedPaise)}` : '–'}</td>
-          <td className="text-right tabular-nums">{money(b.paidPaise)}</td>
-          <td className={`text-right tabular-nums ${b.collectablePaise ? 'font-semibold text-rose' : b.duePaise ? 'text-amber' : ''}`}>{money(b.duePaise)}</td>
+          <td className="max-w-[260px]"><div className="truncate text-sm" title={b.items.join(', ')}>{b.items.join(', ')}</div>{b.waitingOffPaise > 0 && <div className="text-xs text-amber">{money(b.waitingOffPaise)} discount awaiting approval</div>}</td>
+          <td className="text-right tabular-nums">{cancelled ? <s className="text-muted">{money(b.lines.reduce((n: number, c: any) => n + c.amountPaise + c.discountPaise, 0))}</s> : money(b.listPaise)}</td>
+          <td className="text-right tabular-nums">{b.totalDiscountPaise ? <>−{money(b.totalDiscountPaise)}<div className="text-xs text-muted">{Math.round((b.totalDiscountPaise / b.listPaise) * 1000) / 10}%</div></> : '–'}</td>
+          <td className="text-right tabular-nums">{back ? <>−{money(back)}{b.removedPaise > 0 && <div className="text-xs text-muted">{offWord(b)}</div>}</> : '–'}</td>
+          <td className="text-right tabular-nums">{b.paidPaise ? money(b.paidPaise) : '–'}{!!b.paidPaise && how && <div className="text-xs text-muted">{how}</div>}</td>
+          <td className={`text-right tabular-nums ${b.duePaise ? 'font-semibold text-amber' : ''}`}>{b.duePaise ? money(b.duePaise) : '–'}</td>
           <td><Chip tone={tone as any}>{label}</Chip>{b.excluded && <span> <Chip>Not in tax reports</Chip></span>}</td>
           <td className="pr-4" onClick={(e) => e.stopPropagation()}><span className="flex items-center justify-end gap-1">
-            <button type="button" className="btn btn-ghost btn-sm !px-2" title="Print" aria-label={`Print ${b.invoiceNo}`} onClick={() => printInvoice(b.id)}><Icon name="print" className="h-4 w-4" /></button>
-            {(() => { const items = [
-              { label: `Collect ${money(b.collectablePaise)}`, hidden: !(mayCollect && onCollect && b.collectablePaise > 0), onClick: () => onCollect!(b) },
+            {mayCollect && onCollect && b.collectablePaise > 0 && <button type="button" className="btn btn-sm btn-primary" onClick={() => onCollect(b)}>Collect</button>}
+            <button type="button" className="btn btn-ghost btn-sm !px-2" title="Print invoice" aria-label={`Print ${b.invoiceNo}`} onClick={() => printInvoice(b.id)}><Icon name="print" className="h-4 w-4" /></button>
+            <MoreMenu items={[
+              { label: 'Print receipt', hidden: !(pays.length === 1 && pays[0].receiptNo), onClick: () => printReceipt(pays[0].receiptNo) },
               { label: b.paidPaise > 0 ? 'Refund' : 'Remove item', hidden: !(mayRefund && !cancelled && (b.billedPaise - b.creditedPaise > 0 || b.paidPaise > 0)), danger: true, onClick: () => (onRefund ?? setRefunding)(b) },
               { label: 'Cancel invoice', hidden: !(mayRefund && b.status === 'unpaid' && !b.creditedPaise), danger: true, onClick: () => cancelInvoice(b.id, b.invoiceNo) },
               { label: 'Leave out of tax reports', hidden: !(mayExclude && !b.excluded && !cancelled), onClick: () => exclude(b) },
-            ]; return items.some((x) => !x.hidden) ? <MoreMenu items={items} /> : null; })()}
+            ]} />
           </span></td>
-        </tr>; })}</tbody>
+        </tr>{pays.length > 1 && pays.map((p: any, i: number) => <tr key={i} className="bg-surface-2/40">
+          <td className="pl-4 whitespace-nowrap text-xs text-muted">{fmtDate(p.at)}</td>{showPatient && <td />}
+          <td className="text-sm text-muted" colSpan={4}>Part payment · {modesText(p)}{p.receiptNo ? ` · ${p.receiptNo}` : ''}</td>
+          <td className="text-right text-sm tabular-nums">{money(p.amountPaise)}</td><td colSpan={2} />
+          <td className="pr-4"><span className="flex justify-end">{p.receiptNo && <button type="button" className="btn btn-ghost btn-sm !px-2" title="Print receipt" aria-label={`Print receipt ${p.receiptNo}`} onClick={() => printReceipt(p.receiptNo)}><Icon name="print" className="h-4 w-4" /></button>}</span></td></tr>)}</Fragment>; })}</tbody>
     </table>{refunding && <RefundBill bill={refunding} onClose={() => setRefunding(null)} />}</div>
   );
 }
@@ -144,8 +154,10 @@ export function InvoiceView({ id, onClose, onCollect }: { id: string; onClose: (
             {can(perms, 'payment.record') && onCollect && v.collectablePaise > 0 && <button className="btn btn-primary w-full justify-start" onClick={() => onCollect(v)}><Icon name="rupee" className="h-4 w-4" />Collect {money(v.collectablePaise)}</button>}
             {can(perms, 'payment.refund') && v.status !== 'cancelled' && (v.billedPaise - v.creditedPaise > 0 || v.paidPaise > 0) && <button className="btn w-full justify-start" onClick={() => setRefunding(true)}><Icon name="undo" className="h-4 w-4" />{v.paidPaise > 0 ? 'Refund' : 'Remove item'}</button>}
             <div className="space-y-0.5 rounded-xl bg-surface-2 p-3 text-sm">
-              <Row k="Billed" val={money(v.billedPaise)} />
-              {v.creditedPaise > 0 && <Row k="Refunded / removed" val={`−${money(v.creditedPaise)}`} />}
+              <Row k="Billed" val={money(v.listPaise)} />
+              {v.totalDiscountPaise > 0 && <Row k="Discount" val={`−${money(v.totalDiscountPaise)}`} />}
+              {v.refundedOffPaise > 0 && <Row k="Refunded" val={`−${money(v.refundedOffPaise)}`} />}
+              {v.removedPaise > 0 && <Row k="Removed" val={`−${money(v.removedPaise)}`} />}
               <Row k="Paid" val={money(v.paidPaise)} tone="text-sage" />
               <Row k="Due" val={money(v.duePaise)} tone={v.collectablePaise ? 'text-rose' : v.duePaise ? 'text-amber' : ''} />
               {v.waitingOffPaise > 0 && <div className="text-xs text-muted">{money(v.waitingOffPaise)} of it is a discount awaiting approval</div>}
@@ -261,9 +273,10 @@ function RefundForm({ b, closed, onClose }: { b: any; closed: boolean; onClose: 
 function Totals({ t }: { t: any }) {
   return (
     <div className="mb-4 grid grid-cols-[repeat(auto-fit,minmax(150px,1fr))] gap-3">
-      <Stat label={`Billed (${t.n})`} value={money(t.billedPaise)} sub={t.creditedPaise ? `${money(t.creditedPaise)} refunded or removed (${t.withCredit})` : 'as issued'} />
+      <Stat label={`Billed (${t.n})`} value={money(t.listPaise)} sub={t.refundedOffPaise + t.removedPaise ? `${money(t.refundedOffPaise + t.removedPaise)} ${offWord(t).toLowerCase()}` : 'before discount'} />
+      {t.totalDiscountPaise > 0 && <Stat label="Discount" value={money(t.totalDiscountPaise)} sub={`${Math.round((t.totalDiscountPaise / t.listPaise) * 1000) / 10}% of billed`} />}
       <Stat label="Paid on invoices" value={money(t.paidPaise)} tone="sage" sub={`${t.fromAdvancePaise ? `${money(t.fromAdvancePaise)} from advance · ` : ''}${t.paidFully} paid fully`} />
-      <Stat label={`Due (${t.withDue})`} value={money(t.duePaise)} tone={t.duePaise ? 'clay' : ''} sub={t.waitingOffPaise ? `${money(t.waitingOffPaise)} is a discount awaiting approval` : t.duePaise ? 'Collect from the ⋯ menu' : 'nothing owed'} />
+      <Stat label={`Due (${t.withDue})`} value={money(t.duePaise)} tone={t.duePaise ? 'clay' : ''} sub={t.waitingOffPaise ? `${money(t.waitingOffPaise)} is a discount awaiting approval` : t.duePaise ? 'Collect on its row' : 'nothing owed'} />
     </div>
   );
 }
@@ -331,60 +344,79 @@ export function PatientRefund({ patientId, patientName, advancePaise, emiHeldPai
   );
 }
 
-/** The patient's Bills & payments: one account. Billed, received, refunded, and what is due or held as advance; three actions; one list of invoices, payments, refunds and credits. */
+const FILTERS: Record<string, (b: any) => boolean> = { all: () => true, discount: (b) => b.totalDiscountPaise > 0, off: (b) => b.refundedOffPaise + b.removedPaise > 0, paid: (b) => b.status === 'paid', due: (b) => b.duePaise > 0 };
+
+/** The patient's Bills & payments: the totals (each one filters the list), treatments not invoiced yet, the invoices, then money that is on no single invoice (advance, refunds). */
 export function BillingHistory({ patientId, patientName }: { patientId: string; patientName: string }) {
-  const { perms } = useOutletContext<any>();
+  const { perms, cfg } = useOutletContext<any>();
   const q = useQuery({ queryKey: ['bills', 'account', patientId], queryFn: () => get(`/patients/${patientId}/account`) });
+  const tl = useQuery({ queryKey: ['timeline', patientId], queryFn: () => get(`/patients/${patientId}/timeline`) });
+  const cs = useQuery({ queryKey: ['courses', patientId], queryFn: () => get(`/courses?patientId=${patientId}`) });
   const [viewing, setViewing] = useState<string | null>(null); const [refundingBill, setRefundingBill] = useState<any>(null); const [collecting, setCollecting] = useState<any>(null);
-  const [open, setOpen] = useState<null | 'invoice' | 'payment' | 'refund'>(null);
-  const t = q.data?.totals; const rows: Act[] = (q.data?.activity ?? []).filter((r: Act) => r.type !== 'credit'); // a credit note shows on its invoice, as the amount and its discount line
-  const dues = rows.filter((r) => r.type === 'invoice' && r.collectablePaise > 0).sort((a, b) => String(a.at).localeCompare(String(b.at))).map((r) => ({ invoiceNo: r.invoiceNo, duePaise: r.collectablePaise }));
-  const Fig = ({ label, value, tone = '' }: { label: string; value: string; tone?: string }) => <div><div className="text-[12.5px] text-muted">{label}</div><b className={`text-[18px] tabular-nums ${tone}`}>{value}</b></div>;
-  const balance = t ? <>{(t.duePaise > 0 || !t.advancePaise) && <div><div className="text-[12.5px] text-muted">Due</div><b className={`text-[18px] tabular-nums ${t.duePaise ? 'text-amber' : ''}`}>{money(t.duePaise)}</b>{t.waitingOffPaise > 0 && <div className="text-xs text-muted">{money(t.waitingOffPaise)} of it is a discount awaiting approval</div>}</div>}
-    {(t.advancePaise > 0 || !t.duePaise) && <Fig label="Advance" value={money(t.advancePaise)} tone={t.advancePaise ? 'text-sage' : ''} />}</> : null;
-  const payHow = (p: any) => `${p.modes.map((m: any) => `${MODE[m.method] ?? m.method}${m.reference ? ` ${m.reference}` : ''}`).join(' + ')}${p.receiptNo ? ` · ${p.receiptNo}` : ''}`;
-  const detail = (r: Act) => r.type === 'invoice' ? <><div className="font-semibold">{r.invoiceNo} · {r.items.join(', ')}</div><div className="text-xs text-muted">{[r.status === 'cancelled' ? 'Cancelled' : !r.amountPaise ? 'No charge' : r.paidPaise ? `${money(r.paidPaise)} paid${r.payments?.length === 1 ? ` · ${payHow(r.payments[0])}` : ''}` : 'nothing paid yet', r.fromAdvancePaise ? `${money(r.fromAdvancePaise)} of it from the advance` : '', r.waitingOffPaise ? `${money(r.waitingOffPaise)} discount awaiting approval` : ''].filter(Boolean).join(' · ')}</div></>
-    : r.type === 'payment' ? <><div>{r.receiptNo ?? 'Payment'} · {r.modes.map((m: any) => `${MODE[m.method] ?? m.method}${m.reference ? ` ${m.reference}` : ''}`).join(' + ')}</div><div className="text-xs text-muted">{[r.invoices.length ? `Paid ${r.invoices.join(', ')}` : '', r.toAdvancePaise ? `${money(r.toAdvancePaise)} to the advance` : ''].filter(Boolean).join(' · ')}</div></>
+  const [open, setOpen] = useState<null | 'invoice' | 'payment' | 'refund'>(null); const [f, setF] = useState('all');
+  const t = q.data?.totals; const bt = q.data?.billTotals; const bills: any[] = q.data?.bills ?? [];
+  const rows: Act[] = (q.data?.activity ?? []).filter((r: Act) => r.type !== 'credit' && r.type !== 'invoice'); // a credit note shows on its invoice, in the Discount or Refunded column
+  const dues = bills.filter((b) => b.collectablePaise > 0).sort((a, b) => String(a.createdAt).localeCompare(String(b.createdAt))).map((b) => ({ invoiceNo: b.invoiceNo, duePaise: b.collectablePaise }));
+  const nameOf = (id: string) => cfg?.procedures?.find((p: any) => p.id === id)?.name ?? 'Procedure';
+  const courses: any[] = cs.data ?? [];
+  // agreed or already booked, and on no invoice yet (only advised: nothing is owed). A package is one line.
+  const toInvoice = (() => { const seen = new Set<string>(); const out: { id: string; what: string; n: number; paise: number }[] = [];
+    for (const c of courses) { const k = c.packageGroup ?? c.id; if (seen.has(k)) continue; seen.add(k);
+      const w = treatmentOf(c.recommendationId, courses)!; if (w.uninvoicedPaise <= 0) continue; const left = w.group.filter((x) => !x.expired && x.uninvoicedPaise > 0);
+      out.push({ id: left[0].recommendationId, what: c.packageName ? `${c.packageName} package` : nameOf(c.procedureId), n: left.reduce((s, x) => s + x.uninvoicedSessions, 0), paise: w.uninvoicedPaise }); }
+    const recs: any[] = cs.data ? (tl.data?.recommendations ?? []).filter((r: any) => r.kind === 'procedure' && r.procedureId && !['done', 'cancelled'].includes(r.status) && !courses.some((c) => c.recommendationId === r.id)) : [];
+    const booked = (r: any) => (tl.data?.sessions ?? []).some((x: any) => x.recommendationId === r.id && ['confirmed', 'in_progress', 'completed'].includes(x.state));
+    for (const r of recs) { const g = r.package?.group ? recs.filter((x) => x.package?.group === r.package.group) : [r]; if (seen.has(r.package?.group ?? r.id) || !g.some(booked)) continue; seen.add(r.package?.group ?? r.id);
+      const paise = g.reduce((s, x) => s + (x.amountPaise > 0 ? x.amountPaise : stdTotal(cfg?.procedures?.find((p: any) => p.id === x.procedureId), x.sittings ?? 1)), 0);
+      if (paise > 0) out.push({ id: r.id, what: r.package?.name ? `${r.package.name} package` : nameOf(r.procedureId), n: g.reduce((s, x) => s + (x.sittings ?? 1), 0), paise }); }
+    return out; })();
+  const on = FILTERS[f] && (f === 'all' || bills.some(FILTERS[f])) ? f : 'all'; const shown = bills.filter(FILTERS[on]);
+  const tile = (k: string, label: string, paise: number, tone = '', sub?: string) => <button key={k} type="button" aria-pressed={on === k} className={`rounded-[10px] border px-4 py-2.5 text-left ${on === k ? 'border-ink bg-surface-2' : 'border-line hover:bg-surface-2'}`} onClick={() => setF(on === k ? 'all' : k)}>
+    <span className="block text-[12.5px] text-muted">{label}</span><b className={`text-[18px] tabular-nums ${tone}`}>{money(paise)}</b>{sub && <span className="block text-xs text-muted">{sub}</span>}</button>;
+  const detail = (r: Act) => r.type === 'payment' ? <><div>{r.receiptNo ?? 'Payment'} · {r.modes.map((m: any) => `${MODE[m.method] ?? m.method}${m.reference ? ` ${m.reference}` : ''}`).join(' + ')}</div><div className="text-xs text-muted">{[r.invoices.length ? `Paid ${r.invoices.join(', ')}` : '', r.toAdvancePaise ? `${money(r.toAdvancePaise)} to the advance` : ''].filter(Boolean).join(' · ')}</div></>
     : r.type === 'refund' ? <><div>{r.receiptNo ?? 'Refund'} · {MODE[r.methods[0]] ?? r.methods[0]}{/^(.+?) · Refund:/.exec(String(r.note ?? ''))?.[1] ? ` ${/^(.+?) · Refund:/.exec(String(r.note))![1]}` : ''}{r.invoiceNo ? ` · on ${r.invoiceNo}` : ' · from the advance'}</div><div className="text-xs text-muted">{String(r.note ?? '').replace(/^.*Refund:?\s*(INV-\S+\s*·\s*)?/, '')}</div></>
-    : r.type === 'discount' ? <><div>Discount of {money(r.amountPaise)} not given</div><div className="text-xs text-muted">{r.note}</div></>
-    : <><div>{r.invoiceNo ? `Off ${r.invoiceNo}` : 'Off the bill'}</div><div className="text-xs text-muted">{plainReason(r.note)}</div></>;
+    : <><div>Discount of {money(r.amountPaise)} not given</div><div className="text-xs text-muted">{r.note}</div></>;
   return (
-    <section className="card-flat overflow-hidden anim-fade-up">
-      <div className="flex flex-wrap items-center gap-x-7 gap-y-3 border-b border-line px-4 py-3.5">
-        {t ? <><Fig label="Billed" value={money(t.billedPaise + t.creditedPaise)} />{t.creditedPaise > 0 && <Fig label="Refunded / removed" value={`−${money(t.creditedPaise)}`} />}<Fig label="Received" value={money(t.receivedPaise)} />{t.refundedPaise > 0 && <Fig label="Refunded" value={money(t.refundedPaise)} />}{balance}</> : <span className="text-sm text-muted">Loading…</span>}
-        <span className="flex-1" />
-        <span className="flex flex-wrap gap-2">
-          {can(perms, 'payment.refund') && <button className="btn" aria-label="Refund" disabled={!t?.advancePaise || q.data?.dayClosed} title={q.data?.dayClosed ? 'Today has been closed' : t?.advancePaise ? undefined : 'Nothing in the advance'} onClick={() => setOpen('refund')}><Icon name="undo" className="h-4 w-4" />Refund</button>}
-          {can(perms, 'payment.record') && <button className="btn btn-primary" onClick={() => setOpen('invoice')}><Icon name="wallet" className="h-4 w-4" />Record payment</button>}
-        </span>
-      </div>
-      {!q.data ? null : !rows.length ? <Empty icon="rupee" title="Nothing billed yet" hint="Record payment bills a treatment and takes the money, all or part, in one step." /> : (
-        <div className="overflow-x-auto"><table className="table min-w-[760px]">
-          <thead><tr><th className="pl-4">Date</th><th>Type</th><th>Details</th><th className="text-right">Amount</th><th>Status</th><th className="pr-4" /></tr></thead>
-          <tbody>{rows.map((r) => <Fragment key={r.type + r.id}><tr className={r.type === 'invoice' ? 'cursor-pointer hover:bg-surface-2/60' : ''} onClick={() => r.type === 'invoice' && setViewing(r.id)}>
-            <td className="pl-4 whitespace-nowrap text-sm">{fmtDate(r.at)}</td>
-            <td><Chip tone={TYPE[r.type][1] as any}>{TYPE[r.type][0]}</Chip></td>
-            <td className="max-w-[420px] text-sm">{detail(r)}</td>
-            <td className="text-right font-semibold tabular-nums">{r.type === 'invoice' && r.status === 'cancelled' ? <s className="font-normal text-muted">{money(r.issuedPaise)}</s> : r.type === 'invoice' ? <>{money(r.paidPaise)}{r.creditedPaise > 0 && <div className="text-xs font-normal text-muted">List {money(r.issuedPaise)} · {money(r.creditedPaise)} off</div>}</> : r.type === 'discount' ? <s className="font-normal text-muted">{money(r.amountPaise)}</s> : <>{r.type === 'refund' || r.type === 'credit' ? '−' : ''}{money(r.amountPaise)}</>}</td>
-            <td className="text-sm">{r.type === 'invoice' ? (r.status === 'waiting' ? <b className="text-amber">Discount awaiting approval</b> : r.duePaise ? <b className="text-amber">{money(r.duePaise)} due</b> : <span className="text-muted">{STATUS[r.status]?.[0] ?? r.status}</span>) : <span className="text-muted">{r.type === 'payment' && r.toAdvancePaise === r.amountPaise ? 'To the advance' : r.type === 'discount' ? 'Not given' : 'Done'}</span>}</td>
-            <td className="pr-4" onClick={(e) => e.stopPropagation()}><span className="flex items-center justify-end gap-2">{r.type === 'invoice' ? <><button type="button" className="btn btn-sm" onClick={() => printInvoice(r.id)}><Icon name="print" className="h-4 w-4" />Invoice</button><MoreMenu items={[
-              { label: 'Print receipt', hidden: !(r.payments?.length === 1 && r.payments[0].receiptNo), onClick: () => printReceipt(r.payments[0].receiptNo) },
-              { label: r.paidPaise > 0 ? 'Refund' : 'Remove item', hidden: !(can(perms, 'payment.refund') && r.status !== 'cancelled' && (r.amountPaise - r.creditedPaise > 0 || r.paidPaise > 0)), danger: true, onClick: () => get(`/bills/${r.id}`).then(setRefundingBill, (e) => toast(errText(e), 'err')) },
-              { label: 'Cancel invoice', hidden: !(can(perms, 'payment.refund') && r.status === 'unpaid' && !r.creditedPaise), danger: true, onClick: () => cancelInvoice(r.id, r.invoiceNo) },
-            ]} /></> : r.type === 'credit' ? <button type="button" className="btn btn-ghost btn-sm !px-2" aria-label={`Print refund slip of ${fmtDate(r.at)}`} onClick={() => printCreditNote(r.id)}><Icon name="print" className="h-4 w-4" /></button> : r.receiptNo ? <button type="button" className="btn btn-ghost btn-sm !px-2" aria-label={`Print receipt ${r.receiptNo}`} onClick={() => printReceipt(r.receiptNo)}><Icon name="print" className="h-4 w-4" /></button> : null}</span></td>
-          </tr>{r.type === 'invoice' && r.payments?.length > 1 && r.payments.map((p: any, i: number) => <tr key={i} className="bg-surface-2/40">
-            <td className="pl-4 whitespace-nowrap text-xs text-muted">{fmtDate(p.at)}</td><td />
-            <td className="pl-6 text-sm"><span className="text-muted">Part payment</span> · {payHow(p)}</td>
-            <td className="text-right text-sm tabular-nums">{money(p.amountPaise)}</td><td />
-            <td className="pr-4"><span className="flex justify-end">{p.receiptNo && <button type="button" className="btn btn-ghost btn-sm !px-2" aria-label={`Print receipt ${p.receiptNo}`} onClick={() => printReceipt(p.receiptNo)}><Icon name="print" className="h-4 w-4" /></button>}</span></td></tr>)}</Fragment>)}</tbody>
-        </table></div>)}
+    <div className="space-y-4">
+      <section className="card-flat overflow-hidden anim-fade-up">
+        <div className="flex flex-wrap items-center gap-2 px-4 pt-3.5">
+          <b className="mr-auto text-[15px]">Invoices</b>
+          {t?.advancePaise > 0 && <span className="rounded-lg bg-sage-soft px-3 py-1.5 text-[13px] text-sage">Advance <b className="tabular-nums">{money(t.advancePaise)}</b></span>}
+          {t?.advancePaise > 0 && can(perms, 'payment.refund') && <button className="btn" disabled={q.data?.dayClosed} title={q.data?.dayClosed ? 'Today has been closed' : 'Give money back from the advance'} onClick={() => setOpen('refund')}><Icon name="undo" className="h-4 w-4" />Refund advance</button>}
+          {can(perms, 'payment.record') && <button className={`btn ${toInvoice.length || dues.length ? '' : 'btn-primary'}`} onClick={() => setOpen('invoice')}><Icon name="wallet" className="h-4 w-4" />Record payment</button>}
+        </div>
+        {!bt ? <div className="px-4 py-3.5 text-sm text-muted">Loading…</div> : bills.length > 0 && <div className="grid grid-cols-[repeat(auto-fit,minmax(140px,1fr))] gap-2 px-4 pt-3" role="group" aria-label="Show invoices">
+          {tile('all', 'Billed', bt.listPaise)}
+          {bt.totalDiscountPaise > 0 && tile('discount', 'Discount', bt.totalDiscountPaise)}
+          {bt.refundedOffPaise + bt.removedPaise > 0 && tile('off', offWord(bt), bt.refundedOffPaise + bt.removedPaise)}
+          {tile('paid', 'Paid', bt.paidPaise, bt.paidPaise ? 'text-sage' : '')}
+          {tile('due', 'Due', bt.duePaise, bt.duePaise ? 'text-amber' : '', bt.waitingOffPaise ? `${money(bt.waitingOffPaise)} is a discount awaiting approval` : undefined)}
+        </div>}
+        {toInvoice.map((x) => <div key={x.id} className="mx-4 mt-3 flex flex-wrap items-center gap-3 rounded-[10px] bg-amber-soft px-4 py-2.5">
+          <div className="min-w-0 flex-1 text-sm"><b>{x.what}</b> · {x.n} session{x.n === 1 ? '' : 's'}<div className="text-[12.5px] text-amber">Not invoiced yet</div></div>
+          <CollectButton patientId={patientId} patientName={patientName} recommendationId={x.id} amountPaise={x.paise} />
+          {!can(perms, 'payment.record') && <b className="tabular-nums">{money(x.paise)}</b>}
+        </div>)}
+        <div className="pt-3">{q.data && <InvoiceTable bills={shown} onView={(b) => setViewing(b.id)} onCollect={setCollecting} onRefund={(b) => get(`/bills/${b.id}`).then(setRefundingBill, (e) => toast(errText(e), 'err'))} empty={toInvoice.length ? 'Collect makes the invoice and takes the payment, all or part, in one step.' : 'Record payment makes the invoice and takes the money, all or part, in one step.'} />}</div>
+      </section>
+      {rows.length > 0 && <section className="card-flat overflow-hidden anim-fade-up">
+        <div className="px-4 py-3"><b className="text-[15px]">Advance &amp; refunds</b></div>
+        <div className="overflow-x-auto"><table className="table min-w-[640px]">
+          <thead><tr><th className="pl-4">Date</th><th>Type</th><th>Details</th><th className="text-right">Amount</th><th className="pr-4" /></tr></thead>
+          <tbody>{rows.map((r) => <tr key={r.type + r.id}>
+            <td className="pl-4 whitespace-nowrap text-sm">{fmtDate(r.at)}</td><td><Chip tone={TYPE[r.type][1] as any}>{TYPE[r.type][0]}</Chip></td><td className="max-w-[420px] text-sm">{detail(r)}</td>
+            <td className="text-right font-semibold tabular-nums">{r.type === 'discount' ? <s className="font-normal text-muted">{money(r.amountPaise)}</s> : <>{r.type === 'refund' ? '−' : ''}{money(r.amountPaise)}</>}</td>
+            <td className="pr-4"><span className="flex justify-end">{r.receiptNo && <button type="button" className="btn btn-ghost btn-sm !px-2" title="Print receipt" aria-label={`Print receipt ${r.receiptNo}`} onClick={() => printReceipt(r.receiptNo)}><Icon name="print" className="h-4 w-4" /></button>}</span></td>
+          </tr>)}</tbody>
+        </table></div>
+      </section>}
       {viewing && <InvoiceView id={viewing} onClose={() => setViewing(null)} onCollect={(b) => { setViewing(null); setCollecting(b); }} onRefund={(b) => { setViewing(null); setRefundingBill(b); }} />}
       {refundingBill && <RefundBill bill={refundingBill} onClose={() => setRefundingBill(null)} />}
       {collecting && <TakePayment patientId={patientId} patientName={patientName} onlyBill={collecting.id} onClose={() => { setCollecting(null); refreshBills(); }} />}
       {open === 'invoice' && <TakePayment patientId={patientId} patientName={patientName} onOther={() => setOpen('payment')} onClose={() => { setOpen(null); refreshBills(); }} />}
       {open === 'payment' && <RecordPayment patientId={patientId} patientName={patientName} dues={dues} dayClosed={q.data?.dayClosed} onClose={() => setOpen(null)} />}
       {open === 'refund' && t && <PatientRefund patientId={patientId} patientName={patientName} advancePaise={t.advancePaise} emiHeldPaise={t.emiHeldPaise} dayClosed={q.data?.dayClosed} onClose={() => setOpen(null)} />}
-    </section>
+    </div>
   );
 }
 

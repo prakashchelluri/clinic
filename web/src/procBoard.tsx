@@ -72,7 +72,7 @@ export function CourseList() {
   const go = (e: React.MouseEvent, p: any, a: 'schedule' | 'pay') => { e.stopPropagation(); setSel(p.id); setAct(a); };
   const step = (p: any) => {
     if ((p.stage === 'behind' || p.stage === 'due') && can(perms, 'worklist.write')) return <button className="btn btn-sm btn-primary" onClick={(e) => go(e, p, 'schedule')}>{p.missed ? 'Reschedule' : 'Book next session'}</button>;
-    if (p.stage !== 'advised' && p.totalPaise != null && p.stillToPayPaise > 0) return <button className="btn btn-sm btn-primary" onClick={(e) => go(e, p, 'pay')}>Take payment</button>;
+    if (p.stage !== 'advised' && p.totalPaise != null && p.stillToPayPaise > 0) return <button className="btn btn-sm btn-primary" onClick={(e) => go(e, p, 'pay')}>Collect payment</button>;
     return null;
   };
   if (!all.length) return <div className="card"><Empty icon="check" title="No procedure courses yet" hint="They appear here when the doctor advises a procedure." /></div>;
@@ -134,7 +134,7 @@ function CourseSide({ p, canBook, onClose, onSchedule, onCourse, onPay, onRecord
       <div className="flex flex-wrap gap-2 border-t border-line/60 pt-4">
         {p.stage === 'advised' ? <button className="btn btn-sm btn-primary" onClick={onCourse}>Estimate and payment</button>
           : open && canBook ? <button className="btn btn-sm btn-primary" onClick={onSchedule}>{p.next ? 'Move session' : `Schedule session ${p.doneSittings + 1}`}</button> : null}
-        {p.stage !== 'advised' && (p.totalPaise == null ? open : p.stillToPayPaise > 0) && <button className="btn btn-sm" onClick={p.totalPaise == null ? onCourse : onPay}>{p.totalPaise == null ? 'Pay for sessions' : 'Take payment'}</button>}
+        {p.stage !== 'advised' && (p.totalPaise == null ? open : p.stillToPayPaise > 0) && <button className="btn btn-sm" onClick={p.totalPaise == null ? onCourse : onPay}>{p.totalPaise == null ? 'Price & payments' : 'Collect payment'}</button>}
         <button className="btn btn-sm" onClick={onRecord}><Icon name="eye" />View profile</button>
       </div>
     </div>

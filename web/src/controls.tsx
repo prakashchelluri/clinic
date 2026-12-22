@@ -60,7 +60,7 @@ export function DateInput({ value, onChange, min, max, mode = 'day', startYear, 
     else if (e.key === 'Enter' && open) setOpen(null);
   };
   const good = typed(text, month);
-  const problem = !left || !text ? '' : !good ? `Type it as ${month ? 'MM/YYYY' : 'DD/MM/YYYY'}` : !fits(good) ? (min && good < min ? `Pick ${shown(min.slice(0, good.length))} or later` : `Pick ${shown((max ?? '').slice(0, good.length))} or earlier`) : '';
+  const problem = !left || !text ? '' : !good ? (text.length === (month ? 7 : 10) ? 'There is no such date' : `Type it as ${month ? 'MM/YYYY' : 'DD/MM/YYYY'}`) : !fits(good) ? (min && good < min ? `Pick ${shown(min.slice(0, good.length))} or later` : `Pick ${shown((max ?? '').slice(0, good.length))} or earlier`) : '';
   const blur = () => { setOpen(null); if (children) return; setLeft(true); if (text && !(good && fits(good)) && value) { keep.current = true; emit(''); } };
 
   const step = (years: number, months: number) => setOpen((o) => { if (!o) return o; const d = new Date(o.y + years, o.m + months, 1); return { ...o, y: d.getFullYear(), m: d.getMonth() }; });

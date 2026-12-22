@@ -124,7 +124,7 @@ export function ProcWeek() {
     {act('Reschedule…', () => { setOpenId(null); setMoving(s); })}
     {act(s.practitionerId ? 'Change doctor' : 'Pick doctor', () => { setOpenId(null); setAssigning(s); })}
     {s.approval === 'approved' && act(s.patientConfirmedAt ? 'Undo: patient said yes' : 'Patient said yes', () => confirm.mutate({ id: s.id, confirmed: !s.patientConfirmedAt }))}
-    {act('Cancel session', async () => { if (await ask({ title: 'Cancel this session?', body: `${s.patient.fullName} · ${s.procedure ?? 'procedure'} on ${longDay(s.day)} ${t12(s.startTime)}. The course goes back to the desk to book another date.`, confirmLabel: 'Cancel session', cancelLabel: 'Keep it', tone: 'danger' })) { setOpenId(null); await patch(`/procedure-sessions/${s.id}`, { state: 'cancelled', reason: 'Cancelled from the week plan' }).then(() => toast(`${s.patient.fullName}'s session is cancelled.`), (e) => toast(errText(e), 'err')); refreshProcedures(); } })}
+    {act('Cancel session', async () => { if (await ask({ title: 'Cancel this session?', body: `${s.patient.fullName} · ${s.procedure ?? 'procedure'} on ${longDay(s.day)} ${t12(s.startTime)}. The course goes back to the desk to book another date.`, confirmLabel: 'Cancel session', tone: 'danger' })) { setOpenId(null); await patch(`/procedure-sessions/${s.id}`, { state: 'cancelled', reason: 'Cancelled from the week plan' }).then(() => toast(`${s.patient.fullName}'s session is cancelled.`), (e) => toast(errText(e), 'err')); refreshProcedures(); } })}
   </> : null;
 
   return (

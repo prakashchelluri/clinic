@@ -16,7 +16,7 @@ const Area = z.string().trim().min(1).max(40);
 
 const Upload = z.object({
   patientId: z.string().uuid(), encounterId: z.string().uuid().optional(), recommendationId: z.string().uuid().optional(), recommendationIds: z.array(z.string().uuid()).max(20).optional(),
-  kind: z.enum(['report', 'photo', 'prescription', 'consent', 'canvas', 'other']).default('report'), // canvas: a drawing from the pad
+  kind: z.enum(['report', 'photo', 'prescription', 'consent', 'estimate', 'canvas', 'other']).default('report'), // canvas: a drawing from the pad; consent and estimate are kept on the Certificates tab
   title: z.string().min(1).max(200), note: z.string().max(500).optional(),
   area: Area.optional(), view: z.enum(PHOTO_VIEWS).optional(), procedureSessionId: z.string().uuid().optional(),
   mime: z.string(), dataBase64: z.string().min(1),
@@ -162,7 +162,7 @@ export function documentRoutes(app: FastifyInstance) {
 
   route(app, 'delete', '/documents/:id', 'document.write', async (req, tx) => {
     const k = await tx.select({ kind: document.kind }).from(document).where(and(eq(document.id, (req.params as any).id), eq(document.tenantId, req.ctx.tenantId))).then((r) => r[0]);
-    if (k?.kind === 'consent') throw new HttpError(409, 'CONSENT_DOCUMENT_KEPT'); // a signed consent is the record of what was agreed
+    if (k?.kind === 'consent' || k?.kind === 'estimate') throw new HttpError(409, 'CONSENT_DOCUMENT_KEPT'); // a signed consent is the record of what was agreed
     const [row] = await tx.delete(document).where(and(eq(document.id, (req.params as any).id), eq(document.tenantId, req.ctx.tenantId))).returning();
     if (!row) throw new HttpError(404, 'NOT_FOUND');
     await emit(tx, req.ctx, 'document.deleted', 'document', row.id, { patientId: row.patientId });

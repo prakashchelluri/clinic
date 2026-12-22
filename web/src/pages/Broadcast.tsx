@@ -36,7 +36,7 @@ export function BroadcastDialog({ onClose, onSent }: { onClose: () => void; onSe
   const sample = body.replace(/\{name\}/g, first?.fullName ?? 'Patient name').replace(/\{clinic\}/g, clinic);
   const send = useMutation({ mutationFn: () => post('/broadcasts', { audience: aud ?? 'pick', days, ids: [...checked], body: body.trim(), title: tpl < 3 && body === TEMPLATES[tpl].text ? TEMPLATES[tpl].title : undefined }),
     onSuccess: (b: any) => { qc.invalidateQueries({ queryKey: ['broadcasts'] }); qc.invalidateQueries({ queryKey: ['messages'] }); toast(`Recorded for ${b.recipients} patients (demo, not sent)`); onSent(); onClose(); }, onError: (e) => toast(errText(e), 'err') });
-  const confirmSend = async () => { const a = await ask({ title: `Send this message to ${checked.size} patient${checked.size === 1 ? '' : 's'}?`, body: 'This is a demo: the messages are recorded but not sent until WhatsApp is connected.', confirmLabel: `Send to ${checked.size}`, cancelLabel: 'Back' }); if (a) send.mutate(); };
+  const confirmSend = async () => { const a = await ask({ title: `Send this message to ${checked.size} patient${checked.size === 1 ? '' : 's'}?`, body: 'This is a demo: the messages are recorded but not sent until WhatsApp is connected.', confirmLabel: `Send to ${checked.size}` }); if (a) send.mutate(); };
   const next = () => { setTried(true); if (step === 1 && aud && checked.size > 0) { setStep(2); setTried(false); } else if (step === 2 && body.trim()) { setStep(3); setTried(false); } };
   const stepChip = (n: number, t: string) => <span className={`rounded-full px-3 py-1 text-xs font-bold ${step === n ? 'bg-ink text-white' : 'bg-ink/6 text-muted'}`}>{n} {t}</span>;
 

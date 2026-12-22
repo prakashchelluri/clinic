@@ -73,8 +73,11 @@ test('booking a "new" caller with the same mobile and name reuses the patient; a
   const fam = (await reception('GET', '/patients?q=9876511111')).body;
   assert.equal(fam.filter((p: any) => p.phone === '9876511111').length, 2, 'two people on the number, not three');
 
-  const noPhone = await reception('POST', '/appointments', { sessionId: ws[2].id, newPatient: { fullName: 'No Phone Person', phone: '9000010011' } });
-  assert.equal(noPhone.status, 200);
+  // registering needs a mobile now; an older record without one still gets the honest flag (the number cleared after registering)
+  const np = (await reception('POST', '/patients', { fullName: 'No Phone Person', phone: '9000010011' })).body;
+  assert.equal((await reception('PATCH', `/patients/${np.id}`, { phone: null })).status, 200);
+  const noPhone = await reception('POST', '/appointments', { sessionId: ws[2].id, patientId: np.id });
+  assert.equal(noPhone.status, 200, JSON.stringify(noPhone.body));
   assert.equal(noPhone.body.whatsapp, 'no_phone');
 
   const mv = await reception('PATCH', `/appointments/${a.body.id}`, { sessionId: ws[2].id });

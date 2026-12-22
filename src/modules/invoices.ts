@@ -40,6 +40,9 @@ export async function billViews(tx: Tx, t: string, where: SQL, limit = 200) {
     const applied = (id: string) => on(id).reduce((s, p) => s + p.amountPaise, 0);
     const billed = live.reduce((s, c) => s + c.amountPaise, 0); const discount = live.reduce((s, c) => s + c.discountPaise, 0);
     const credited = live.reduce((s, c) => s + creditedOn(c.id), 0);
+    // what came off after issue, by kind: a discount approved or given later is a discount, not a refund
+    const creditedFor = (re: RegExp) => credits.filter((x) => live.some((c) => c.id === x.l.chargeId) && re.test(x.n.reason)).reduce((s, x) => s + x.l.amountPaise, 0);
+    const lateDiscount = creditedFor(/^Discount( approved)?:/); const refundedOff = creditedFor(/^Refunded:/);
     const paid = live.reduce((s, c) => s + applied(c.id), 0); // the one "paid" figure: net money applied to this invoice
     const movedToAdvance = -live.reduce((s, c) => s + on(c.id).filter((p) => p.amountPaise < 0).reduce((n, p) => n + p.amountPaise, 0), 0);
     const due = live.reduce((s, c) => s + Math.max(0, c.amountPaise - creditedOn(c.id) - applied(c.id)), 0);
@@ -49,6 +52,8 @@ export async function billViews(tx: Tx, t: string, where: SQL, limit = 200) {
     return {
       id: b.id, invoiceNo: b.invoiceNo, createdAt: b.createdAt, taxGstin: b.taxGstin, patient: { id: b.patientId, fullName: name, phone, patientNo: no },
       items: ls.map((c) => c.description), lines: ls, billedPaise: billed, discountPaise: discount, creditedPaise: credited, netPaise: billed - credited, paidPaise: paid,
+      // one row that adds up: list − discount − refunded − removed = paid + due
+      listPaise: billed + discount, totalDiscountPaise: discount + lateDiscount, refundedOffPaise: refundedOff, removedPaise: credited - lateDiscount - refundedOff,
       fromAdvancePaise: live.reduce((s, c) => s + on(c.id).filter((p) => p.method === 'advance' && p.amountPaise > 0).reduce((n, p) => n + p.amountPaise, 0), 0), movedToAdvancePaise: movedToAdvance,
       duePaise: due, waitingOffPaise: waitingOff, collectablePaise: Math.max(0, due - waitingOff), status,
       creditNotes: notes.map((n) => ({ id: n.id, creditNo: n.creditNo, at: n.createdAt, reason: n.reason, totalPaise: n.totalPaise })),
@@ -62,6 +67,7 @@ export async function billViews(tx: Tx, t: string, where: SQL, limit = 200) {
 
 const totals = (bs: Awaited<ReturnType<typeof billViews>>) => ({
   n: bs.filter((b) => b.status !== 'cancelled').length, billedPaise: bs.reduce((s, b) => s + b.billedPaise, 0), creditedPaise: bs.reduce((s, b) => s + b.creditedPaise, 0), paidPaise: bs.reduce((s, b) => s + b.paidPaise, 0),
+  listPaise: bs.reduce((s, b) => s + b.listPaise, 0), totalDiscountPaise: bs.reduce((s, b) => s + b.totalDiscountPaise, 0), refundedOffPaise: bs.reduce((s, b) => s + b.refundedOffPaise, 0), removedPaise: bs.reduce((s, b) => s + b.removedPaise, 0),
   fromAdvancePaise: bs.reduce((s, b) => s + b.fromAdvancePaise, 0), duePaise: bs.reduce((s, b) => s + b.duePaise, 0), waitingOffPaise: bs.reduce((s, b) => s + b.waitingOffPaise, 0),
   paidFully: bs.filter((b) => b.status === 'paid').length, withDue: bs.filter((b) => b.duePaise > 0).length, withCredit: bs.filter((b) => b.creditedPaise > 0).length,
 });
@@ -108,7 +114,7 @@ export function invoiceRoutes(app: FastifyInstance) {
     return { totals: { billedPaise: live.reduce((s, b) => s + b.netPaise, 0), creditedPaise: live.reduce((s, b) => s + b.creditedPaise, 0), receivedPaise: received, refundedPaise: refunded,
       duePaise: bs.reduce((s, b) => s + b.duePaise, 0), waitingOffPaise: bs.reduce((s, b) => s + b.waitingOffPaise, 0), collectablePaise: bs.reduce((s, b) => s + b.collectablePaise, 0),
       advancePaise: await advanceBalance(tx, t, pid), emiHeldPaise: await emiInAdvance(tx, t, pid), invoices: live.length },
-      activity, dayClosed: await dayIsClosed(tx, t, req.ctx.timezone) };
+      bills: bs.map((b) => ({ ...b, payments: paysOn(b) })), billTotals: totals(bs), activity, dayClosed: await dayIsClosed(tx, t, req.ctx.timezone) };
   });
 
   /** Every invoice in a period (the clinic's billing list), searchable by patient, phone or invoice number. */

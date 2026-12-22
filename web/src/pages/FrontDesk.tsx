@@ -20,7 +20,7 @@ import { DataTable, filterValue, type Col, type FilterDef } from '../table';
 import { BookForm } from './Booking';
 import { AppointmentDrawer } from '../apptDrawer';
 import { enabledVitals, vitalProblem } from '../vitals';
-import { TakePayment, moneyErr } from '../takePayment';
+import { TakePayment, moneyErr, treatmentOf } from '../takePayment';
 import { RefundDialog } from '../invoices';
 import { showPaid } from '../paid';
 import { InvoiceView } from '../billing';
@@ -759,7 +759,7 @@ function CheckoutList({ visits, canDesk, canForce, part }: { visits: any[]; canD
   const nav = useNavigate();
   const [sched, setSched] = useState<{ rec: any; patient: any } | null>(null); const [course, setCourse] = useState<{ rec: any; patient: any } | null>(null);
   const [billing, setBilling] = useState<any>(null); // the patient whose advised tests are being billed
-  const [collect, setCollect] = useState<{ patient: any; billId: string } | null>(null); const [invoice, setInvoice] = useState<{ patient: any; billId: string } | null>(null);
+  const [collect, setCollect] = useState<{ patient: any; billId?: string; recId?: string } | null>(null); const [invoice, setInvoice] = useState<{ patient: any; billId: string } | null>(null);
   const { perms } = useOutletContext<any>(); const canPay = can(perms, 'payment.record');
   // each advised procedure's money and sessions, once the price is agreed
   const pids = [...new Set<string>(visits.filter((v) => (v.recommendations ?? []).some((r: any) => r.kind === 'procedure')).map((v) => v.patient.id))];
@@ -768,7 +768,7 @@ function CheckoutList({ visits, canDesk, canForce, part }: { visits: any[]; canD
   const priceOf = (n: string) => testPrices[Object.keys(testPrices).find((k) => k.toLowerCase() === n.toLowerCase()) ?? ''];
   const upd = useMutation({ mutationFn: ({ id, ...b }: any) => patch(`/worklist/${id}`, b), onSuccess: plansRefresh, onError: (e) => toast(errText(e), 'err') });
   const act = (ids: string[], status: string, outcome: string, note?: string) => Promise.all(ids.map((id) => upd.mutateAsync({ id, status, contact: { outcome, note } })));
-  const decline = async (ids: string[], what: string) => { const a = await ask({ title: `Patient declined ${what}?`, body: 'It leaves the pending list and stays in the patient record.', confirmLabel: 'Declined', cancelLabel: 'Keep', field: { label: 'Reason', maxLength: 200 } }); if (a) await act(ids, 'cancelled', 'Declined', a.value || undefined); };
+  const decline = async (ids: string[], what: string) => { const a = await ask({ title: `Mark ${what} as declined?`, body: 'It leaves the pending list and stays in the patient record.', confirmLabel: 'Mark declined', field: { label: 'Reason', maxLength: 200 } }); if (a) await act(ids, 'cancelled', 'Declined', a.value || undefined); };
   // "Not today": the patient wants to think about it. It leaves the desk's pending list and comes up on Calls on the day picked,
   // so "later" always has a date and somebody rings. (Tests are not called about: they are just set aside.)
   const later = async (rs: any[], patientId: string, days: number) => {
@@ -781,7 +781,7 @@ function CheckoutList({ visits, canDesk, canForce, part }: { visits: any[]; canD
     toast(call.length ? `Set aside. On the Follow-ups list from ${fmtDate(day)}.` : 'Set aside for now.', 'info');
   };
   const close = useMutation({ mutationFn: ({ id, reason }: { id: string; reason?: string }) => patch(`/visits/${id}`, { details: { checkoutClosedAt: new Date().toISOString(), ...(reason ? { checkoutCloseReason: reason } : {}) } }), onSuccess: () => { plansRefresh(); toast('Visit closed', 'info'); }, onError: (e) => toast(errText(e), 'err') });
-  const closeWithReason = async (id: string) => { const a = await ask({ title: 'Close this visit with things still open?', body: 'The reason is written to the audit log.', confirmLabel: 'Close visit', cancelLabel: 'Keep open', field: { label: 'Reason (patient left, declined…)', required: true, maxLength: 200 } }); if (a?.value) close.mutate({ id, reason: a.value }); };
+  const closeWithReason = async (id: string) => { const a = await ask({ title: 'Close this visit with things still open?', body: 'The reason is written to the audit log.', confirmLabel: 'Close visit', field: { label: 'Reason (patient left, declined…)', required: true, maxLength: 200 } }); if (a?.value) close.mutate({ id, reason: a.value }); };
   if (visits.length === 0) return <div className="card"><Empty icon="check" title="Nothing pending after the doctor" hint="When the doctor advises a procedure, tests or a review, the patient shows here until each is done or marked not needed." /></div>;
   const bare = !!part; const show = (p: string) => !part || part === p;
   return (
@@ -819,13 +819,14 @@ function CheckoutList({ visits, canDesk, canForce, part }: { visits: any[]; canD
                 const treatment = [{ label: 'Open treatment', onClick: open_ }];
                 // nothing taken yet: collecting is the next step. Anything paid: booking is, with the rest one tap away.
                 if (due && !c.paidPaise) return <Item {...base} sub={sub} action={`Collect ${money(c.duePaise)}`} onAction={due} more={treatment} />;
-                if (!c.invoiced) return <Item {...base} sub={sub} action="Plan" onAction={open_} />;
+                const ask_ = treatmentOf(r.id, courses)?.uninvoicedPaise ?? 0; // a package: all its procedures, billed together
+                if (!c.invoiced) return canPay && ask_ > 0 ? <Item {...base} sub={sub} action={`Collect ${money(ask_)}`} onAction={() => setCollect({ patient: v.patient, recId: r.id })} more={treatment} /> : <Item {...base} sub={sub} action="Plan" onAction={open_} />;
                 return <Item {...base} sub={sub} action={`Book session ${c.doneSittings + 1}`} onAction={() => setSched({ rec: { ...r, patient: v.patient }, patient: v.patient })}
                   more={[...(due ? [{ label: `Collect ${money(c.duePaise)}`, onClick: due }] : []), ...treatment]} />;
               })}
               {show('procedures') && v.rxInjections > 0 && <div className="rounded-2xl bg-surface/70 px-3 py-2 text-sm"><Chip tone="sky">Injection: pay at pharmacy</Chip></div>}
               {show('tests') && tests.length > 0 && <Item tag="tests" tone="clay" title={bare ? 'Explain to the patient' : tests.map((r) => r.notes).filter(Boolean).join(', ') || 'Tests'} sub={[...(bare ? [] : ['Explain to the patient']), ...tests.filter((r) => r.status !== 'cancelled' && r.notes && !priceOf(r.notes)).map((r) => `No price set for ${r.notes}`)].join(' · ') || undefined}
-                extra={(() => { const sum = tests.filter((r) => r.status !== 'cancelled' && r.notes).reduce((s, r) => s + (priceOf(r.notes) ?? 0), 0); return sum ? <button type="button" className="btn btn-sm" onClick={() => setBilling(v.patient)}>Generate bill · {money(sum)}</button> : null; })()} rs={tests} action="Explained" onAction={() => act(tests.filter((r) => r.status === 'open').map((r) => r.id), 'contacted', 'Explained').then(() => toast('Marked: tests explained', 'info'))} />}
+                extra={(() => { const sum = tests.filter((r) => r.status !== 'cancelled' && r.notes).reduce((s, r) => s + (priceOf(r.notes) ?? 0), 0); return sum ? <button type="button" className="btn btn-sm" onClick={() => setBilling(v.patient)}>Collect {money(sum)}</button> : null; })()} rs={tests} action="Explained" onAction={() => act(tests.filter((r) => r.status === 'open').map((r) => r.id), 'contacted', 'Explained').then(() => toast('Marked: tests explained', 'info'))} />}
               {show('rest') && fus.map((r) => <Item key={r.id} tag="follow-up" tone="amber" title={r.dueOn ? `Review around ${fmtDate(r.dueOn)}` : 'Review'} rs={[r]} action="Book visit" onAction={() => nav(`?book=1&patient=${v.patient.id}&pname=${encodeURIComponent(v.patient.fullName)}&rec=${r.id}${r.dueOn ? `&day=${r.dueOn}` : ''}${v.practitionerId ? `&doc=${v.practitionerId}` : ''}`)} />)}
               {!bare && waitingRep && <div className="flex items-center gap-2 rounded-2xl bg-surface/70 px-3 py-2.5 text-sm"><Chip tone="amber">reports</Chip><span className="min-w-0 flex-1"><b>{got} of {tst.length} received</b><span className="text-muted"> · carries on in Awaiting reports, it does not hold up closing</span></span></div>}
             </div>
@@ -837,7 +838,7 @@ function CheckoutList({ visits, canDesk, canForce, part }: { visits: any[]; canD
       })}
       {course && <CourseDialog rec={course.rec} patientId={course.patient.id} patientName={course.patient.fullName} onClose={() => setCourse(null)} />}
       {sched && <ScheduleModal rec={sched.rec} onClose={() => { setSched(null); plansRefresh(); }} />}
-      {collect && <TakePayment patientId={collect.patient.id} patientName={collect.patient.fullName} onlyBill={collect.billId} onClose={() => { setCollect(null); plansRefresh(); }} />}
+      {collect && <TakePayment patientId={collect.patient.id} patientName={collect.patient.fullName} onlyBill={collect.billId} ahead={collect.recId ? { recommendationId: collect.recId } : undefined} onClose={() => { setCollect(null); plansRefresh(); }} />}
       {invoice && <InvoiceView id={invoice.billId} onClose={() => setInvoice(null)} onCollect={(b) => { setCollect({ patient: invoice.patient, billId: b.id }); setInvoice(null); }} />}
       {billing && <TakePayment patientId={billing.id} patientName={billing.fullName} tickTests onClose={() => { setBilling(null); plansRefresh(); }} />}
     </div>

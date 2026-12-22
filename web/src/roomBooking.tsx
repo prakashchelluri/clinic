@@ -27,7 +27,7 @@ export function RoomBooking({ cfg, at, booking, onClose }: { cfg: any; at: { roo
     onSuccess: () => { toast(`${roomName} ${booking ? 'booking updated' : 'booked'}: ${purpose}, ${dayName(day)} ${start}–${end}`); done(); },
     onError: (e) => toast(errText(e), 'err'),
   });
-  const cancel = async () => { if (!(await ask({ title: 'Cancel this room booking?', body: `${roomName} · ${purpose} · ${dayName(day)} ${start}–${end}`, confirmLabel: 'Cancel booking', cancelLabel: 'Keep it' }))) return;
+  const cancel = async () => { if (!(await ask({ title: 'Cancel this room booking?', body: `${roomName} · ${purpose} · ${dayName(day)} ${start}–${end}`, confirmLabel: 'Cancel booking' }))) return;
     try { await del(`/calendar/blocks/${booking.id}`); toast('Room booking cancelled'); done(); } catch (e) { toast(errText(e), 'err'); } };
 
   const sw = !booking && <Segmented<'room' | 'proc'> value={mode} onChange={setMode} options={[{ value: 'room', label: 'Room booking' }, { value: 'proc', label: 'Procedure session' }]} />;

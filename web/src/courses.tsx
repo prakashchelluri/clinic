@@ -5,7 +5,7 @@ import { useOutletContext } from 'react-router';
 import { get, post, qc, errText, NO_WHATSAPP } from './api';
 import { can } from './App';
 import { fmtTime, Drawer, Chip, Icon, MoneyInput, Section, money, toPaise, toast, fmtDate } from './ui';
-import { TakePayment } from './takePayment';
+import { TakePayment, CollectButton, treatmentOf } from './takePayment';
 import { InvoiceView, printInvoice } from './billing';
 import { openPrint } from './printPreview';
 import { docPaper, headHtml, pageHtml } from './paperHtml';
@@ -21,8 +21,8 @@ const MODE: Record<string, string> = { cash: 'Cash', upi: 'UPI', card: 'Card', b
 const SESSION: Record<string, string> = { confirmed: 'Booked', in_progress: 'In progress', completed: 'Done', missed: "Didn't come", postponed: 'Postponed' };
 
 /** Where the treatment stands: its money (with the invoices to print) and its sessions. Nothing that is zero is shown. */
-function Standing({ c, canPay, onCollect, onInvoice, onView, onBook, onMove }: { c: any; canPay: boolean; onCollect: (billId: string) => void; onInvoice: () => void; onView: (id: string) => void; onBook: () => void; onMove: (s: any) => void }) {
-  const owing = c.duePaise + c.uninvoicedPaise;
+function Standing({ canWrite, c, courses, patientId, patientName, onView, onBook, onMove }: { canWrite: boolean; c: any; courses: any[]; patientId: string; patientName: string; onView: (id: string) => void; onBook: () => void; onMove: (s: any) => void }) {
+  const owing = c.duePaise + c.uninvoicedPaise; const whole = treatmentOf(c.recommendationId, courses)!;
   const [status, tone] = !c.invoiced ? ['Not invoiced', ''] : !owing ? ['Paid in full', 'sage'] : c.paidPaise ? ['Part paid', 'amber'] : ['Not paid', 'amber'];
   const Line = ({ k, v, strong, cls = '' }: { k: string; v: string; strong?: boolean; cls?: string }) => <div className={`flex justify-between gap-3 py-1 ${strong ? 'mt-1 border-t border-line pt-2 font-semibold' : ''}`}><span className="font-normal text-muted">{k}</span><span className={`tabular-nums ${cls}`}>{v}</span></div>;
   const off = c.discountPaise + c.discountCreditPaise;
@@ -40,8 +40,9 @@ function Standing({ c, canPay, onCollect, onInvoice, onView, onBook, onMove }: {
         {c.paidPaise > 0 && <Line k="Paid" v={money(c.paidPaise)} strong={!owing} />}
         {owing > 0 && <Line k="Due" v={money(owing)} strong cls="text-amber" />}
         {c.expired && <div className="pt-1 text-[13px] text-rose">Expired on {day(c.validUntil)}: sessions not done can only be refunded</div>}
-        {canPay && c.duePaise > 0 && c.invoiceId && <button type="button" className="btn btn-primary mt-2 w-full justify-center" onClick={() => onCollect(c.invoices.at(-1).id)}>Collect {money(c.duePaise)}</button>}
-        {canPay && c.uninvoicedPaise > 0 && !c.expired && <button type="button" className={`btn mt-2 w-full justify-center ${c.duePaise ? '' : 'btn-primary'}`} onClick={onInvoice}>Generate invoice</button>}
+        {c.waitingOffPaise > 0 && <div className="pt-1 text-[12.5px] text-muted">{money(c.waitingOffPaise)} of it is a discount awaiting approval</div>}
+        {whole.group.length > 1 && whole.collectPaise > 0 && <div className="pt-1 text-[12.5px] text-muted">The {c.packageName} package is billed whole: {whole.group.length} procedures together</div>}
+        <CollectButton patientId={patientId} patientName={patientName} recommendationId={c.recommendationId} amountPaise={whole.collectPaise} className="btn btn-primary mt-2 w-full justify-center" />
         {(c.invoices ?? []).map((b: any) => <div key={b.id} className="mt-3 flex items-center gap-3 border-t border-line pt-3">
           <div className="min-w-0 flex-1"><button type="button" className="font-semibold text-clay hover:underline" onClick={() => onView(b.id)}>{b.invoiceNo}</button><div className="text-[12.5px] text-muted">{[day(b.at), b.methods.map((m: string) => MODE[m] ?? m).join(' + ')].filter(Boolean).join(' · ')}</div></div>
           <button type="button" className="btn btn-sm" onClick={() => printInvoice(b.id)}><Icon name="print" className="h-4 w-4" />Print invoice</button></div>)}
@@ -51,8 +52,8 @@ function Standing({ c, canPay, onCollect, onInvoice, onView, onBook, onMove }: {
         {rows.map(({ n, s }) => <div key={n} className="flex items-center gap-3 border-t border-line py-2.5">
           <span className="grid h-6 w-6 shrink-0 place-items-center rounded-full bg-paper-2 text-xs font-semibold">{n}</span>
           <div className="min-w-0 flex-1"><div className="font-medium">{s ? `${day(s.day)} · ${fmtTime(s.startTime)}` : 'Not booked yet'}</div>{s && <div className="text-[12.5px] text-muted">{SESSION[s.state] ?? s.state}</div>}</div>
-          {s?.state === 'confirmed' && <button type="button" className="btn btn-sm" onClick={() => onMove(s)}>Reschedule</button>}
-          {n === nextEmpty && !c.expired && <button type="button" className="btn btn-sm" onClick={onBook}>Book session {n}</button>}
+          {canWrite && s?.state === 'confirmed' && <button type="button" className="btn btn-sm" onClick={() => onMove(s)}>Reschedule</button>}
+          {canWrite && n === nextEmpty && !c.expired && <button type="button" className="btn btn-sm" onClick={onBook}>Book session {n}</button>}
         </div>)}
       </section>
       <div className="text-[12.5px] text-muted">{c.priceSource === 'doctor' ? `Price set by ${c.priceBy ?? 'the doctor'}` : c.priceSource === 'estimate' ? 'Price from the accepted estimate' : c.priceSource === 'package' ? `Share of the ${c.packageName ?? 'clinic'} package price` : 'Standard price'}. Agreed by the patient on {day(c.createdAt)}{c.agreedBy ? `, recorded by ${c.agreedBy}` : ''}.{c.validUntil && !c.expired ? ` Valid till ${day(c.validUntil)}.` : ''}</div>
@@ -85,7 +86,7 @@ export async function printQuote(id: string) {
  *  Nobody types a price here: a reduction is a discount on the bill, where above the clinic limit it waits for approval. */
 export function CourseDialog({ rec, patientId, patientName, onClose, payNow }: { rec: { id: string; procedureId: string; procedure?: string; sittings?: number; amountPaise?: number | null; package?: { name: string; pricePaise: number; listPaise: number } | null; patient?: any }; patientId: string; patientName: string; onClose: () => void; payNow?: boolean }) {
   const [booking, setBooking] = useState(false); const [moving, setMoving] = useState<any>(null); const [collecting, setCollecting] = useState<string | null>(null); const [viewing, setViewing] = useState<string | null>(null); const [paying, setPaying] = useState(!!payNow); // book a new sitting, or move the one booked
-  const { cfg, perms } = useOutletContext<any>();
+  const { cfg, perms } = useOutletContext<any>(); const canWrite = can(perms, 'worklist.write'); // a doctor reads this; the desk agrees the price and books
   const cs = useCourses(patientId); const c = (cs.data ?? []).find((x: any) => x.recommendationId === rec.id);
   const proc = cfg?.procedures?.find((p: any) => p.id === rec.procedureId);
   const sittings = rec.sittings ?? 1; const custom = rec.amountPaise && rec.amountPaise > 0 ? rec.amountPaise : 0; // the doctor's own price, for all sittings
@@ -106,7 +107,7 @@ export function CourseDialog({ rec, patientId, patientName, onClose, payNow }: {
     mutationFn: async () => {
       if (!open) return post('/courses', { recommendationId: rec.id });
       let documentId: string | undefined;
-      if (signed) documentId = (await post('/documents', { patientId, kind: 'consent', title: `Signed estimate ${open.number}`, mime: signed.type, dataBase64: await new Promise<string>((done, fail) => { const f = new FileReader(); f.onload = () => done(String(f.result).split(',')[1]); f.onerror = fail; f.readAsDataURL(signed); }) }) as any).id;
+      if (signed) documentId = (await post('/documents', { patientId, kind: 'estimate', title: `Signed estimate ${open.number}`, mime: signed.type, dataBase64: await new Promise<string>((done, fail) => { const f = new FileReader(); f.onload = () => done(String(f.result).split(',')[1]); f.onerror = fail; f.readAsDataURL(signed); }) }) as any).id;
       return post(`/quotes/${open.id}/accept`, { how, documentId });
     },
     onSuccess: () => { refresh(); qc.invalidateQueries({ queryKey: ['quotes', rec.id] }); toast(pk ? `Recorded: the patient agreed the ${pk.name} package (${money(pk.pricePaise)}). Book the first session.` : `Recorded: the patient agreed ${money(open ? open.totalPaise : list)}. Book the first session.`); }, onError: (e) => toast(errText(e), 'err') });
@@ -115,14 +116,13 @@ export function CourseDialog({ rec, patientId, patientName, onClose, payNow }: {
     onSuccess: (r: any, send) => { qc.invalidateQueries({ queryKey: ['quotes', rec.id] }); setOff(''); if (r.whatsapp === 'opted_out') { toast(`Estimate ${r.number} saved. ${NO_WHATSAPP}`, 'info', { label: 'Print', run: () => printQuote(r.id) }); return; }
       toast(send === 'whatsapp' ? `Estimate ${r.number} is on its way` : `Estimate ${r.number} ready`); if (send === 'print') printQuote(r.id); },
     onError: (e: any) => toast(e?.body?.code === 'NO_PHONE' ? 'This patient has no phone number for WhatsApp' : errText(e), 'err') });
-  const canPay = can(perms, 'payment.record');
   if (booking || moving) return <ScheduleModal rec={{ ...rec, patient: rec.patient ?? { id: patientId, fullName: patientName } }} sitting={moving ?? undefined} onClose={() => { setBooking(false); setMoving(null); refresh(); ['psessions', 'timeline', 'calendar'].forEach((k) => qc.invalidateQueries({ queryKey: [k] })); }} />;
   if (collecting) return <TakePayment patientId={patientId} patientName={patientName} onlyBill={collecting} onClose={() => { setCollecting(null); refresh(); }} />;
   if (viewing) return <InvoiceView id={viewing} onClose={() => setViewing(null)} onCollect={(b) => { setViewing(null); setCollecting(b.id); }} />;
   if (paying) return <TakePayment patientId={patientId} patientName={patientName} ahead={{ recommendationId: rec.id }} onClose={() => { setPaying(false); refresh(); if (payNow) onClose(); }} />;
   return (
     <Drawer title={rec.procedure ?? 'Procedure'} subtitle={`${patientName} · ${c?.sittings ?? sittings} sessions planned`} onClose={onClose} width="max-w-lg">
-      {!cs.data ? <div className="text-sm text-muted">Loading…</div> : !c ? (
+      {!cs.data ? <div className="text-sm text-muted">Loading…</div> : !c && !canWrite ? <div className="text-sm text-muted">The price is not agreed with the patient yet. Reception records it.</div> : !c ? (
         <div className="space-y-4">
           {noPrice ? <div className="rounded-xl border border-line p-3 space-y-2">
             <div className="text-sm"><b>No price yet.</b> The doctor did not set one and the price list has none. Enter the price for all {sittings} sessions.</div>
@@ -149,7 +149,7 @@ export function CourseDialog({ rec, patientId, patientName, onClose, payNow }: {
         </div>
       ) : (
         <div className="space-y-4">
-          <Standing c={c} canPay={canPay} onCollect={setCollecting} onInvoice={() => setPaying(true)} onView={setViewing} onBook={() => setBooking(true)} onMove={setMoving} />
+          <Standing canWrite={canWrite} c={c} courses={cs.data} patientId={patientId} patientName={patientName} onView={setViewing} onBook={() => setBooking(true)} onMove={setMoving} />
           <div className="modal-foot"><button className="btn btn-ghost" onClick={onClose}>Close</button></div>
         </div>
       )}

@@ -34,7 +34,7 @@ export function IssueSupplies({ sessionId, canIssue, onClose }: { sessionId: str
     onSuccess: (r: any) => { done(); toast(`Dispensed ${r.issued.reduce((n: number, x: any) => n + x.qty, 0)} items · no bill`); }, onError: (e) => toast(errText(e), 'err') });
   const none = useMutation({ mutationFn: ({ a, note }: { a: any; note: string }) => post(`/pharmacy/supplies/${sessionId}/${a.id}/none`, { note: note || undefined }),
     onSuccess: () => { done(); toast('Noted: not given'); }, onError: (e) => toast(errText(e), 'err') });
-  const notGiven = async (a: any) => { const r = await ask({ title: 'Not giving these items?', body: 'The doctor sees this on the session.', confirmLabel: 'Not given', field: { label: 'Why', placeholder: 'Not in stock', maxLength: 200 } }); if (r) none.mutate({ a, note: r.value }); };
+  const notGiven = async (a: any) => { const r = await ask({ title: 'Not giving these items?', body: 'The doctor sees this on the session.', confirmLabel: 'Mark not given', field: { label: 'Why', placeholder: 'Not in stock', maxLength: 200 } }); if (r) none.mutate({ a, note: r.value }); };
 
   return (
     <Modal title={d ? d.patient.fullName : 'Procedure request'} subtitle={d ? `${d.procedure ?? 'Procedure'} · session ${d.sittingNo}${d.room ? ` · ${d.room}` : ''}` : undefined} onClose={onClose} width="max-w-2xl">

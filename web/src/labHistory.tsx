@@ -1,7 +1,8 @@
 import { useMemo, useState } from 'react';
+import { useQuery } from '@tanstack/react-query';
 import { ArrowDown, ArrowUp, ChevronRight, FileText, Star } from 'lucide-react';
 import { Chip, Drawer, Icon, ask, fmtDate, toast } from './ui';
-import { errText } from './api';
+import { errText, get } from './api';
 import { useLabResults, isOut, rangeText, saveLabValues, reportFor, type LabRow } from './labs';
 import { openViewer } from './viewer';
 
@@ -24,6 +25,13 @@ const Reading = ({ r, doc }: { r?: LabRow; doc?: any }) => !r ? <span className=
 /** Every test the patient has had: latest and the two before, starred ones on top; a row opens its trend. Opens over the page from the right. */
 export function LabHistoryDrawer({ patientId, docs, test: first, onClose }: { patientId: string; docs: any[]; test?: string; onClose: () => void }) {
   const q = useLabResults(patientId);
+  // which visit each reading belongs to: the one that ordered the test, else the one it was typed in
+  const tl = useQuery({ queryKey: ['timeline', patientId], queryFn: () => get(`/patients/${patientId}/timeline`) });
+  const visitOf = (r: LabRow) => {
+    const rec = (tl.data?.recommendations ?? []).find((x: any) => x.id === r.recommendationId);
+    const e = (tl.data?.encounters ?? []).find((x: any) => x.id === (rec?.encounterId ?? r.encounterId));
+    return e ? `${rec ? 'Ordered' : 'Typed in'} at the ${fmtDate(e.createdAt)} visit` : tl.data ? 'Not linked to a visit' : '';
+  };
   const [find, setFind] = useState(''); const [test, setTest] = useState<string | null>(first ?? null); const [stars, setStars] = useState(readStars);
   const star = (t: string) => { const s = stars.includes(t) ? stars.filter((x) => x !== t) : [...stars, t]; setStars(s); try { localStorage.setItem(STARS, JSON.stringify(s)); } catch { /* private mode */ } };
   const byTest = useMemo(() => {
@@ -38,7 +46,7 @@ export function LabHistoryDrawer({ patientId, docs, test: first, onClose }: { pa
     <Drawer title={test ?? 'Test results history'} width="max-w-5xl" onClose={onClose}>
     <div className="flex flex-1 flex-col gap-4">
       {test && <button className="btn btn-sm self-start" onClick={() => setTest(null)}><Icon name="chevL" className="h-3.5 w-3.5" />All tests</button>}
-      {test ? <Trend rows={byTest.find(([t]) => t === test)?.[1] ?? []} docOf={docOf} /> : <>
+      {test ? <Trend rows={byTest.find(([t]) => t === test)?.[1] ?? []} docOf={docOf} visitOf={visitOf} /> : <>
         <input autoFocus className="input" placeholder="Search a test" aria-label="Search a test" value={find} onChange={(e) => setFind(e.target.value)} />
         {q.isLoading ? <div className="text-sm text-muted">Loading…</div> : byTest.length === 0 ? <div className="text-sm text-muted">No values have been typed for this patient yet. Values come from the report form when a report arrives.</div> : (
           <div className="overflow-x-auto">
@@ -62,7 +70,7 @@ export function LabHistoryDrawer({ patientId, docs, test: first, onClose }: { pa
 }
 
 /** One test over time: a line with the normal band shaded, then every reading with its report. Words (Negative, Reactive) skip the chart. */
-function Trend({ rows, docOf }: { rows: LabRow[]; docOf: (r: LabRow) => any }) {
+function Trend({ rows, docOf, visitOf }: { rows: LabRow[]; docOf: (r: LabRow) => any; visitOf: (r: LabRow) => string }) {
   const nums = [...rows].filter((r) => r.num !== null).sort((a, b) => a.takenOn.localeCompare(b.takenOn));
   const r0 = rows[0];
   const W = 760, H = 220, L = 44, R = 16, T = 14, B = 30;
@@ -86,7 +94,7 @@ function Trend({ rows, docOf }: { rows: LabRow[]; docOf: (r: LabRow) => any }) {
       <div className="divide-y divide-line">{rows.map((r) => { const d = docOf(r); return (
         <div key={r.id} className="flex items-center gap-3 py-2 text-sm">
           <span className="w-24 shrink-0 text-muted">{fmtDate(r.takenOn)}</span>
-          <span className={`flex-1 ${isOut(r.flag) ? 'font-semibold text-rose' : ''}`}>{r.value}{r.unit ? ` ${r.unit}` : ''} <Arrow flag={r.flag} />{r.note && <span className="ml-2 text-xs font-normal text-muted">{r.note}</span>}</span>
+          <span className={`flex-1 ${isOut(r.flag) ? 'font-semibold text-rose' : ''}`}>{r.value}{r.unit ? ` ${r.unit}` : ''} <Arrow flag={r.flag} />{r.note && <span className="ml-2 text-xs font-normal text-muted">{r.note}</span>}<span className="block text-xs font-normal text-muted">{visitOf(r)}</span></span>
           {r.flag && <Chip tone={isOut(r.flag) ? 'rose' : 'sage'}>{r.flag === 'normal' ? 'ok' : r.flag}</Chip>}
           {d ? <button className="btn btn-ghost btn-sm" onClick={() => openViewer({ docs: [d] })}><FileText className="h-3.5 w-3.5" />Report</button> : <span className="w-[74px] text-xs text-muted">Typed</span>}
         </div>); })}</div>
@@ -105,7 +113,7 @@ export function ReportValues({ doc, patientId, encounterId }: { doc: any; patien
   const copy = async (rows: LabRow[]) => {
     const fresh = rows.filter((r) => !here.has(`${r.test}|${r.takenOn}|${r.value}`));
     if (!fresh.length) { toast('Already in this consultation', 'info'); return; }
-    if (fresh.length > 10 && !(await ask({ title: `Copy all ${fresh.length} values into this prescription?`, confirmLabel: 'Copy', cancelLabel: 'Go back' }))) return;
+    if (fresh.length > 10 && !(await ask({ title: `Copy all ${fresh.length} values into this prescription?`, confirmLabel: 'Copy values' }))) return;
     setBusy(true);
     try {
       // one call per date: the reading keeps the day it was taken, not today
@@ -135,7 +143,9 @@ export function ReportValues({ doc, patientId, encounterId }: { doc: any; patien
   );
 }
 
-const KINDS: [string, string][] = [['', 'All'], ['report', 'Lab reports'], ['prescription', 'Prescriptions'], ['consent', 'Consents'], ['other', 'Other']];
+const KINDS: [string, string][] = [['', 'All'], ['report', 'Lab reports'], ['prescription', 'Prescriptions'], ['consent', 'Consents'], ['estimate', 'Estimates'], ['other', 'Other']];
+/** Signed papers (consents, estimates) live on the patient's Certificates tab, not with test reports. */
+export const isCertificate = (d: any) => d.kind === 'consent' || d.kind === 'estimate';
 /** The patient's files by month, with what each one holds: which tests, how many out of range. A tap opens it with its values beside. */
 export function ReportList({ docs, patientId, encounterId, who, onDelete }: { docs: any[]; patientId: string; encounterId?: string; who?: string; onDelete?: (id: string) => void }) {
   const q = useLabResults(patientId); const all = q.data ?? [];

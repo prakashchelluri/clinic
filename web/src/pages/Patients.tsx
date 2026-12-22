@@ -10,7 +10,7 @@ import { EncounterDetail, UploadButton, VisitSwitch, joinList, useVisitView } fr
 import { PrintRx } from './PrintRx';
 import { openPrint } from '../printPreview';
 import { enabledVitals } from '../vitals';
-import { LabHistoryDrawer, ReportList } from '../labHistory';
+import { LabHistoryDrawer, ReportList, isCertificate } from '../labHistory';
 import { PhotoTimeline } from '../photos';
 import { TakePayment } from '../takePayment';
 import { BillingHistory } from '../billing';
@@ -67,8 +67,8 @@ export function Patients() {
   );
 }
 
-type Sec = 'visits' | 'reports' | 'photos' | 'plans' | 'bills' | 'messages' | 'missed';
-const SEC_TITLE: Record<Sec, string> = { visits: 'Visit summary', reports: 'Test reports', photos: 'Photos', plans: 'Procedures', bills: 'Bills & payments', messages: 'Messages', missed: 'No-show' };
+type Sec = 'visits' | 'reports' | 'certificates' | 'photos' | 'plans' | 'bills' | 'messages' | 'missed';
+const SEC_TITLE: Record<Sec, string> = { visits: 'Visit summary', reports: 'Test reports', certificates: 'Certificates', photos: 'Photos', plans: 'Procedures', bills: 'Bills & payments', messages: 'Messages', missed: 'No-show' };
 
 /** One patient: who they are on top, the record's parts as tabs below; a part's own actions sit beside the tabs. Visit summary =
  *  vitals by date and the history beside one visit at a time. */
@@ -92,9 +92,11 @@ function Timeline({ id }: { id: string }) {
   if (!t.data) return <div className="card"><Skeleton rows={4} /></div>;
   const { patient: p, encounters, recommendations, charges, outstandingPaise, waitingPaise = 0, visits, sharingPhone } = t.data;
   const openPlans = recommendations.filter((r: any) => !['done', 'cancelled'].includes(r.status));
-  const reports = (docs.data ?? []).filter((d: any) => d.kind !== 'photo' && d.kind !== 'canvas');
+  const reports = (docs.data ?? []).filter((d: any) => d.kind !== 'photo' && d.kind !== 'canvas' && !isCertificate(d));
+  const certificates = (docs.data ?? []).filter(isCertificate);
   const photos = (docs.data ?? []).filter((d: any) => d.kind === 'photo');
-  const missed: any[] = t.data.missed ?? []; const sessions: any[] = t.data.sessions ?? [];
+  const missed: any[] = t.data.missed ?? []; const missedVisits = missed.filter((m) => m.kind === 'visit'); // a procedure's no-shows are a filter under Procedures
+  const sessions: any[] = t.data.sessions ?? [];
   const procName = (r: any) => cfg?.procedures?.find((x: any) => x.id === r.procedureId)?.name ?? r.notes ?? 'Procedure';
   const allPlans: any[] = recommendations.filter((r: any) => r.kind === 'procedure'); const procPlans = allPlans.filter((r: any) => r.status !== 'cancelled');
   const pendingNow: any[] = openPlans.filter((r: any) => r.kind !== 'procedure'); // tests and the review; procedures have their own tab
@@ -107,10 +109,10 @@ function Timeline({ id }: { id: string }) {
   const vCols = (visits as any[]).filter((v) => vf.some((f) => v.details?.[f.key] !== undefined && v.details[f.key] !== null && v.details[f.key] !== '')).slice(0, 3);
   const showBills = can(perms, 'fees.invoices'); // invoices and the patient's account: not for doctors by default
   const SECS: [Sec, number | undefined][] = [
-    ['visits', encounters.length || undefined], ['reports', reports.length || undefined], ['photos', photos.length || undefined], ['plans', procPlans.length || undefined],
+    ['visits', encounters.length || undefined], ['reports', reports.length || undefined], ['certificates', certificates.length || undefined], ['photos', photos.length || undefined], ['plans', procPlans.length || undefined],
     ...(showBills ? [['bills', new Set(charges.map((c: any) => c.billId)).size || undefined] as [Sec, number | undefined]] : []),
     ...(can(perms, 'appointment.read') ? [['messages', undefined] as [Sec, number | undefined]] : []),
-    ...(missed.length ? [['missed', missed.length] as [Sec, number | undefined]] : []),
+    ...(missedVisits.length ? [['missed', missedVisits.length] as [Sec, number | undefined]] : []),
   ];
   const e = encounters[Math.min(vi, Math.max(0, encounters.length - 1))];
   const held: any = encounters.find((x: any) => x.status === 'awaiting_reports'); // a consultation still open for test results
@@ -221,12 +223,19 @@ function Timeline({ id }: { id: string }) {
                   {canNotes && <VisitSwitch value={view} onChange={setView} />}
                   <button className="btn btn-sm" onClick={() => openPrint({ title: 'Prescription', rx: e.id })}><Icon name="print" className="h-3.5 w-3.5" />Print</button>
                 </div>
+                {/* the patient back with results for this consultation: no entry of their own, so they show inside it */}
+                {(visits as any[]).filter((v) => v.details?.reportsEncounterId === e.id && v.status !== 'left').reverse().map((v) => { const taken = vf.filter((f) => v.details?.[f.key] !== undefined && v.details[f.key] !== null && v.details[f.key] !== '');
+                  return <div key={v.id} className="border-b border-line/70 bg-amber-soft px-5 py-2 text-[13px]"><b>Came back with results on {fmtDate(v.arrivedAt)}</b>{taken.length > 0 && <span className="text-ink-2"> · {taken.map((f) => `${f.label} ${v.details[f.key]}${f.unit ? ` ${f.unit}` : ''}`).join(' · ')}</span>}</div>; })}
                 {/* the prescription as it was written and printed, or everything written (loaded only when Full notes is picked) */}
                 {canNotes && view === 'full' ? <div className="px-5 py-3"><EncounterDetail key={e.id} id={e.id} /></div>
                   : <div className="overflow-x-auto bg-paper-2 p-4"><div className="mx-auto w-fit bg-white shadow-md"><PrintRx key={e.id} id={e.id} embed /></div></div>}
               </>}
             </section>
           </div>}
+
+          {sec === 'certificates' && <section className="card-flat overflow-hidden anim-fade-up">
+            <div className="p-3">{certificates.length === 0 ? <div className="p-1 text-sm text-muted">Signed consents and estimates are kept here. They cannot be deleted.</div> : <ReportList docs={certificates} patientId={id} who={p.fullName} />}</div>
+          </section>}
 
           {sec === 'photos' && <>
             <PhotoTimeline patient={{ id, fullName: p.fullName }} canWrite={can(perms, 'document.write')} />
@@ -238,12 +247,12 @@ function Timeline({ id }: { id: string }) {
           </section>}
 
           {/* every session of every procedure, a package's procedures together; Price & payments has the course (price, advance, booking) */}
-          {sec === 'plans' && <ProcedurePlans patientId={id} patientName={p.fullName} plans={allPlans} sessions={sessions} courses={courses.data ?? []} procName={procName} onOpen={(r) => setCourseOf({ id: r.id, procedureId: r.procedureId, procedure: procName(r), sittings: r.sittings, amountPaise: r.amountPaise, package: r.package })} />}
+          {sec === 'plans' && <ProcedurePlans encounters={encounters} onVisit={(x) => { setVi(Math.max(0, encounters.findIndex((v: any) => v.id === x))); setSec('visits'); }} patientId={id} patientName={p.fullName} patientPhone={p.phone} plans={allPlans} sessions={sessions} missed={missed} calls={t.data.planCalls ?? []} courses={courses.data ?? []} procName={procName} onOpen={(r) => setCourseOf({ id: r.id, procedureId: r.procedureId, procedure: procName(r), sittings: r.sittings, amountPaise: r.amountPaise, package: r.package })} />}
           {courseOf && <CourseDialog rec={courseOf} patientId={id} patientName={p.fullName} onClose={() => setCourseOf(null)} />}
 
           {sec === 'bills' && <BillingHistory patientId={id} patientName={p.fullName} />}
           {sec === 'messages' && <PatientMessages id={id} />}
-          {sec === 'missed' && <Section title={<>No-show <span className="font-normal text-muted">· {missed.length}</span></>}>{missed.map((m: any) => <div key={m.refId} className="row"><div className="min-w-0 flex-1 text-sm"><b>{m.what}</b> · {fmtDate(m.day)} {m.time}{m.calls.length ? <div className="text-xs text-muted">{m.calls.map((c: any) => `${fmtDate(c.createdAt)} ${c.byName}: ${c.outcome.replace('_', ' ')}${c.note ? ` (${c.note})` : ''}`).join(' · ')}</div> : <div className="text-xs text-muted">No call logged yet.</div>}</div><Chip tone="rose">No-show</Chip></div>)}</Section>}
+          {sec === 'missed' && <Section title={<>No-show <span className="font-normal text-muted">· {missedVisits.length}</span></>}>{missedVisits.map((m: any) => <div key={m.refId} className="row"><div className="min-w-0 flex-1 text-sm"><b>{m.what}</b> · {fmtDate(m.day)} {m.time}{m.calls.length ? <div className="text-xs text-muted">{m.calls.map((c: any) => `${fmtDate(c.createdAt)} ${c.byName}: ${c.outcome.replace('_', ' ')}${c.note ? ` (${c.note})` : ''}`).join(' · ')}</div> : <div className="text-xs text-muted">No call logged yet.</div>}</div><Chip tone="rose">No-show</Chip></div>)}</Section>}
         </div>
 
       {paying && <TakePayment patientId={id} patientName={p.fullName} onClose={() => setPaying(false)} />}

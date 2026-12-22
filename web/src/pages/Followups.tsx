@@ -218,8 +218,8 @@ export function Calls() {
 }
 
 /** One call in the side drawer: the reason in full, every call so far (date, time, who), and what happened on this one. */
-function CallDrawer({ row, start, fees, canWrite, onBook, onBookItem, onEstimate, onMove, onProfile, onClose }: { onEstimate: (item: any) => void; row: any; start?: Out; fees: boolean; canWrite: boolean; onBook?: () => void; onBookItem: (item: any) => void; onMove?: () => void; onProfile: () => void; onClose: () => void }) {
-  const list: { label: string; out: Out | 'book' | 'move'; note?: string }[] = row.kind === 'balance' ? BALANCE_OUTCOMES : isConfirm(row) ? CONFIRM_OUTCOMES : OUTCOMES;
+export function CallDrawer({ row, start, noDecline, fees, canWrite, onBook, onBookItem, onEstimate, onMove, onProfile, onClose }: { onEstimate: (item: any) => void; row: any; start?: Out; noDecline?: boolean; fees: boolean; canWrite: boolean; onBook?: () => void; onBookItem: (item: any) => void; onMove?: () => void; onProfile: () => void; onClose: () => void }) {
+  const list: { label: string; out: Out | 'book' | 'move'; note?: string }[] = row.kind === 'balance' ? BALANCE_OUTCOMES : isConfirm(row) ? CONFIRM_OUTCOMES : noDecline ? OUTCOMES.filter((y) => y.out !== 'not_interested') : OUTCOMES;
   const [pick, setPick] = useState<number>(() => Math.max(0, list.findIndex((o) => o.out === (start ?? (isConfirm(row) ? 'confirmed' : 'call_later')))));
   const o = list[pick]; const outcome = o.out;
   const [date, setDate] = useState(''); const [agreed, setAgreed] = useState(''); const [note, setNote] = useState(''); const [send, setSend] = useState(true);

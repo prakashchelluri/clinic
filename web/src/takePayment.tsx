@@ -70,6 +70,43 @@ function DiscountBox({ v, unit, onV, onUnit, label, disabled, maxPaise }: { v: s
       onV(x.slice(0, 9)); }} /><UnitSwitch unit={unit} onChange={onUnit} label={`${label} in`} /></span>;
 }
 
+/** What can be collected now for a treatment: due on its invoices (not a discount someone still has to approve) and what is not invoiced yet.
+ *  A package is invoiced whole, so its procedures count together. The payment screen ticks the same lines. */
+export function treatmentOf(recommendationId: string, courses: any[]) {
+  const c = courses.find((x) => x.recommendationId === recommendationId); if (!c) return null;
+  const group = c.packageGroup ? courses.filter((x) => x.packageGroup === c.packageGroup) : [c];
+  const sum = (f: (x: any) => number) => group.reduce((s, x) => s + f(x), 0);
+  const duePaise = sum((x) => Math.max(0, x.duePaise - (x.waitingOffPaise ?? 0))); const uninvoicedPaise = sum((x) => (x.expired ? 0 : x.uninvoicedPaise));
+  return { group, duePaise, uninvoicedPaise, waitingOffPaise: sum((x) => x.waitingOffPaise ?? 0), collectPaise: duePaise + uninvoicedPaise };
+}
+
+/** "Collect ₹X" for a treatment, the same button everywhere: it opens the payment screen with the treatment ticked, and the invoice is made there. */
+export function CollectButton({ patientId, patientName, recommendationId, amountPaise, className = 'btn btn-primary' }: { patientId: string; patientName: string; recommendationId: string; amountPaise: number; className?: string }) {
+  const { perms } = useOutletContext<any>(); const [open, setOpen] = useState(false);
+  if (amountPaise <= 0 || !can(perms, 'payment.record')) return null;
+  return <><button type="button" className={className} onClick={() => setOpen(true)}><Icon name="wallet" className="h-4 w-4" />Collect {money(amountPaise)}</button>
+    {open && <TakePayment patientId={patientId} patientName={patientName} ahead={{ recommendationId }} onClose={() => { setOpen(false); [...BILL_KEYS, 'bills', 'advance', 'procedure-session', 'psessions', 'calendar'].forEach((k) => qc.invalidateQueries({ queryKey: [k] })); }} />}</>;
+}
+
+/** On a session: what is still to be paid for its treatment, with the button that takes it. Someone who does not take payments sees the plain tag. */
+export function PaymentStrip({ patientId, patientName, recommendationId, m, started, tag }: { patientId: string; patientName: string; recommendationId: string; m: { kind: string; amountPaise: number } | null | undefined; started: boolean; tag: React.ReactNode }) {
+  const { perms } = useOutletContext<any>(); const pays = !!m && can(perms, 'payment.record');
+  const cs = useQuery({ queryKey: ['courses', patientId], queryFn: () => get(`/courses?patientId=${patientId}`), enabled: pays });
+  if (!pays || !cs.data) return <>{tag}</>;
+  const t = treatmentOf(recommendationId, cs.data); const amount = t ? t.collectPaise : m.kind === 'on_done' ? m.amountPaise : 0;
+  if (!amount && !t?.waitingOffPaise) return <>{tag}</>;
+  const missed = started && !!t?.duePaise;
+  return (
+    <div role="status" className={`flex flex-wrap items-center gap-3 rounded-[10px] px-4 py-3 ${missed ? 'bg-rose-soft' : 'bg-amber-soft'}`}>
+      <div className={`min-w-0 flex-1 ${missed ? 'text-rose' : 'text-amber'}`}>
+        <b className="block text-[15px] tabular-nums">{amount ? `${money(amount)} to collect` : 'Nothing to collect yet'}</b>
+        <span className="text-[12.5px]">{[missed ? 'Payment missed: the session has started' : amount ? (t?.duePaise ? 'Due on the invoice' : `For the whole ${t && t.group.length > 1 ? 'package' : 'treatment'} · not invoiced yet`) : '', t?.duePaise && t.uninvoicedPaise ? `${money(t.uninvoicedPaise)} of it not invoiced yet` : '', t?.waitingOffPaise ? `${money(t.waitingOffPaise)} discount awaiting approval` : ''].filter(Boolean).join(' · ')}</span>
+      </div>
+      <CollectButton patientId={patientId} patientName={patientName} recommendationId={recommendationId} amountPaise={amount} />
+    </div>
+  );
+}
+
 /**
  * Add bill / payment: one screen for every rupee the desk takes outside check-in and the pharmacy.
  * Invoices already due, items from the price list and sittings paid ahead; a discount per line and one off the whole bill (% or ₹);
@@ -85,7 +122,7 @@ export function TakePayment({ patientId, patientName, ahead, onlyBill, tickTests
   const bl = useQuery({ queryKey: ['bills', 'patient', patientId], queryFn: () => get(`/patients/${patientId}/bills`) });
   const ready = t.data && cs.data && asks.data && adv.data && bl.data; const gstOn = !!cfg?.tenant?.settings?.gstin;
   return (
-    <Modal title="Record payment" subtitle={`${patientName} · pick what it is for; the invoice is made for you${gstOn ? ', GST included' : ''}`} onClose={onClose} width="max-w-6xl">
+    <Modal title={ahead || onlyBill || tickTests ? 'Collect payment' : 'Record payment'} subtitle={`${patientName}${gstOn ? ' · GST included' : ''}`} onClose={onClose} width="max-w-6xl">
       {onOther && <div className="-mt-1 mb-2 text-[13px] text-muted">Not for an item? <button type="button" className="font-medium text-clay hover:underline" onClick={onOther}>Pay what is due or keep it on account</button></div>}
       {!ready ? <div className="text-sm text-muted">Loading…</div> : <BillForm patientId={patientId} patientName={patientName} ahead={ahead} onlyBill={onlyBill} tickTests={tickTests} invoiceNo={Object.fromEntries((bl.data?.bills ?? []).map((b: any) => [b.id, b.invoiceNo]))} tl={t.data} courses={cs.data} asks={asks.data} advPaise={adv.data.balancePaise} dayClosed={!!adv.data.dayClosed} cfg={cfg} perms={perms} onClose={onClose} />}
     </Modal>
@@ -116,10 +153,10 @@ function BillForm({ patientId, patientName, ahead, onlyBill, tickTests, invoiceN
       unitPaise: total, qty: 1, maxQty: 1, on, dv: '', unit: 'pct', prior: 0, taxBp: taxOf(r.procedureId), group: r.package?.group, procId: r.procedureId };
   };
 
-  /** A plan and, when it is part of a package with no course yet, the other procedures of that package: a package is invoiced as a whole. */
+  /** A plan and, when it is part of a package, the package's other procedures still to invoice: a package is invoiced as a whole (the server refuses part of one). */
   const withPackage = (recId: string): Line[] => {
     const r = plans.find((x) => x.id === recId); const g = r?.package?.group;
-    const ids = g && !courses.some((c) => c.recommendationId === recId) ? plans.filter((x) => x.package?.group === g).map((x) => x.id) : [recId];
+    const ids = g ? plans.filter((x) => x.package?.group === g).map((x) => x.id) : [recId];
     return ids.map((id) => treatLine(id)).filter(Boolean) as Line[];
   };
   const [lines, setLines] = useState<Line[]>(() => {
@@ -133,9 +170,12 @@ function BillForm({ patientId, patientName, ahead, onlyBill, tickTests, invoiceN
     const ordered: Line[] = onlyBill ? [] : [...new Set<string>(tl.recommendations.filter((r: any) => r.kind === 'investigation' && r.notes && r.status !== 'cancelled').map((r: any) => String(r.notes)))]
       .flatMap((n) => { const k = Object.keys(testPrices).find((x) => x.toLowerCase() === n.toLowerCase()); return k && !testBilled(k) ? [{ key: `x:${k}`, kind: 'test' as const, id: k, what: `Test: ${k}`, sub: 'ordered by the doctor, from the test price list', unitPaise: testPrices[k], qty: 1, maxQty: 1, on: !!tickTests, dv: '', unit: 'pct' as Unit, prior: 0, taxBp: 0 }] : []; });
     const a = ahead ? withPackage(ahead.recommendationId) : [];
+    const mine = ahead ? new Set((treatmentOf(ahead.recommendationId, courses)?.group ?? []).map((c: any) => c.id)) : null; // what is due on this treatment's own invoices is ticked with it
+    const dueOfIt = mine ? new Set(tl.charges.filter((c: any) => c.courseId && mine.has(c.courseId)).map((c: any) => `c:${c.id}`)) : null;
     // the doctor's treatments not invoiced yet are listed, unticked: tick what goes on this invoice
     const rest = onlyBill ? [] : plans.filter((r) => !a.some((l) => l.id === r.id)).map((r) => treatLine(r.id, false)).filter(Boolean) as Line[];
-    return a.length || (tickTests && ordered.length) ? [...due.map((l) => ({ ...l, on: false })), ...a, ...rest, ...ordered] : onlyBill ? [...due.filter((l) => l.on), ...due.filter((l) => !l.on)] : [...due, ...rest, ...ordered];
+    return dueOfIt && (a.length || due.some((l) => dueOfIt.has(l.key))) ? [...due.map((l) => ({ ...l, on: dueOfIt.has(l.key) })).sort((x, y) => Number(y.on) - Number(x.on)), ...a, ...rest, ...ordered]
+      : tickTests && ordered.length ? [...due.map((l) => ({ ...l, on: false })), ...rest, ...ordered] : onlyBill ? [...due.filter((l) => l.on), ...due.filter((l) => !l.on)] : [...due, ...rest, ...ordered];
   });
   const [xv, setXv] = useState(''); const [xUnit, setXUnit] = useState<Unit>('pct'); const [why, setWhy] = useState('');
   const [parts, setParts] = useState<Part[]>([{ method: 'upi', amount: '', reference: '', lender: '' }]);
@@ -361,8 +401,8 @@ export function DiscountAsks() {
         <Link to={`/patients/${a.patientId}`} className="mt-1 inline-block text-[12.5px] font-semibold text-clay hover:underline">View patient profile</Link>
       </div>
       <div className="flex w-full justify-end gap-2 pt-1">
-        <button className="btn btn-sm" disabled={decide.isPending} onClick={() => ask({ title: `Decline the ${money(a.offPaise)} discount for ${a.patient.fullName}?`, body: `The full price of ${money(a.listPaise)} stays on ${inv}.`, confirmLabel: 'Decline', cancelLabel: 'Back' }).then((ok) => ok && decide.mutate({ id: a.id, action: 'reject' }))}>Decline</button>
-        <button className="btn btn-sm btn-primary" disabled={decide.isPending} onClick={() => ask({ title: `Approve the ${money(a.offPaise)} discount for ${a.patient.fullName}?`, body: `${inv} will show the final price of ${money(final)}.`, confirmLabel: 'Approve discount', cancelLabel: 'Back' }).then((ok) => ok && decide.mutate({ id: a.id, action: 'approve' }))}>Approve discount</button>
+        <button className="btn btn-sm" disabled={decide.isPending} onClick={() => ask({ title: `Decline the ${money(a.offPaise)} discount for ${a.patient.fullName}?`, body: `The full price of ${money(a.listPaise)} stays on ${inv}.`, confirmLabel: 'Decline' }).then((ok) => ok && decide.mutate({ id: a.id, action: 'reject' }))}>Decline</button>
+        <button className="btn btn-sm btn-primary" disabled={decide.isPending} onClick={() => ask({ title: `Approve the ${money(a.offPaise)} discount for ${a.patient.fullName}?`, body: `${inv} will show the final price of ${money(final)}.`, confirmLabel: 'Approve discount' }).then((ok) => ok && decide.mutate({ id: a.id, action: 'approve' }))}>Approve discount</button>
       </div>
     </div>; })}</>;
 }

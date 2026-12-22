@@ -156,13 +156,13 @@ function Reception() {
     <Flow label="A procedure course from advice to the last session.">
       <Step n={1} who="doctor" title="Advised">The doctor suggests the procedure.</Step>
       <Step n={2} who="reception" title="Estimate (optional)">Send or print an estimate that is valid for 7, 15 or 30 days.</Step>
-      <Step n={3} who="reception" title="Invoice">Record payment bills the whole treatment once, for example 6 sessions in one line. The patient pays any part now and the rest over the months.</Step>
-      <Step n={4} who="reception" title="Sessions">Sessions only use up the treatment: nothing more is billed. A treatment never invoiced is billed session by session on the day.</Step>
+      <Step n={3} who="reception" title="Payment">Collect bills the whole treatment once, for example 6 sessions in one line. The patient pays any part now and the rest over the months.</Step>
+      <Step n={4} who="reception" title="Sessions">Sessions only use up the treatment: nothing more is billed. A treatment not paid for yet is invoiced whole when its first session is marked done.</Step>
     </Flow>
     <Steps>{[
       <>Open the procedure from Checkout or the Treatment plans list. The price comes from the price list; nobody types a price. If the clinic has a <b>package</b> (a fixed price for a number of sessions), tap it.</>,
       <>To send a quote, choose the validity and tap <Btn>Send on WhatsApp</Btn> or <Btn>Print</Btn>. The quote never shows consultation or medicine prices. A quote for a package keeps that price when the patient pays.</>,
-      <>Tap <Btn>Record payment</Btn>. The treatment is one line for all its sessions. Take what the patient pays now; the rest stays due on the patient.</>,
+      <>Tap <Btn>Collect &#8377;&hellip;</Btn>, on the treatment, on the session, or on Bills &amp; payments. The invoice is made for you, with the treatment as one line for all its sessions. Take what the patient pays now; the rest stays due on the patient.</>,
       <>A discount is given on that screen, never on the price (see Taking a payment).</>,
     ]}</Steps>
     <Tip>If the patient stops, <b>Cancel</b> the procedure on the patient&rsquo;s Procedures. The sessions not done come off the bill, and money paid for them is kept as the patient&rsquo;s advance. <Btn>Refund</Btn> on Bills &amp; payments gives it back.</Tip>
@@ -171,11 +171,12 @@ function Reception() {
     <P>To put a second doctor on a session as supervisor, open the session on the Week plan and use <Btn>Change doctor</Btn> then <b>Supervised by</b>.</P>
 
     <H2 id="payments">Bills &amp; payments</H2>
-    <P>Payments belong to the patient, not to a procedure. The patient&rsquo;s Bills &amp; payments tab shows Billed, Received, Refunded and what is Due (or held as Advance), then one list of invoices, payments, refunds and credits. It has three buttons:</P>
+    <P>Payments belong to the patient, not to a procedure. The patient&rsquo;s Bills &amp; payments tab shows Billed, Discount, Refunded, Paid and Due; tap one to see only those invoices. Treatments not invoiced yet come next, then the invoices. Every row adds up: billed, less discount and refunds, is what was paid and what is due. Money held as advance and money given back are listed below. The buttons:</P>
     <Table head={['Button', 'What it does']} rows={[
+      ['Collect', 'Takes the money for that treatment or invoice. The invoice is made in the same step.'],
       ['Record payment', 'One invoice for everything ticked: treatments the doctor advised (each once, as a whole), items from the price list, and invoices still due. Take a payment now, part, or nothing.'],
       ['Pay what is due or keep on account', 'A link inside Record payment, for money that is not for one item. It clears the oldest dues first; whatever is left becomes the advance.'],
-      ['Refund', 'Gives money back from the patient\'s advance, with a reason. Owner or admin only (or someone the owner allowed).'],
+      ['Refund advance', 'Shown when the patient has an advance. Gives money back from the patient\'s advance, with a reason. Owner or admin only (or someone the owner allowed).'],
     ]} />
     <Steps>{[
       <>Open <b>Patients</b>, find the patient, and tap <Btn>Record payment</Btn>. Everything due is listed and ticked; the doctor&rsquo;s treatments not invoiced yet are listed unticked.</>,

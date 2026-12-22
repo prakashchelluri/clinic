@@ -160,7 +160,7 @@ export function BookForm({ session, arriveEarly, onDone, initialPatient, noCheck
     },
     onError: (e: any) => setErr(e instanceof ApiError ? e.body : { code: e.message }),
   });
-  const addAnyway = async () => { if (await ask({ title: 'This time is full', body: `Add ${newName || 'this patient'} as one extra? Only one extra is allowed in an hour; it goes over the places set for ${fmtTime(session.startTime)}.`, confirmLabel: 'Add anyway', cancelLabel: 'Leave it' })) book.mutate({ overbook: true }); };
+  const addAnyway = async () => { if (await ask({ title: 'This time is full', body: `Add ${newName || 'this patient'} as one extra? Only one extra is allowed in an hour; it goes over the places set for ${fmtTime(session.startTime)}.`, confirmLabel: 'Add anyway' })) book.mutate({ overbook: true }); };
   // The patient already has a visit: move that one to this time instead of booking (also the way out when it is on this same day)
   const moveHere = useMutation({
     mutationFn: () => patch(`/appointments/${err.id}`, { sessionId: session.id }),

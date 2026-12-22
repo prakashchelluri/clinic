@@ -82,16 +82,18 @@ test('course: planned with a gap, booked one sitting at a time, confirmed a week
   const other = (await R('POST', '/patients', { fullName: 'Not Theirs', phone: '9848011202' })).body;
   assert.equal((await R('POST', '/followups/log', { kind: 'confirm_day', refId: s1.id, patientId: other.id, outcome: 'confirmed' })).status, 404);
 
-  // sitting 1 done: the plan books sitting 2 itself, 28 days after it (Sunday skipped), so it is not on the list to book
+  // sitting 1 done: the plan does not book sitting 2; the course falls due 28 days after it (indicative), so it is on the list to book
   assert.equal((await R('PATCH', `/procedure-sessions/${s1.id}`, { state: 'in_progress', consent: true })).status, 200);
   assert.equal((await R('PATCH', `/procedure-sessions/${s1.id}`, { state: 'completed' })).status, 200);
   const sDay = addDays(today(), 1); const due = addDays(sDay, 28);
-  assert.equal((await calls('procedures')).length, 0, 'booked by the plan, nothing left to book');
-  const byPlan = (await R('GET', `/procedure-sessions?from=${due}&to=${addDays(due, 1)}&active=1`)).body.find((x: any) => x.recommendationId === rec.id);
-  assert.ok(byPlan?.autoBooked); assert.equal(byPlan.sittingNo, 2);
+  assert.equal((await R('GET', `/procedure-sessions/${s1.id}`)).body.plan.dueOn, due, 'indicative date shown');
+  assert.equal((await R('GET', `/procedure-sessions?from=${due}&to=${addDays(due, 1)}&active=1`)).body.find((x: any) => x.recommendationId === rec.id), undefined, 'not booked by the plan');
+  assert.ok((await calls('procedures')).length >= 1, 'due and not booked: on the list to book');
   assert.equal((await msgs(s1.id)).filter((x) => x.status === 'pending').length, 0, 'no reminder for a sitting already done');
-  // the desk books sitting 2 on another date instead: the plan's one is cancelled first
-  assert.equal((await R('PATCH', `/procedure-sessions/${byPlan.id}`, { state: 'cancelled', reason: 'patient wants it sooner' })).status, 200);
+  // the desk books sitting 2 with the patient on that day, then the patient moves it: cancelled, the course stays to book
+  const byDesk = (await O('POST', '/procedure-sessions', { practitionerId: await drMain(O), recommendationId: rec.id, day: due, startTime: '10:00', minutes: 30, force: true })).body;
+  assert.equal(byDesk.sittingNo, 2); assert.equal(byDesk.autoBooked, false);
+  assert.equal((await R('PATCH', `/procedure-sessions/${byDesk.id}`, { state: 'cancelled', reason: 'patient wants it sooner' })).status, 200);
 
   // sitting 2 booked inside the week (at the desk): that is the week confirmation; missed drops its reminder and the course stays to book
   const s2 = (await O('POST', '/procedure-sessions', { practitionerId: await drMain(O), recommendationId: rec.id, day: addDays(today(), 5), startTime: '12:00', minutes: 30, force: true })).body;
