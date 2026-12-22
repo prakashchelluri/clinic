@@ -237,6 +237,7 @@ h1 { letter-spacing: -0.022em; }
   .stat { @apply flex items-start gap-3 !p-4; }
   .stat-ic { @apply grid h-10 w-10 shrink-0 place-items-center rounded-[10px] bg-paper-2 text-ink-2; }
   .stat-clay { @apply bg-clay-soft text-clay-ink; } .stat-sage { @apply bg-sage-soft text-sage; } .stat-amber { @apply bg-amber-soft text-amber; } .stat-rose { @apply bg-rose-soft text-rose; } .stat-sky { @apply bg-sky-soft text-sky; }
+  @media (max-width: 639px) { .stat { @apply gap-2.5 !p-3; } .stat-ic { @apply h-8 w-8; } .stat .stat-v { font-size: 18px; } }
   .stat-v { font-size: 24px; line-height: 1.25; font-weight: 600; letter-spacing: -0.02em; font-variant-numeric: tabular-nums; overflow-wrap: anywhere; }
   .stat-pill { @apply inline-flex rounded-[5px] bg-paper-2 px-1.5 py-px font-semibold text-ink-2; }
   .stat-pill-good { @apply bg-sage-soft text-sage; } .stat-pill-bad { @apply bg-rose-soft text-rose; } .stat-pill-warn { @apply bg-amber-soft text-amber; }

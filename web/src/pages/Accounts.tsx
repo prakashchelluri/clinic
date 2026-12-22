@@ -13,7 +13,7 @@ type Period = 'today' | 'month' | 'last' | 'pick';
 type Tab = 'sum' | 'days' | 'spend' | 'due' | 'loss' | 'gst';
 const SOURCES = [['consultation', 'Consultations', 'fees taken at check-in'], ['procedure', 'Procedures', 'treatments and price-list procedures'], ['pharmacy', 'Pharmacy', 'medicine sales, less returns'], ['other', 'Advances & other', 'advances not used yet, refunds from them, and anything not tied to a visit or a session']] as const;
 // one shade per source, told apart by lightness as well as colour; works in both themes
-const SHADE: Record<string, string> = { consultation: 'bg-muted', procedure: 'bg-clay', pharmacy: 'bg-line-2', other: 'bg-paper-2' };
+const SHADE: Record<string, string> = { consultation: 'bg-muted', procedure: 'bg-clay', pharmacy: 'bg-sage', other: 'bg-ink/25' };
 const MODES = [['cash', 'Cash'], ['upi', 'UPI'], ['card', 'Card'], ['other', 'EMI and other']] as const;
 
 const addDays = (d: string, n: number) => { const x = new Date(d + 'T00:00:00Z'); x.setUTCDate(x.getUTCDate() + n); return x.toISOString().slice(0, 10); };
