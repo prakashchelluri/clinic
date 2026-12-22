@@ -33,7 +33,7 @@ for (const [generic, names] of [
   ['azithromycin', 'azee,azithral,zithrox'], ['erythromycin', 'althrocin'], ['clarithromycin', 'claribid,crixan'], ['roxithromycin', 'roxid'],
   ['ciprofloxacin', 'ciplox,cifran'], ['ofloxacin', 'zanocin,zenflox,oflomac'], ['levofloxacin', 'loxof,levomac'], ['moxifloxacin', 'moxicip,moxigram'], ['nadifloxacin', 'nadoxin'],
   ['doxycycline', 'doxy,doxt,microdox'], ['minocycline', 'minoz'], ['lymecycline', 'tetralysal'],
-  ['isotretinoin', 'sotret,tretiva,acutret,isotroin'], ['acitretin', 'acitrin'], ['adapalene', 'adaferin,deriva'], ['tretinoin', 'retino'],
+  ['isotretinoin', 'sotret,tretiva,acutret,isotroin'], ['adapalene', 'adaferin,deriva'], ['tretinoin', 'retino'],
   ['fluconazole', 'forcan,zocon,syscan'], ['itraconazole', 'canditral,candiforce'], ['ketoconazole', 'nizral'], ['clotrimazole', 'candid'],
   ['lidocaine', 'xylocaine,lox'], ['lidocaine + prilocaine', 'prilox'],
   ['methotrexate', 'folitrax,imutrex'], ['ciclosporin', 'panimun,sandimmun'], ['atorvastatin', 'atorva,storvas'], ['warfarin', 'warf'], ['azathioprine', 'azoran'],
@@ -97,10 +97,14 @@ const medText = (m: Med) => `${m.name} ${m.generic ?? ''} ${m.allergyClass ?? ''
 /** What one line is, to spot the same medicine written twice: its generic, else its brand's, else the first word of its name. */
 const molecule = (m: Med) => (m.generic?.trim().toLowerCase() || brandGeneric(m.name) || words(m.name).find((w) => w.length >= 4) || m.name.toLowerCase());
 const KNOWN = [...Object.values(ALLERGY_CLASSES).flat(), ...PREGNANCY_AVOID, ...INTERACTIONS.flatMap(([a, b]) => [...a, ...b])];
+/** Common medicines written by their own name: nothing in them for the lists above, so typing one by hand is not "not checked". */
+const PLAIN = ['cetirizin', 'levocetirizin', 'fexofenadin', 'loratadin', 'desloratadin', 'bilastin', 'hydroxyzin', 'paracetamol', 'ivermectin', 'permethrin', 'minoxidil', 'prednisolon', 'methylprednisolon', 'betamethason', 'clobetasol', 'mometason', 'hydrocortison', 'tacrolimus', 'mupirocin', 'benzoyl', 'salicylic', 'terbinafin', 'pantoprazol', 'omeprazol'];
 /** Whether the check knows what is in a line: a generic, a drug group, "no drug to check", or a name it recognises. */
-export const canCheck = (m: Med) => !!(m.generic?.trim() || m.allergyClass?.trim() || m.noAllergyGroup || brandGeneric(m.name) || starts(m.name, KNOWN));
-/** An allergy is written down, and it is not "None", "NKDA" or "No known allergies". */
-export const hasAllergy = (allergies: string | null | undefined) => String(allergies ?? '').split(/[,;]/).some((x) => !/^\W*(none|nil|no|na|n\/a|nkd?a|no known( drug)? allerg(y|ies))?\W*$/i.test(x.trim()));
+export const canCheck = (m: Med) => !!(m.generic?.trim() || m.allergyClass?.trim() || m.noAllergyGroup || brandGeneric(m.name) || starts(m.name, KNOWN) || starts(m.name, PLAIN));
+/** Allergies no medicine can clash with. Food stays in: egg, milk, soya and nut oils are in some medicines. */
+const NOT_A_DRUG = /^(house ?)?(dust|dust mites?|mites?|pollens?|pets?|cats?|dogs?|animal|dander|smoke|cold|sunlight|perfumes?)( mites?| allergy| dander| hair)?$/i;
+/** An allergy is written down that a medicine could matter to: not "None", "NKDA", "No known allergies", nor dust and pollen alone. */
+export const hasAllergy = (allergies: string | null | undefined) => String(allergies ?? '').split(/[,;]/).some((x) => !/^\W*(none|nil|no|na|n\/a|nkd?a|no known( drug)? allerg(y|ies))?\W*$/i.test(x.trim()) && !NOT_A_DRUG.test(x.trim()));
 /** The prescription as the check reads it, the same on the pad and on the server: each line with what the medicine list says of it, and
  *  the generic kept on the saved line when the list has none now. */
 export const rxMeds = (lines: { name: string; medicineId?: string | null }[], catalog: any[], saved: any[] = []): Med[] => lines.map((i) => {

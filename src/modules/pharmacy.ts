@@ -111,7 +111,7 @@ export function pharmacyRoutes(app: FastifyInstance) {
     const meds = await tx.select().from(medicine).where(eq(medicine.tenantId, t)).orderBy(asc(medicine.name));
     const bs = await tx.select().from(stockBatch).where(and(eq(stockBatch.tenantId, t), gt(stockBatch.qty, 0), gte(stockBatch.expiry, day))).orderBy(asc(stockBatch.expiry), asc(stockBatch.createdAt));
     return meds.map((m) => { const mine = bs.filter((b) => b.medicineId === m.id);
-      return { id: m.id, name: m.name, generic: m.generic, strength: m.strength, barcode: m.barcode, active: m.active, form: m.form, packSize: m.packSize, mrpPaise: m.mrpPaise, gstBp: m.gstBp, scheduleClass: m.scheduleClass, onHand: mine.reduce((n, b) => n + b.qty, 0),
+      return { id: m.id, name: m.name, generic: m.generic, allergyClass: m.allergyClass, noAllergyGroup: m.noAllergyGroup, strength: m.strength, barcode: m.barcode, active: m.active, form: m.form, packSize: m.packSize, mrpPaise: m.mrpPaise, gstBp: m.gstBp, scheduleClass: m.scheduleClass, onHand: mine.reduce((n, b) => n + b.qty, 0),
         batches: mine.map((b) => ({ id: b.id, batchNo: b.batchNo, expiry: b.expiry, qty: b.qty, mrpPaise: b.mrpPaise || m.mrpPaise })) }; });
   });
 

@@ -75,3 +75,13 @@ test('dose by weight: rounds down, respects the maximum, and syrups count in bot
   assert.equal(qtyFor({ dose: '10 ml', frequency: '1-1-1', durationDays: 5 }, { form: 'syrup' }), 1, 'bottle size unknown');
   assert.equal(qtyFor({ dose: '10 ml', frequency: '1-1-1', durationDays: 5 }), 1);
 });
+
+test('dust or pollen alone asks nothing; a common medicine typed by its own name is not "not checked"', async () => {
+  const { rxProblems } = await import('../src/lib/rxSafety.js');
+  const n = (allergies: string, name: string) => rxProblems([{ name }], { name: 'Asha', allergies }).length;
+  assert.equal(n('Dust, pollen', 'Glowvita lotion'), 0);
+  assert.equal(n('Dust, Penicillin', 'Glowvita lotion'), 1);
+  assert.equal(n('Egg', 'Glowvita lotion'), 1);
+  assert.equal(n('Penicillin', 'Cetirizine 10 mg'), 0);
+  assert.equal(n('Penicillin', 'Moxikind CV 625'), 1);
+});

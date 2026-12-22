@@ -10,6 +10,7 @@ import { docPaper, headHtml, pageHtml, signHtml } from '../paperHtml';
 import { Chip, Drawer, Icon, Modal, Tabs, Skeleton, money, toast, MoneyInput, toPaise, NumInput, ask, fmtDate, usePageSearch, LoadError } from '../ui';
 import { Inventory, Failed, type InvTab } from './pharmacyStock';
 import { pollEvery } from '../live';
+import { rxProblems } from '../../../src/lib/rxSafety';
 import { EXPIRY_SOON_DAYS, expiresSoon, skippedBatch } from '../../../src/lib/stockRules';
 import { sameMedicine } from '../../../src/lib/sameMedicine';
 import { RegisterTab } from './pharmacyRegister';
@@ -331,6 +332,8 @@ function Counter({ sel, pick }: { sel: string | null; pick: (rx: string | null) 
               </div>
             ) : lines.map((l) => {
               const n = Number(l.qty) || 0; const done = l.rxItemId !== undefined && (l.left ?? 0) === 0; const short = l.rxItemId ? (l.left ?? 0) - n : 0; const b = l.batches.find((x) => x.id === l.batchId);
+              // what the doctor prescribed was checked at Finish; what the counter adds or swaps is checked here, against the same rules
+              const warn = n > 0 && allergies ? rxProblems([{ name: l.name, generic: l.med?.generic, allergyClass: l.med?.allergyClass, noAllergyGroup: l.med?.noAllergyGroup }], { name: 'The patient', allergies }).filter((w) => !l.rxItemId || l.swap || !/^Allergy not checked/.test(w.text)).map((w) => w.text) : [];
               const early = n > 0 ? skippedBatch(l.batches, l.batchId, today()) : null;
               const prescribedMed = l.rxItemId && !done && !l.swap && l.medicineId && l.onHand === 0 ? medList.find((m) => m.id === l.medicineId) : undefined;
               const brands = prescribedMed ? medList.filter((m) => m.id !== prescribedMed.id && m.active !== false && m.onHand > 0 && sameMedicine(prescribedMed, m)) : [];
@@ -350,6 +353,7 @@ function Counter({ sel, pick }: { sel: string | null; pick: (rx: string | null) 
                     <b className="text-right text-[13.5px]">{n > 0 ? money(lineAmount(l)) : '—'}</b>
                     {!l.rxItemId && canBill ? <button type="button" tabIndex={-1} className="grid h-7 w-7 place-items-center rounded-[6px] text-muted hover:bg-paper-2 hover:text-ink" aria-label={`Remove ${l.name}`} onClick={() => remove(l)}><Icon name="x" className="h-3.5 w-3.5" /></button> : <span />}
                   </div>
+                  {warn.map((w) => <div key={w} role="alert" className="mt-2 rounded-md bg-rose-soft px-2.5 py-1.5 text-xs font-semibold text-rose">{w}</div>)}
                   {early && <div className="mt-2 flex flex-wrap items-center gap-2 rounded-[6px] bg-amber-soft px-2.5 py-1.5 text-[12px] font-semibold text-[#6E4D10]">
                     <span className="flex-1">Batch {early.batchNo} expires earlier ({exp(early.expiry)}). Use it first.</span>
                     <button type="button" className="btn btn-sm" onClick={() => set(l.key, { batchId: early.id })}>Use batch {early.batchNo}</button>
