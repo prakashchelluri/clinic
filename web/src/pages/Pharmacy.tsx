@@ -7,8 +7,11 @@ import { showPaid } from '../paid';
 import { can } from '../App';
 import { openPrint } from '../printPreview';
 import { docPaper, headHtml, pageHtml, signHtml } from '../paperHtml';
-import { Chip, Drawer, Icon, Modal, Tabs, Skeleton, money, toast, MoneyInput, toPaise, NumInput, ask, fmtDate, usePageSearch } from '../ui';
-import { Inventory, type InvTab } from './pharmacyStock';
+import { Chip, Drawer, Icon, Modal, Tabs, Skeleton, money, toast, MoneyInput, toPaise, NumInput, ask, fmtDate, usePageSearch, LoadError } from '../ui';
+import { Inventory, Failed, type InvTab } from './pharmacyStock';
+import { pollEvery } from '../live';
+import { EXPIRY_SOON_DAYS, expiresSoon, skippedBatch } from '../../../src/lib/stockRules';
+import { sameMedicine } from '../../../src/lib/sameMedicine';
 import { RegisterTab } from './pharmacyRegister';
 import { DataTable, filterValue, type Col, type FilterDef } from '../table';
 import { IssueSupplies, ProcAskCard, QCard } from '../procIssue';
@@ -23,9 +26,8 @@ const packLabel = (m: { form?: string | null; packSize?: number } | null | undef
 /** One key per bill, made when the bill starts: a retry after a lost reply returns the same sale instead of a second one. */
 const newKey = () => (globalThis.crypto?.randomUUID?.() ?? `${Date.now()}-${Math.random().toString(36).slice(2)}`);
 /** The server's own words for the pharmacy guards (Schedule H, over-issue); everything else as usual. */
-const phErr = (e: any) => (['NEEDS_PRESCRIPTION', 'MORE_THAN_PRESCRIBED'].includes(e?.body?.code) && e.body.message ? e.body.message : errText(e));
-/** Near expiry: within 60 days of today. */
-const nearExpiry = (d?: string | null) => !!d && daysTo(d) <= 60;
+const phErr = (e: any) => (['NEEDS_PRESCRIPTION', 'MORE_THAN_PRESCRIBED', 'SUBSTITUTE_NOT_APPROVED'].includes(e?.body?.code) && e.body.message ? e.body.message : errText(e));
+const nearExpiry = (d?: string | null) => expiresSoon(d, today());
 const pref = (k: string, d: boolean) => { try { const v = localStorage.getItem(k); return v === null ? d : v === '1'; } catch { return d; } };
 const setPref = (k: string, v: boolean) => { try { localStorage.setItem(k, v ? '1' : '0'); } catch { /* private mode */ } };
 
@@ -58,14 +60,14 @@ export function Pharmacy() {
 
 /* ---------------- Counter: a queue, one wide bill, every step by keyboard ---------------- */
 
-type Line = { key: string; medicineId: string | null; name: string; rxItemId?: string; prescribed?: number; issued?: number; left?: number; how?: string; qty: string; batchId: string; reason: string; batches: any[]; onHand: number; mrpPaise: number; gstBp: number; med: any; overReason?: string; doctorQty?: number | null };
+type Line = { key: string; medicineId: string | null; name: string; rxItemId?: string; prescribed?: number; issued?: number; left?: number; how?: string; qty: string; batchId: string; reason: string; batches: any[]; onHand: number; mrpPaise: number; gstBp: number; med: any; overReason?: string; doctorQty?: number | null;
+  swap?: { was: Line; approvedBy: string } }; // another brand given for the prescribed one, with the doctor's approval
 type Bill = { rx: any | null; who: any; lines: Line[] };
 const EMPTY: Bill = { rx: null, who: null, lines: [] };
 const NO_ORX = { doctor: '', regNo: '', date: '' };
 
 const lineAmount = (l: Line) => { const b = l.batches.find((x) => x.id === l.batchId); return (Number(l.qty) || 0) * (b?.mrpPaise ?? l.mrpPaise); };
 const initials = (n: string) => n.split(/\s+/).filter(Boolean).slice(0, 2).map((w) => w[0]).join('').toUpperCase();
-const daysTo = (d: string) => Math.round((new Date(d + 'T00:00:00').getTime() - Date.now()) / 86400000);
 const formName = (f?: string | null) => (({ tab: 'Tablet', cap: 'Capsule' }) as Record<string, string>)[f ?? ''] ?? (f ? f[0].toUpperCase() + f.slice(1) : '');
 /** Schedule H, H1 and X: sold only on a prescription. */
 const isSched = (m: any) => ['H', 'H1', 'X'].includes(m?.scheduleClass ?? '');
@@ -86,7 +88,7 @@ function Counter({ sel, pick }: { sel: string | null; pick: (rx: string | null) 
   const { perms, cfg } = useOutletContext<any>(); const canBill = can(perms, 'pharmacy.bill');
   const [q] = usePageSearch('Search by name, phone or patient ID'); const [earlier, setEarlier] = useState(false);
   const term = q.trim().length >= 2 ? q.trim() : '';
-  const list = useQuery({ queryKey: ['pharmacy', 'counter', term], queryFn: () => get(`/pharmacy/counter${term ? `?q=${encodeURIComponent(term)}` : ''}`), refetchInterval: 15000 });
+  const list = useQuery({ queryKey: ['pharmacy', 'counter', term], queryFn: () => get(`/pharmacy/counter${term ? `?q=${encodeURIComponent(term)}` : ''}`), refetchInterval: pollEvery(15000) });
   const meds = useQuery({ queryKey: ['pharmacy', 'medicines'], queryFn: () => get('/pharmacy/medicines'), staleTime: 30_000 });
   const d = list.data; const procs: any[] = d?.procedures ?? [];
   const [find, setFind] = useState(''); const [at, setAt] = useState(0); // the Add a medicine box and its highlighted result
@@ -96,6 +98,8 @@ function Counter({ sel, pick }: { sel: string | null; pick: (rx: string | null) 
   const [paying, setPaying] = useState(false); const [last, setLast] = useState<any>(null); const [undo, setUndo] = useState(false); // last: the bill just saved
   const [billKey, setBillKey] = useState(newKey); // made when the bill starts, not per request
   const [parked, setParked] = useState<Bill | null>(null); // a walk-in bill set aside for a prescription
+  const [rxFail, setRxFail] = useState<string | null>(null); const [rxTry, setRxTry] = useState(0); // a prescription that would not load
+  const [asking, setAsking] = useState<{ key: string; medicineId: string; ok: boolean; doctor: string } | null>(null); // a brand change waiting for the doctor's approval
   const root = useRef<HTMLDivElement>(null); const addRef = useRef<HTMLInputElement>(null);
   const fresh = (b: Bill) => { setBill(b); setDiscount(''); setOrx(NO_ORX); setFind(''); setBillKey(newKey()); };
   const toAdd = () => setTimeout(() => addRef.current?.focus());
@@ -104,10 +108,10 @@ function Counter({ sel, pick }: { sel: string | null; pick: (rx: string | null) 
   useEffect(() => {
     if (!sel || sel === 'walkin') { if (sel === 'walkin') fresh(EMPTY); return; }
     if (bill.rx?.encounterId === sel) return;
-    let live = true; setLoading(true);
-    get(`/pharmacy/rx/${sel}`).then((rx: any) => { if (live) fresh({ rx, who: rx.patient, lines: rxToLines(rx) }); }, (e) => toast(errText(e), 'err')).finally(() => { if (live) setLoading(false); });
+    let live = true; setLoading(true); setRxFail(null);
+    get(`/pharmacy/rx/${sel}`).then((rx: any) => { if (live) fresh({ rx, who: rx.patient, lines: rxToLines(rx) }); }, (e) => { if (live) setRxFail(sel); toast(errText(e), 'err'); }).finally(() => { if (live) setLoading(false); });
     return () => { live = false; };
-  }, [sel]);
+  }, [sel, rxTry]);
 
   const choose = async (r: any) => {
     if (!canBill || r.encounterId === bill.rx?.encounterId) return;
@@ -134,6 +138,12 @@ function Counter({ sel, pick }: { sel: string | null; pick: (rx: string | null) 
     setFind(''); setAt(0); setLast(null);
   };
   const set = (key: string, patch: Partial<Line>) => setBill((b) => ({ ...b, lines: b.lines.map((l) => (l.key === key ? { ...l, ...patch } : l)) }));
+  /** Give another brand on a prescription line. The line keeps what was prescribed; "Back to" puts it as it was. */
+  const swapBrand = (l: Line, m: any, approvedBy: string) => {
+    const qty = Math.max(0, Math.min(l.left ?? 0, m.onHand - inBill(m.id)));
+    set(l.key, { medicineId: m.id, name: m.name, med: m, batches: m.batches, batchId: m.batches[0]?.id ?? '', onHand: m.onHand, mrpPaise: m.mrpPaise, gstBp: m.gstBp, qty: String(qty), reason: qty < (l.left ?? 0) ? 'Out of stock' : '', swap: { was: l, approvedBy } });
+    setAsking(null);
+  };
   const step = (l: Line, by: number) => set(l.key, { qty: String(Math.max(0, Math.min(l.onHand, (Number(l.qty) || 0) + by))) });
   const remove = (l: Line) => setBill((b) => ({ ...b, lines: b.lines.filter((x) => x.key !== l.key) }));
   const reset = () => { fresh(EMPTY); pick(null); };
@@ -173,10 +183,10 @@ function Counter({ sel, pick }: { sel: string | null; pick: (rx: string | null) 
   const medList: any[] = meds.data ?? [];
   const opts = useMemo(() => {
     const t = find.trim().toLowerCase(); if (!t) return [] as { m: any; alt?: boolean }[];
-    const hit = medList.filter((m) => m.name.toLowerCase().includes(t) || (m.generic ?? '').toLowerCase().includes(t))
+    const hit = medList.filter((m) => m.name.toLowerCase().includes(t) || (m.generic ?? '').toLowerCase().includes(t) || m.barcode?.toLowerCase() === t)
       .sort((a, b) => Number(b.name.toLowerCase().startsWith(t)) - Number(a.name.toLowerCase().startsWith(t))).slice(0, 8);
     const out: { m: any; alt?: boolean }[] = [];
-    for (const m of hit) { out.push({ m }); if (m.onHand <= 0 && m.generic) for (const a of medList) if (a.onHand > 0 && a.form === m.form && (a.generic ?? '').toLowerCase() === m.generic.toLowerCase() && !hit.includes(a)) out.push({ m: a, alt: true }); }
+    for (const m of hit) { out.push({ m }); if (m.onHand <= 0) for (const a of medList) if (a.onHand > 0 && !hit.includes(a) && sameMedicine(m, a)) out.push({ m: a, alt: true }); }
     return out;
   }, [find, meds.data]);
   useEffect(() => { document.getElementById(`med-opt-${at}`)?.scrollIntoView({ block: 'nearest' }); }, [at]);
@@ -185,7 +195,13 @@ function Counter({ sel, pick }: { sel: string | null; pick: (rx: string | null) 
   const addKey = (e: React.KeyboardEvent<HTMLInputElement>) => {
     if (e.key === 'ArrowDown' || e.key === 'ArrowUp') { e.preventDefault(); const down = e.key === 'ArrowDown';
       if (opts.length) setAt((i) => Math.max(0, Math.min(opts.length - 1, i + (down ? 1 : -1)))); else { const els = qtyEls(); (down ? els[0] : els[els.length - 1])?.focus(); } }
-    else if (e.key === 'Enter' && opts[at]) { e.preventDefault(); addMed(opts[at].m); }
+    else if (e.key === 'Enter') {
+      // a scanner types the number and presses Enter: that pack goes on the bill at once, and the box is ready for the next
+      const v = e.currentTarget.value.trim(); const scanned = v ? medList.find((m) => m.barcode === v) : undefined;
+      if (scanned) { e.preventDefault(); addMed(scanned); setFind(''); }
+      else if (/^\d{8,14}$/.test(v)) { e.preventDefault(); if (meds.data) { toast('No medicine has this barcode', 'info'); setFind(''); } }
+      else if (opts[at]) { e.preventDefault(); addMed(opts[at].m); }
+    }
     else if (e.key === 'Escape' && find) { e.preventDefault(); setFind(''); }
   };
   const qtyKey = (l: Line) => (e: React.KeyboardEvent<HTMLInputElement>) => {
@@ -233,7 +249,8 @@ function Counter({ sel, pick }: { sel: string | null; pick: (rx: string | null) 
             <span className="grid h-7 w-7 shrink-0 place-items-center rounded-[6px] bg-paper-2 text-ink-2"><Icon name="plus" className="h-3.5 w-3.5" /></span>
             <span className="flex-1"><b className="block text-[13.5px] font-semibold">Walk-in sale</b><small className="block text-[12px] text-muted">No prescription from us</small></span><kbd className="kbd">F4</kbd>
           </button>
-          {list.isLoading ? <div className="p-2.5"><Skeleton rows={3} /></div> : term ? <>
+          {list.data && <Failed q={list} what="the prescription list" />}
+          {list.isLoading ? <div className="p-2.5"><Skeleton rows={3} /></div> : !d ? <Failed q={list} what="the prescription list" /> : term ? <>
             {head('Found', (d?.found ?? []).length)}
             {(d?.found ?? []).length === 0 ? <div className="px-2.5 py-2 text-[12.5px] text-muted">No prescription in the last 30 days matches.</div> : d.found.map((r: any) => row(r, `${fmtDate(r.day)} · ${r.opNumber} · ${r.doctor ?? ''}`))}
           </> : <>
@@ -261,6 +278,8 @@ function Counter({ sel, pick }: { sel: string | null; pick: (rx: string | null) 
               <WalkInPatient key={billKey} who={bill.who} setWho={(p) => setBill((b) => ({ ...b, who: p }))} />
             </>}
             {parked && <button type="button" className="w-full rounded-[8px] bg-amber-soft px-3 py-2 text-left text-[12.5px] text-[#6E4D10]" onClick={unpark}>A walk-in bill is set aside ({parked.lines.filter((l) => Number(l.qty) > 0).length} items). <b className="underline">Back to it</b></button>}
+            {rxFail && rxFail === sel && rx?.encounterId !== sel && <LoadError what="this prescription" onRetry={() => setRxTry((n) => n + 1)} />}
+            <Failed q={meds} what="the medicine list" />
             {allergies && <div className="flex items-center gap-2.5 rounded-[8px] bg-rose-soft px-3 py-2 text-[13.5px] text-rose" role="alert"><span className="grid h-5 w-5 shrink-0 place-items-center rounded-full bg-rose text-[12px] font-bold text-white">!</span><span><b>Allergic to {allergies}.</b> Check anything you add before you sell it.</span></div>}
             {rx?.bills?.length > 0 && <div className="text-xs text-muted">Already billed on this prescription: {rx.bills.map((b: any) => `${b.invoiceNo} (${money(b.totalPaise)})`).join(', ')}</div>}
             {needsRx && <div className="rounded-[8px] bg-amber-soft px-3 py-2.5">
@@ -274,12 +293,12 @@ function Counter({ sel, pick }: { sel: string | null; pick: (rx: string | null) 
             </div>}
             {canBill && <div className="relative">
               <Icon name="search" className="pointer-events-none absolute left-3.5 top-1/2 h-4 w-4 -translate-y-1/2 text-muted" />
-              <input ref={addRef} data-add className="input !min-h-[44px] !pl-10 !pr-14 text-[14.5px]" role="combobox" aria-label="Add a medicine" aria-expanded={!!find.trim()} aria-controls="med-opts" aria-autocomplete="list" aria-activedescendant={opts[at] ? `med-opt-${at}` : undefined}
-                autoComplete="off" placeholder="Add a medicine: type its name" value={find} onChange={(e) => { setFind(e.target.value); setAt(0); }} onKeyDown={addKey} onBlur={() => setFind('')} />
+              <input ref={addRef} data-add className="input !min-h-[44px] !pl-10 !pr-14 text-[14.5px]" role="combobox" aria-label="Add a medicine" aria-expanded={!!find.trim()} aria-controls={find.trim() ? 'med-opts' : undefined} aria-autocomplete="list" aria-activedescendant={opts[at] ? `med-opt-${at}` : undefined}
+                autoComplete="off" placeholder="Add a medicine: type its name or scan the pack" value={find} onChange={(e) => { setFind(e.target.value); setAt(0); }} onKeyDown={addKey} onBlur={() => setFind('')} />
               <kbd className="kbd pointer-events-none absolute right-3 top-1/2 -translate-y-1/2">{find ? 'Esc' : 'F2'}</kbd>
-              {find.trim() && <div id="med-opts" role="listbox" aria-label="Medicines" className="absolute inset-x-0 top-full z-20 mt-1 rounded-[10px] bg-surface p-1.5 shadow-[0_0_0_1px_rgba(9,9,11,.08),0_16px_36px_-12px_rgba(9,9,11,.22)]">
-                <div className="max-h-[340px] overflow-y-auto">
-                  {meds.isLoading ? <div className="p-3"><Skeleton rows={2} /></div> : opts.length === 0 ? <div className="px-3 py-3 text-[13px] text-muted">Not in the medicine list. Ask the owner to add it.</div> : opts.map(({ m, alt }, i) => {
+              {find.trim() && <div className="absolute inset-x-0 top-full z-20 mt-1 rounded-[10px] bg-surface p-1.5 shadow-[0_0_0_1px_rgba(9,9,11,.08),0_16px_36px_-12px_rgba(9,9,11,.22)]">
+                <div id="med-opts" role="listbox" aria-label="Medicines" className="max-h-[340px] overflow-y-auto">
+                  {meds.isLoading ? <div className="p-3"><Skeleton rows={2} /></div> : !meds.data ? <div className="px-3 py-3 text-[13px] text-muted">Couldn't load the medicine list. Press Esc and retry above.</div> : opts.length === 0 ? <div className="px-3 py-3 text-[13px] text-muted">{/^\d{8,14}$/.test(find.trim()) ? 'No medicine has this barcode' : 'Not in the medicine list. Ask the owner to add it.'}</div> : opts.map(({ m, alt }, i) => {
                     const left = m.onHand - inBill(m.id); const b = m.batches[0]; const own = lines.some((l) => l.rxItemId && l.medicineId === m.id);
                     return (
                       <div key={m.id + (alt ? ':alt' : '')} id={`med-opt-${i}`} role="option" aria-selected={i === at} aria-disabled={left <= 0} onMouseEnter={() => setAt(i)} onMouseDown={(e) => { e.preventDefault(); addMed(m); }}
@@ -312,11 +331,15 @@ function Counter({ sel, pick }: { sel: string | null; pick: (rx: string | null) 
               </div>
             ) : lines.map((l) => {
               const n = Number(l.qty) || 0; const done = l.rxItemId !== undefined && (l.left ?? 0) === 0; const short = l.rxItemId ? (l.left ?? 0) - n : 0; const b = l.batches.find((x) => x.id === l.batchId);
+              const early = n > 0 ? skippedBatch(l.batches, l.batchId, today()) : null;
+              const prescribedMed = l.rxItemId && !done && !l.swap && l.medicineId && l.onHand === 0 ? medList.find((m) => m.id === l.medicineId) : undefined;
+              const brands = prescribedMed ? medList.filter((m) => m.id !== prescribedMed.id && m.active !== false && m.onHand > 0 && sameMedicine(prescribedMed, m)) : [];
+              const ask1 = asking?.key === l.key ? brands.find((m) => m.id === asking!.medicineId) : undefined;
               return (
                 <div key={l.key} className={`border-b border-line/70 px-4 py-2.5 ${n === 0 && !done ? 'opacity-60' : ''}`}>
                   <div className={GRID}>
                     <span className="min-w-0"><span className="flex flex-wrap items-center gap-1.5"><b className="text-[13.5px] font-semibold leading-snug">{l.name}</b>{l.rxItemId && <Chip tone="clay">Prescribed</Chip>}{!l.rxItemId && isSched(l.med) && <Chip tone="amber">Prescription only</Chip>}
-                        {n > 0 && b && nearExpiry(b.expiry) && <span title="This batch expires within 60 days"><Chip tone="amber">Expires {exp(b.expiry)}</Chip></span>}</span>
+                        {n > 0 && b && nearExpiry(b.expiry) && <span title={`This batch expires within ${EXPIRY_SOON_DAYS} days`}><Chip tone="amber">Expires {exp(b.expiry)}</Chip></span>}</span>
                       <small className={`block truncate text-[12px] ${l.medicineId && l.onHand === 0 ? 'text-rose' : 'text-muted'}`}>{!l.medicineId ? 'Not in the medicine list' : l.onHand === 0 ? (can(perms, 'stock.read') ? <Link className="underline" to={`/inventory?tab=stock&item=${l.medicineId}`}>Out of stock · see in Inventory</Link> : 'Out of stock') : l.rxItemId ? [l.doctorQty && ['tab', 'cap'].includes(l.med?.form ?? '') ? `Doctor: ${l.doctorQty} = ${l.prescribed} ${packLabel(l.med, l.prescribed ?? 1)}` : `${l.prescribed} ${packLabel(l.med, l.prescribed ?? 1)} prescribed`, (l.issued ?? 0) > 0 ? `${l.issued} dispensed before` : null, b ? `Batch ${b.batchNo} · exp ${exp(b.expiry)}` : null, l.how].filter(Boolean).join(' · ') : b ? `Batch ${b.batchNo} · exp ${exp(b.expiry)}` : ''}</small></span>
                     {done ? <span><Chip tone="sage">Dispensed</Chip></span> : <span className="flex w-fit items-center rounded-[6px] shadow-[var(--ring)]">
                       <button type="button" tabIndex={-1} className="grid h-8 w-8 place-items-center text-[16px] font-bold text-ink-2 hover:bg-paper-2 disabled:opacity-40" aria-label={`One less ${l.name}`} disabled={!l.medicineId || !canBill || n === 0} onClick={() => step(l, -1)}>−</button>
@@ -327,6 +350,20 @@ function Counter({ sel, pick }: { sel: string | null; pick: (rx: string | null) 
                     <b className="text-right text-[13.5px]">{n > 0 ? money(lineAmount(l)) : '—'}</b>
                     {!l.rxItemId && canBill ? <button type="button" tabIndex={-1} className="grid h-7 w-7 place-items-center rounded-[6px] text-muted hover:bg-paper-2 hover:text-ink" aria-label={`Remove ${l.name}`} onClick={() => remove(l)}><Icon name="x" className="h-3.5 w-3.5" /></button> : <span />}
                   </div>
+                  {early && <div className="mt-2 flex flex-wrap items-center gap-2 rounded-[6px] bg-amber-soft px-2.5 py-1.5 text-[12px] font-semibold text-[#6E4D10]">
+                    <span className="flex-1">Batch {early.batchNo} expires earlier ({exp(early.expiry)}). Use it first.</span>
+                    <button type="button" className="btn btn-sm" onClick={() => set(l.key, { batchId: early.id })}>Use batch {early.batchNo}</button>
+                  </div>}
+                  {l.swap && <div className="mt-2 flex flex-wrap items-center gap-2 text-[12px] text-muted"><span>In place of {l.swap.was.name} · approved by {l.swap.approvedBy}</span><button type="button" className="underline" onClick={() => set(l.key, { ...l.swap!.was, swap: undefined })}>Back to {l.swap.was.name}</button></div>}
+                  {brands.length > 0 && canBill && <div className="mt-2 space-y-2 rounded-[6px] bg-amber-soft px-2.5 py-2 text-[12px] text-[#6E4D10]">
+                    <div className="flex flex-wrap items-center gap-2"><b>Same medicine in stock:</b>{brands.map((m) => <button key={m.id} type="button" className="btn btn-sm" aria-pressed={ask1?.id === m.id} onClick={() => setAsking({ key: l.key, medicineId: m.id, ok: false, doctor: '' })}>{m.name}{m.strength ? ` ${m.strength}` : ''} · {m.onHand} left · {money(m.mrpPaise)}</button>)}</div>
+                    {ask1 && <div className="flex flex-wrap items-center gap-2">
+                      <label className="flex items-center gap-1.5 font-semibold"><input type="checkbox" className="accent-clay h-4 w-4" checked={asking!.ok} onChange={(e) => setAsking({ ...asking!, ok: e.target.checked })} />Doctor approved this change</label>
+                      <input aria-label="Doctor who approved the change" className="input !min-h-0 !w-auto flex-1 !py-1 !text-xs" maxLength={100} placeholder="Doctor's name" value={asking!.doctor} onChange={(e) => setAsking({ ...asking!, doctor: e.target.value })} />
+                      <button type="button" className="btn btn-sm btn-primary" disabled={!asking!.ok || asking!.doctor.trim().length < 2} onClick={() => swapBrand(l, ask1, asking!.doctor.trim())}>Give {ask1.name}</button>
+                      <button type="button" className="underline" onClick={() => setAsking(null)}>Cancel</button>
+                    </div>}
+                  </div>}
                   {overBy(l) > 0 && <div className="mt-2 flex flex-wrap items-center gap-2 rounded-[6px] bg-amber-soft px-2.5 py-1.5">
                     <span className="text-[12px] font-semibold text-[#6E4D10]">{overBy(l)} more than prescribed. Reason?</span>
                     <input aria-label={`Why more ${l.name} than prescribed`} className={`input !min-h-0 !w-auto flex-1 !py-1 !text-xs ${(l.overReason ?? '').trim().length < 3 ? '!border-amber' : ''}`} maxLength={120} placeholder="e.g. doctor phoned, course extended" value={l.overReason ?? ''} onChange={(e) => set(l.key, { overReason: e.target.value })} />
@@ -364,7 +401,7 @@ function Counter({ sel, pick }: { sel: string | null; pick: (rx: string | null) 
       {paying && <PayDialog total={total} patient={who} saleKey={billKey} upiId={cfg?.tenant?.settings?.upiId ?? cfg?.tenant?.settings?.pharmacy?.upiId ?? null} payee={cfg?.tenant?.name ?? ''} onClose={() => setPaying(false)} build={() => ({
         ...(who.id ? { patientId: who.id } : who.walkIn ? { walkIn: { fullName: who.fullName.trim(), phone: who.phone } } : { newPatient: { fullName: who.fullName.trim(), phone: who.phone, ageYears: who.ageYears ? Number(who.ageYears) : undefined } }),
         encounterId: rx?.encounterId, discountPaise: disc, outsideRx: needsRx ? { doctor: orx.doctor.trim(), regNo: orx.regNo.trim(), date: orx.date } : undefined,
-        items: issuing.map((l) => ({ medicineId: l.medicineId!, qty: Number(l.qty), batchId: l.batchId || undefined, prescriptionItemId: l.rxItemId, overReason: overBy(l) > 0 ? l.overReason?.trim() : undefined })),
+        items: issuing.map((l) => ({ medicineId: l.medicineId!, qty: Number(l.qty), batchId: l.batchId || undefined, prescriptionItemId: l.rxItemId, overReason: overBy(l) > 0 ? l.overReason?.trim() : undefined, substituteApprovedBy: l.swap?.approvedBy })),
         notIssued: rxLines.filter((l) => (l.left ?? 0) > (Number(l.qty) || 0)).map((l) => ({ prescriptionItemId: l.rxItemId!, reason: l.reason || null })),
       })} onDone={(s, change) => { setPaying(false); setLast({ ...s, change, bill, discount, orx }); reset(); toAdd(); }} />}
       {undo && last && <VoidDialog sale={last} onClose={() => setUndo(false)} onDone={() => {
@@ -404,7 +441,7 @@ function VoidDialog({ sale, onClose, onDone }: { sale: any; onClose: () => void;
  */
 function WalkInPatient({ who, setWho }: { who: any; setWho: (p: any) => void }) {
   // starts from the bill's customer (a bill set aside comes back as it was)
-  const [mode, setMode] = useState<'walkin' | 'existing' | 'new'>(who?.id || who?.find ? 'existing' : who && !who.walkIn ? 'new' : 'walkin'); const [find, setFind] = useState('');
+  const [mode, setMode] = useState<'walkin' | 'existing' | 'new'>(who?.id || who?.find ? 'existing' : who && !who.walkIn ? 'new' : 'walkin'); const [find, setFind] = useState(''); const [hi, setHi] = useState(0);
   const [f, setF] = useState({ fullName: who?.id ? '' : who?.fullName ?? '', phone: who?.id ? '' : who?.phone ?? '', ageYears: who?.ageYears && !who.id ? String(who.ageYears) : '' });
   const pts = useQuery({ queryKey: ['palette', find], queryFn: () => get(`/patients?q=${encodeURIComponent(find)}`), enabled: mode === 'existing' && !who?.id && find.trim().length >= 2 });
   // the bill always knows what is typed so far; the counter says what is still missing
@@ -416,9 +453,14 @@ function WalkInPatient({ who, setWho }: { who: any; setWho: (p: any) => void }) 
     <div className="flex flex-wrap items-center gap-2">
       <div className="flex gap-1.5" role="group" aria-label="Customer">{([['walkin', 'Walk-in (no profile)'], ['existing', 'Our patient'], ['new', 'New patient']] as const).map(([k, l]) => <button key={k} type="button" aria-pressed={mode === k} className={`toggle-opt justify-center ${mode === k ? 'on' : ''}`} onClick={() => setMode(k)}>{l}</button>)}</div>
       {mode === 'existing' ? <div className="relative min-w-[220px] flex-1">
-        <input className="input" data-walk-name aria-label="Find patient" placeholder="Name, phone or patient ID" autoComplete="off" value={find} onChange={(e) => setFind(e.target.value)} onKeyDown={(e) => { if (e.key === 'Enter' && found[0]) { e.preventDefault(); setWho(found[0]); } }} />
-        {find.trim().length >= 2 && !pts.isLoading && <div className="absolute inset-x-0 top-full z-20 mt-1 rounded-[10px] bg-surface p-1.5 shadow-[0_0_0_1px_rgba(9,9,11,.08),0_16px_36px_-12px_rgba(9,9,11,.22)]">
-          {found.length === 0 ? <div className="px-3 py-2 text-[13px] text-muted">No patient matches.</div> : found.map((p: any, i: number) => <button key={p.id} type="button" className={`flex w-full items-center gap-2 rounded-[8px] px-3 py-2 text-left text-sm hover:bg-paper-2 ${i === 0 ? 'bg-clay-soft' : ''}`} onClick={() => setWho(p)}><span className="flex-1 truncate">{p.fullName}</span><span className="text-xs text-muted">{p.patientNo} · {p.phone ?? ''}</span></button>)}
+        <input className="input" data-walk-name role="combobox" aria-label="Find patient" aria-expanded={find.trim().length >= 2} aria-controls={find.trim().length >= 2 ? 'pt-opts' : undefined} aria-autocomplete="list" aria-activedescendant={found[hi] ? `pt-opt-${hi}` : undefined}
+          placeholder="Name, phone or patient ID" autoComplete="off" value={find} onChange={(e) => { setFind(e.target.value); setHi(0); }} onKeyDown={(e) => {
+            if ((e.key === 'ArrowDown' || e.key === 'ArrowUp') && found.length) { e.preventDefault(); setHi((i) => Math.max(0, Math.min(found.length - 1, i + (e.key === 'ArrowDown' ? 1 : -1)))); }
+            else if (e.key === 'Enter' && found[hi]) { e.preventDefault(); setWho(found[hi]); }
+            else if (e.key === 'Escape' && find) { e.preventDefault(); setFind(''); }
+          }} />
+        {find.trim().length >= 2 && !pts.isLoading && <div id="pt-opts" role="listbox" aria-label="Patients" className="absolute inset-x-0 top-full z-20 mt-1 rounded-[10px] bg-surface p-1.5 shadow-[0_0_0_1px_rgba(9,9,11,.08),0_16px_36px_-12px_rgba(9,9,11,.22)]">
+          {!pts.data ? <Failed q={pts} what="patients" /> : found.length === 0 ? <div className="px-3 py-2 text-[13px] text-muted">No patient matches.</div> : found.map((p: any, i: number) => <button key={p.id} id={`pt-opt-${i}`} role="option" aria-selected={i === hi} type="button" className={`flex w-full items-center gap-2 rounded-[8px] px-3 py-2 text-left text-sm hover:bg-paper-2 ${i === hi ? 'bg-clay-soft' : ''}`} onClick={() => setWho(p)}><span className="flex-1 truncate">{p.fullName}</span><span className="text-xs text-muted">{p.patientNo} · {p.phone ?? ''}</span></button>)}
         </div>}
       </div> : <>
         <input className="input min-w-[160px] flex-[1.2]" data-walk-name aria-label="Customer name" aria-required placeholder="Customer name *" maxLength={100} autoComplete="off" value={f.fullName} onChange={(e) => setF({ ...f, fullName: e.target.value })} />
@@ -514,7 +556,7 @@ function Bills({ sel, pick, onIssue }: { sel: string | null; pick: (id: string |
   const span = range === 'today' ? [today(), today()] : range === 'yesterday' ? [minusDays(today(), 1), minusDays(today(), 1)] : range === 'week' ? [minusDays(today(), 6), today()] : [from, to];
   const bad = span[0] > span[1];
   const setDate = (k: 'from' | 'to', v: string) => v && setSp((p) => { const n = new URLSearchParams(p); n.set(k, v); n.delete('p'); return n; }, { replace: true });
-  const list = useQuery({ queryKey: ['pharmacy', 'bills', span[0], span[1], q], queryFn: () => get(`/pharmacy/bills?from=${span[0]}&to=${span[1]}${q.trim() ? `&q=${encodeURIComponent(q.trim())}` : ''}`), enabled: !bad });
+  const list = useQuery({ queryKey: ['pharmacy', 'bills', span[0], span[1], q], queryFn: () => get(`/pharmacy/bills?from=${span[0]}&to=${span[1]}${q.trim() ? `&q=${encodeURIComponent(q.trim())}` : ''}`), enabled: !bad, refetchInterval: pollEvery(60_000) });
   const t = list.data?.totals; const rows: any[] = list.data?.rows ?? [];
   const columns: Col<any>[] = [
     { key: 'bill', label: 'Bill', fixed: true, sort: (r) => r.invoiceNo, csv: (r) => r.invoiceNo, cell: (r) => <span className="whitespace-nowrap font-bold">{r.invoiceNo}</span> },
@@ -531,7 +573,7 @@ function Bills({ sel, pick, onIssue }: { sel: string | null; pick: (id: string |
           ['Bought outside', `${list.data.rx.notBought} of ${list.data.rx.total}`, 'prescriptions · for the doctor to know']].map(([l, v, s]) => <div key={l} className="min-w-[150px] flex-1 border-l border-line px-4 py-2.5 first:border-l-0"><div className="text-[12px] font-medium text-muted">{l}</div><div className="text-[17px] font-semibold tracking-tight">{v}</div>{s && <div className="text-[11.5px] text-muted">{s}</div>}</div>)}
       </div>}
       <DataTable id="pharmacy-bills" exportName={`pharmacy-bills-${span[0]}-to-${span[1]}`} rows={rows} rowKey={(r) => r.id} columns={columns}
-            loading={list.isLoading} onRow={(r) => pick(r.id)} selected={sel} sort={{ key: 'time', dir: -1 }}
+            loading={list.isLoading} label="Bills" error={bad ? undefined : list.error} onRetry={() => list.refetch()} onRow={(r) => pick(r.id)} selected={sel} sort={{ key: 'time', dir: -1 }}
             search={{ placeholder: 'Find a bill: number, patient or phone' }} filters={[RANGE, PAID]}
             empty={{ title: bad ? 'Check the dates' : 'No bills in this range', hint: bad ? '“From” is after “to”.' : undefined }}
             toolbar={range === 'custom' && <span className="inline-flex items-center gap-1.5 text-[12.5px] text-muted">
@@ -559,7 +601,7 @@ function BillDetail({ id, onClose, onIssue }: { id: string; onClose: () => void;
     onSuccess: (r: any) => { toast(`Refunded ${money(r.refundPaise)} · slip ${r.creditNoteNo}`); done(); }, onError: (e) => toast(errText(e), 'err') });
   const cancel = useMutation({ mutationFn: (why: string) => post(`/pharmacy/sale/${id}/cancel`, { reason: why, method: m, reference: m === 'cash' ? undefined : ref.trim() || undefined }),
     onSuccess: (r: any) => { toast(`Bill cancelled · refunded ${money(r.refundPaise)} · slip ${r.creditNoteNo}`); done(); }, onError: (e) => toast(errText(e), 'err') });
-  if (q.isLoading || !s) return <Drawer title="Bill" onClose={onClose} width="max-w-xl"><Skeleton rows={4} /></Drawer>;
+  if (!s) return <Drawer title="Bill" onClose={onClose} width="max-w-xl">{q.isError ? <Failed q={q} what="this bill" /> : <Skeleton rows={4} />}</Drawer>;
   const orx = s.items.find((l: any) => l.outsideRx)?.outsideRx;
   const tooMuch = lines.some((l) => l.qty > back[l.line]);
   const problem = !lines.length ? 'Enter how many come back.' : tooMuch ? 'More than was sold on this bill.' : reason.trim().length < 3 ? 'Give a reason.' : m !== 'cash' && ref.trim().length < 4 ? 'Enter the refund reference.' : '';
@@ -571,7 +613,7 @@ function BillDetail({ id, onClose, onIssue }: { id: string; onClose: () => void;
       </div>
       <div className="text-xs text-muted">{new Date(s.createdAt).toLocaleString('en-IN', { dateStyle: 'medium', timeStyle: 'short', timeZone: 'Asia/Kolkata' })} · {s.doctor ? `Rx ${s.doctor}` : orx ? `Prescription from ${orx.doctor} (Reg. no. ${orx.regNo}), ${fmtDate(orx.date)}` : 'No prescription'}{s.patient.phone ? ` · ${s.patient.phone}` : ''} · {s.payments.map((p: any) => `${p.method.toUpperCase()} ${money(p.amountPaise)}${p.reference ? ` (${p.reference})` : ''}`).join(' + ')}</div>
       <div className="text-[13px]">
-        {s.items.map((l: any, i: number) => <div key={i} className="flex justify-between gap-3 border-b border-line/60 py-1.5"><span className="min-w-0"><span className="block truncate font-medium">{l.name}</span><small className="text-muted">{l.qty} × {money(l.mrpPaise)}{l.batchNo ? ` · Batch ${l.batchNo} · exp ${exp(l.expiry)}` : ''}</small></span><span className="shrink-0">{money(l.amountPaise)}</span></div>)}
+        {s.items.map((l: any, i: number) => <div key={i} className="flex justify-between gap-3 border-b border-line/60 py-1.5"><span className="min-w-0"><span className="block truncate font-medium">{l.name}</span><small className="text-muted">{l.qty} × {money(l.mrpPaise)}{l.batchNo ? ` · Batch ${l.batchNo} · exp ${exp(l.expiry)}` : ''}{l.substitute ? ` · in place of ${l.substitute.prescribed}, approved by ${l.substitute.approvedBy}` : ''}</small></span><span className="shrink-0">{money(l.amountPaise)}</span></div>)}
         {s.discountPaise > 0 && <div className="flex justify-between pt-1.5 text-muted"><span>Discount</span><span>− {money(s.discountPaise)}</span></div>}
         <div className="flex justify-between pt-1.5 text-[15px] font-semibold"><span>Total</span><span>{money(s.totalPaise)}</span></div>
       </div>

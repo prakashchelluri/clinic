@@ -49,7 +49,7 @@ export function RegisterTab({ clinic, licence }: { clinic: string; licence?: str
   return (
     <div className="space-y-3">
       {noRx > 0 && <div className="rounded-[10px] bg-amber-soft px-3.5 py-2 text-sm text-[#6E4D10]">{noRx} entr{noRx === 1 ? 'y was' : 'ies were'} sold without a prescription line (older bills, before the counter checked this). These drugs need one: check those bills.</div>}
-      <DataTable id="schedule-register" rows={rows.map((r, i) => ({ ...r, _k: i }))} rowKey={(r: any) => String(r._k)} columns={COLUMNS} loading={q.isLoading} exportable={false}
+      <DataTable id="schedule-register" rows={rows.map((r, i) => ({ ...r, _k: i }))} rowKey={(r: any) => String(r._k)} columns={COLUMNS} loading={q.isLoading} exportable={false} label="Schedule H register" error={bad ? undefined : q.error} onRetry={() => q.refetch()}
         sort={{ key: '0', dir: -1 }} filters={[RANGE, SCHED]} search={{ placeholder: 'Find in the register: patient, medicine or bill', text: (r: any) => [r.patient, r.patientNo, r.medicine, r.invoiceNo, r.batchNo] }}
         empty={{ title: bad ? 'Check the dates' : 'Nothing sold in this period', hint: bad ? '“From” is after “to”.' : "Medicines marked Schedule H, H1 or X appear here by themselves when they are billed. Set a medicine's schedule in Inventory › Stock." }}
         toolbar={<>
