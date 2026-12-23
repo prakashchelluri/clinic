@@ -167,14 +167,14 @@ html[data-theme="dark"] .fd-pc:hover { filter: brightness(1.12); }
 .fd-k-done, .fd-k-tests, .fd-k-late, .fd-k-noshow, .fd-k-cancelled { background: var(--s); }
 .fd-k-cancelled { color: var(--color-muted); }
 .fd-k-cancelled .truncate { text-decoration: line-through; }
-/* here and waiting: a line round it; next in line is bold */
-.fd-k-waiting, .fd-k-intake, .fd-k-next { box-shadow: inset 0 0 0 1.5px var(--d); }
+/* here and waiting: a line round it, one line shared with the neighbour (its own right and bottom border, a shadow over the ones before it); next in line is bold */
+.fd-pc:is(.fd-k-waiting, .fd-k-intake, .fd-k-next, .fd-k-doctor) { position: relative; z-index: 1; border-color: var(--d); box-shadow: -1px 0 0 var(--d), 0 -1px 0 var(--d), -1px -1px 0 var(--d); }
 .fd-k-next { font-weight: 700; }
 /* with the doctor: the only solid block */
 .fd-k-doctor { background: var(--d); color: #fff; font-weight: 600; }
 /* a room booked for something other than a procedure (meeting, cleaning …): pale, a door icon */
 .fd-k-room { background: var(--s); }
-.fd-pc.sel { box-shadow: inset 0 0 0 2px var(--color-ink); }
+.fd-pc.fd-pc.sel { box-shadow: inset 0 0 0 2px var(--color-ink); }
 
 /* where a patient is, as an icon: on the block, in the key and in the list */
 .fd-st { flex: none; width: 16px; height: 16px; }

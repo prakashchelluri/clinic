@@ -25,14 +25,11 @@ test('an hour: free places, then one extra for staff allowed to add it, then ful
   assert.equal(placeOf(1, true, 2), 'extra'); assert.equal(placeOf(0, true, 2), 'full'); // a visit type that takes two places
 });
 
-test('an hour with no doctor says what happens next', () => {
+test('an hour with no doctor: a time only when the doctor comes back that day', () => {
   const work: [number, number][] = [[m('10:00'), m('13:00')], [m('16:00'), m('20:00')]];
-  assert.equal(awayText(work, m('13:00'), m('12:00')).title, 'Back at 4 pm');
-  assert.equal(awayText(work, m('09:00'), m('08:00')).title, 'In from 10 am');
-  assert.deepEqual(awayText([[m('10:00'), m('14:00')]], m('16:00'), m('17:00')), { icon: 'finished', title: 'Finished for the day', sub: 'Was in till 2 pm' });
-  assert.equal(awayText([[m('10:00'), m('14:00')]], m('16:00'), m('11:00')).title, 'Finishes at 2 pm'); // still here: not "finished"
-  assert.equal(awayText([[m('10:00'), m('14:00')]], m('16:00'), -1).title, 'Finishes at 2 pm'); // tomorrow
-  assert.equal(awayText([[m('10:00'), m('14:00')], [m('15:00'), m('15:45')]], m('14:00'), m('11:00')).title, 'Back at 3 pm'); // a procedure brings the doctor back
-  assert.equal(awayText([], m('10:00'), m('11:00')).title, 'Off today');
-  assert.equal(awayText([], m('10:00'), -1).title, 'Day off');
+  assert.equal(awayText(work, m('13:00')), 'Until 4 pm');
+  assert.equal(awayText(work, m('09:00')), 'Until 10 am');
+  assert.equal(awayText([[m('10:00'), m('14:00')]], m('16:00')), ''); // the evening after a morning clinic
+  assert.equal(awayText([[m('10:00'), m('14:00')], [m('15:00'), m('15:45')]], m('14:00')), 'Until 3 pm'); // a procedure brings the doctor back
+  assert.equal(awayText([], m('10:00')), 'All day');
 });

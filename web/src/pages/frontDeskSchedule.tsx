@@ -280,8 +280,8 @@ export function DaySchedule({ today, visitsToday, doctors, rooms, selectedId, ki
   // hours in a row with no doctor are one block, said once: when they are back, or that they are done. 0 = covered by the block above
   const awayRows = new Map(cols.map((c) => { const m = new Map<number, number>(); let top = -1; rows.forEach((r, i) => { if (folded.has(r)) return; if (!isAway(c, r)) { top = -1; return; } if (top < 0 || brk(i).length) { top = i; m.set(i, 1); } else { m.set(top, m.get(top)! + 1); m.set(i, 0); } }); return [c.key, m] as const; }));
   const awayCell = (c: Col, i: number) => { const n = awayRows.get(c.key)!.get(i)!; if (!n) return null; const r = rows[i];
-    const a = awayText(workOf(c), toMin(r.start), c.day < today ? Infinity : c.day > today ? -1 : nowM); const why = c.ws.find((w) => w.startTime === r.start && shutW(w))?.reductions[0].note;
-    return <div key={c.key + r.start} className={`fd-hc fd-tone fd-away ${n > 1 ? 'tall' : ''} ${i === nowRow && c.day === today ? 'now' : ''}`} style={{ ...c.tone, gridRow: n > 1 ? `span ${n}` : undefined }}><div><DuoIcon name={a.icon} className="" /><p><b>{a.title}</b><small>{why ?? a.sub}</small></p></div></div>; };
+    const why = c.ws.find((w) => w.startTime === r.start && shutW(w))?.reductions[0].note; const sub = why && why !== 'Away' ? why : awayText(workOf(c), toMin(r.start));
+    return <div key={c.key + r.start} className={`fd-hc fd-tone fd-away ${n > 1 ? 'tall' : ''} ${i === nowRow && c.day === today ? 'now' : ''}`} style={{ ...c.tone, gridRow: n > 1 ? `span ${n}` : undefined }}><div><DuoIcon name="away" className="" /><p><b>Unavailable</b>{sub && <small>{sub}</small>}</p></div></div>; };
   return sheet(<>
       <div>
         <div className="fd-hgrid" style={{ gridTemplateColumns: `88px repeat(${cols.length}, minmax(0, 1fr))` }}>

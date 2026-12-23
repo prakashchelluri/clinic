@@ -223,8 +223,8 @@ export function visitRoutes(app: FastifyInstance) {
       if (visits.some((x) => x.v.status === 'in_consult' && x.v.practitionerId === id)) return 'In consultation';
       if (inProc.some((p) => p.d === id)) return 'In procedure';
       const b = blocksNow.find((x) => x.practitionerId === id && ['leave', 'other', 'break'].includes(x.kind));
-      if (b) return b.kind === 'break' ? 'On break' : 'Away';
-      return windows.some((w) => w.practitionerId === id && w.startTime <= now && w.endTime > now) ? 'Free' : 'Not in';
+      if (b) return b.kind === 'break' ? 'On break' : 'Unavailable';
+      return windows.some((w) => w.practitionerId === id && w.startTime <= now && w.endTime > now) ? 'Free' : 'Unavailable';
     };
     return {
       day,
