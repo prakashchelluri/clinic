@@ -5,26 +5,31 @@ import { useNavigate, useOutletContext } from 'react-router';
 import { can } from '../App';
 import { ProcedureDrawer } from '../procDrawer';
 import { get, patch, qc, errText, ApiError } from '../api';
-import { fmtTime, slotText, Floating, cap, Icon, LoadError, Segmented, Skeleton, TableScroll, Tabs, ask, toast } from '../ui';
+import { fmtTime, slotText, Floating, cap, DuoIcon, Icon, initials, InTopBar, LoadError, Segmented, Skeleton, TableScroll, Tabs, ask, toast } from '../ui';
 import { pollEvery } from '../live';
 import { Stale } from '../stale';
 import { told } from '../apptDrawer';
 import { RoomBooking } from '../roomBooking';
-import { spanLabel, freeCount, placeOf, placeText } from '../calFree';
+import { awayText, spanLabel, freeCount, placeOf, placeText } from '../calFree';
 
 export type Kind = 'booked' | 'late' | 'waiting' | 'intake' | 'doctor' | 'tests' | 'done' | 'noshow' | 'cancelled';
 const LABEL: Record<Kind, string> = { booked: 'Booked, not here yet', late: 'No-show', waiting: 'Waiting', intake: 'With the junior doctor', doctor: 'With the doctor', tests: 'Completed · tests & procedures pending', done: 'Completed', noshow: 'No-show', cancelled: 'Cancelled' };
 const SITTING: Record<string, Kind> = { confirmed: 'booked', in_progress: 'doctor', completed: 'done', missed: 'noshow' };
+/** Where a patient is, as an icon and its colour; a booked patient has none */
+const MARK: Partial<Record<Kind, [icon: string, tone: string]>> = { waiting: ['clock', 'wait'], intake: ['clock', 'wait'], doctor: ['stetho', ''], tests: ['check', 'done'], done: ['check', 'done'], late: ['userX', 'miss'], noshow: ['userX', 'miss'], cancelled: ['x', 'gone'] };
+const Mark = ({ k }: { k: Kind }) => { const m = MARK[k]; return m ? <Icon name={m[0]} className={`fd-st size-4 ${m[1]}`} /> : null; };
 /** The key doubles as a filter: each entry and the cards it stands for. Pick one or more; none picked shows everyone. */
-const KEY: { id: string; label: string; sw?: string; match: (c: { k: Kind; proc?: boolean; warn?: boolean; next?: boolean }) => boolean }[] = [
-  { id: 'here', label: 'Arrived', sw: 'fd-k-waiting', match: (c) => ['waiting', 'intake'].includes(c.k) || !!c.next },
-  { id: 'doctor', label: 'With doctor', sw: 'fd-k-doctor', match: (c) => c.k === 'doctor' },
-  { id: 'booked', label: 'Booked', sw: 'fd-k-booked', match: (c) => c.k === 'booked' },
-  { id: 'done', label: 'Completed', sw: 'fd-k-done', match: (c) => c.k === 'done' || c.k === 'tests' },
-  { id: 'missed', label: 'No-show', sw: 'fd-k-noshow', match: (c) => c.k === 'late' || c.k === 'noshow' },
+const KEY: { id: string; label: string; k?: Kind; match: (c: { k: Kind; proc?: boolean; warn?: boolean; next?: boolean }) => boolean }[] = [
+  { id: 'here', label: 'Arrived', k: 'waiting', match: (c) => ['waiting', 'intake'].includes(c.k) || !!c.next },
+  { id: 'doctor', label: 'With doctor', k: 'doctor', match: (c) => c.k === 'doctor' },
+  { id: 'booked', label: 'Booked (no icon)', match: (c) => c.k === 'booked' },
+  { id: 'done', label: 'Completed', k: 'done', match: (c) => c.k === 'done' || c.k === 'tests' },
+  { id: 'missed', label: 'No-show', k: 'noshow', match: (c) => c.k === 'late' || c.k === 'noshow' },
   { id: 'proc', label: 'Procedure', match: (c) => !!c.proc },
   { id: 'pending', label: 'Tests or procedures pending', match: (c) => !!c.warn },
 ];
+/** Each doctor's own colour, strong and light, by their place in the clinic's list, so hiding one never recolours another and everyone sees the same; .fd-tone makes the rest from these two */
+const DOC_TONE = [['#1D6FB8', '#D3E7FA'], ['#8B3FB5', '#EBD8F7'], ['#0F766E', '#CDEFEC'], ['#8A6100', '#F8E8BE'], ['#55700F', '#E6EFC2'], ['#B8470F', '#FDDFCD']];
 const toMin = (t: string) => { const [h, m] = t.split(':').map(Number); return h * 60 + m; };
 const hhmm = (iso: string) => { const d = new Date(iso); return `${String(d.getHours()).padStart(2, '0')}:${String(d.getMinutes()).padStart(2, '0')}`; };
 const shift = (day: string, n: number) => { const d = new Date(day + 'T00:00:00'); d.setDate(d.getDate() + n); return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`; };
@@ -39,14 +44,14 @@ function useShown(): [Record<string, any>, (k: string, on: boolean | string) => 
   return [s, (k, on) => { const n = { ...s, [k]: on }; setS(n); try { localStorage.setItem('fd.cals', JSON.stringify(n)); } catch { /* storage blocked */ } }];
 }
 
-type ChipP = { id: string; k: Kind; next?: boolean; tok?: string; name: string; tag: string; who: string; warn?: boolean; sel?: boolean; proc?: boolean; /** the procedure's name, after the patient */ sub?: string; /** more for the tooltip: the service, the time and room */ info?: string; /** a procedure's part of the hour: where it starts and how much it takes, 0–1 */ at?: [number, number]; /** a room booked for something else (meeting, cleaning …) */ book?: boolean; onClick: () => void; drag?: (e: DragEvent) => void };
-type Col = { key: string; head: React.ReactNode; day: string; ws: any[]; /** null: that day's check-ins are not loaded, the bookings carry the status */ visits: any[] | null; sits: any[]; room?: boolean; tech?: boolean; /** a room column's bookings that are not procedures */ books?: any[] };
+type ChipP = { id: string; k: Kind; next?: boolean; tok?: string; name: string; tag: string; who: string; warn?: boolean; sel?: boolean; proc?: boolean; /** the procedure's name, after the patient */ sub?: string; /** more for the tooltip: the service, the time and room */ info?: string; /** a procedure's part of the hour: where it starts and how much it takes, 0–1 */ at?: [number, number]; /** a room booked for something else (meeting, cleaning …) */ book?: boolean; /** the doctor's colour, where the column is not the doctor's (a room, a technician) */ tone?: React.CSSProperties; onClick: () => void; drag?: (e: DragEvent) => void };
+type Col = { key: string; /** whose hours these are; none for a room or a technician */ doc?: string; /** the round badge beside the name */ av?: React.ReactNode; /** the doctor's colour */ tone?: React.CSSProperties; head: React.ReactNode; day: string; ws: any[]; /** null: that day's check-ins are not loaded, the bookings carry the status */ visits: any[] | null; sits: any[]; room?: boolean; tech?: boolean; /** a room column's bookings that are not procedures */ books?: any[] };
 
 /** The one calendar on the Dashboard, for the desk and for doctors. Today is a column per doctor (and per room when asked for), Week is a column
  *  per day; both are the same grid, a row per booking hour, and `list` shows the same people as table rows under the same bar.
  *  Patients are booked into an hour, not a minute, and seen in the order they arrive. A name opens the side drawer, "+ Book" books that hour.
- *  Calm (v62): three colours only. Booked is white, here is light indigo, with the doctor is solid indigo; done, didn't come and cancelled are grey text.
- *  A procedure keeps its state's colour and adds a teal edge and a syringe. Hours already over fold into one line; later hours are one line each until opened. */
+ *  Look C: the colour says whose patient it is, the icon says where they are. Waiting has a line round it, with the doctor is solid, over (completed, no-show, cancelled) is paler.
+ *  A procedure adds a syringe. Hours already over fold into one line; later hours are one line each until opened. */
 export function DaySchedule({ today, visitsToday, doctors, rooms, selectedId, kindOf, nextIds, onVisit, onOpenAppt, onBook, canOverbook = false, tools, procsInDoc = false, list = false }: {
   today: string; visitsToday: any[]; doctors: any[]; rooms: any[]; selectedId: string | null; kindOf: (v: any) => Kind; nextIds: Set<string>;
   onVisit: (id: string, v: any) => void; onOpenAppt: (id: string) => void; onBook?: (w: any) => void; canOverbook?: boolean; tools?: React.ReactNode;
@@ -123,12 +128,12 @@ export function DaySchedule({ today, visitsToday, doctors, rooms, selectedId, ki
     <div className="fd-hkey" role="group" aria-label="Colour key: show only">
       {KEY.map((x) => { const on = keyF.has(x.id); return <button key={x.id} type="button" aria-pressed={on} className={`fd-key ${on ? 'on' : keyF.size ? 'off' : ''}`} title={on ? 'Showing these · tap to stop' : 'Show only these'}
         onClick={() => { const n = new Set(keyF); if (on) n.delete(x.id); else n.add(x.id); setKeyF(n); }}>
-        {x.sw ? <i className={x.sw} /> : x.id === 'proc' ? <Icon name="syringe" className="fd-proc-ic h-3.5 w-3.5" /> : <span className="fd-warn">!</span>}{x.label}</button>; })}
+        {x.k ? <Mark k={x.k} /> : x.id === 'proc' ? <Icon name="syringe" className="fd-proc-ic h-4 w-4" /> : x.id === 'pending' ? <span className="fd-warn">!</span> : null}{x.label}</button>; })}
       {keyF.size > 0 && <button type="button" className="fd-key clear" onClick={() => setKeyF(new Set())}>Show all</button>}
     </div>);
   let docTabs: React.ReactNode = null; // set below once the week is loaded
   const source = week ? range : cal; const stale = source.isError && !!source.data;
-  const sheet = (inner: React.ReactNode) => <div className="fd-sheet fd-sch overflow-hidden">{bar}{docTabs}
+  const sheet = (inner: React.ReactNode) => <div className="fd-sheet fd-sch overflow-clip"><InTopBar from={1366}>{bar}</InTopBar>{docTabs}
     {stale && <Stale className="m-2" onRetry={() => void source.refetch()} />}
     {!week && !isToday && other.isError && <LoadError what="who checked in that day" className="!py-2" onRetry={() => other.refetch()} />}
     {inner}
@@ -142,6 +147,8 @@ export function DaySchedule({ today, visitsToday, doctors, rooms, selectedId, ki
   const now = new Date(); const nowM = now.getHours() * 60 + now.getMinutes();
   const gone = (d: string, end: string) => d < today || (d === today && toMin(end) <= nowM);
   const onDocs = doctors.filter((d) => docOn(d.id)); const docIds = new Set(onDocs.map((d) => d.id)); const onRooms = rooms.filter((r) => roomOn(r.id));
+  const order: any[] = cfg?.practitioners ?? doctors; // the clinic's whole list: a doctor's own calendar holds only them, and must still be in their colour
+  const toneOf = (id?: string | null) => { const i = order.findIndex((d) => d.id === id); return i < 0 ? undefined : { '--d': DOC_TONE[i % DOC_TONE.length][0], '--m0': DOC_TONE[i % DOC_TONE.length][1] } as React.CSSProperties; };
   const docNameOf = (id: string) => doctors.find((d) => d.id === id)?.name ?? '';
   const roomBooks = (D: any, id: string) => (D.blocks ?? []).filter((b: any) => b.roomId === id && !b.practitionerId);
   let cols: Col[]; let weekRoom: string | null = null; // Week on a room's tab: that room
@@ -151,19 +158,19 @@ export function DaySchedule({ today, visitsToday, doctors, rooms, selectedId, ki
     const wt = tabs.find((t) => t.id === weekDoc) ?? tabs[0]; weekRoom = wt?.room ? wt.id : null; const wIds = new Set(wt && !wt.room ? [wt.id] : []);
     if (tabs.length > 1) docTabs = <Tabs className="fd-wtabs" value={wt.id} onChange={setWeekDoc}
       options={tabs.map((t) => ({ value: t.id, label: t.name, count: days.reduce((n: number, D: any) => n + (t.room ? D.procedures.filter((p: any) => p.roomId === t.id).length + roomBooks(D, t.id).length : D.windows.filter((w: any) => w.practitionerId === t.id).reduce((m: number, w: any) => m + w.allocated, 0)), 0) }))} />;
-    cols = days.filter((D, i) => i < 6 || D.windows.length).map((D) => ({ key: D.day, day: D.day, room: !!wt?.room, // Sunday only when someone works it
+    cols = days.filter((D, i) => i < 6 || D.windows.length).map((D) => ({ key: D.day, day: D.day, room: !!wt?.room, doc: wt?.room ? undefined : wt?.id, tone: wt?.room ? undefined : toneOf(wt?.id), // Sunday only when someone works it
       head: <button type="button" className="text-left" title="Open this day" onClick={() => { setDay(D.day); setMode('day'); }}><b className={D.day === today ? 'text-clay' : ''}>{new Date(D.day + 'T00:00:00').toLocaleDateString('en-IN', { weekday: 'short', day: 'numeric' })}</b>{D.day === today && <span> Today</span>}</button>,
       ws: D.windows.filter((w: any) => wIds.has(w.practitionerId)), visits: D.day === today ? visitsToday.filter((v) => wIds.has(v.practitionerId)) : null,
       sits: D.procedures.filter((p: any) => wt?.room ? p.roomId === wt.id : procsInDoc && wIds.has(p.practitionerId)), books: wt?.room ? roomBooks(D, wt.id) : [] }));
   } else {
     const D = days[0]; const procs: any[] = D.procedures ?? []; const visits: any[] = isToday ? visitsToday : other.data?.visits ?? [];
     const roomCols: Col[] = [...onRooms, ...(onRooms.length && procs.some((p) => !p.roomId) ? [{ id: '__none', name: 'No room' }] : [])]
-      .map((r) => ({ key: r.id, room: true, day, head: <b>{r.name}</b>, ws: [], visits: [], sits: procs.filter((p) => (p.roomId ?? '__none') === r.id), books: roomBooks(D, r.id) }));
+      .map((r) => ({ key: r.id, room: true, day, av: <Icon name="door" className="h-4 w-4" />, head: <b>{r.name}</b>, ws: [], visits: [], sits: procs.filter((p) => (p.roomId ?? '__none') === r.id), books: roomBooks(D, r.id) }));
     const inRoomCol = new Set(roomCols.map((c) => c.key));
-    cols = [...onDocs.map((d): Col => ({ key: d.id, day, head: <b>{d.name}</b>, ws: D.windows.filter((w: any) => w.practitionerId === d.id), visits: visits.filter((v) => v.practitionerId === d.id),
+    cols = [...onDocs.map((d): Col => ({ key: d.id, doc: d.id, av: initials(d.name), tone: toneOf(d.id), day, head: <b>{d.name}</b>, ws: D.windows.filter((w: any) => w.practitionerId === d.id), visits: visits.filter((v) => v.practitionerId === d.id),
       sits: procsInDoc ? procs.filter((p) => p.practitionerId === d.id && !inRoomCol.has(p.roomId ?? '__none')) : [] })),
       // a technician gets a column on the days they have sessions, so those are never invisible
-      ...(cfg?.technicians ?? []).map((t: any): Col => ({ key: t.id, day, head: <b>{t.name}</b>, tech: true, ws: [], visits: [], sits: procsInDoc ? procs.filter((p) => p.practitionerId === t.id && !inRoomCol.has(p.roomId ?? '__none')) : [] })).filter((c: Col) => c.sits.length), ...roomCols];
+      ...(cfg?.technicians ?? []).map((t: any): Col => ({ key: t.id, av: initials(t.name), day, head: <b>{t.name}</b>, tech: true, ws: [], visits: [], sits: procsInDoc ? procs.filter((p) => p.practitionerId === t.id && !inRoomCol.has(p.roomId ?? '__none')) : [] })).filter((c: Col) => c.sits.length), ...roomCols];
   }
   if (!cols.length) return sheet(<div className="py-10 text-center text-muted">Pick a doctor or room in Show to see the {week ? 'week' : 'day'}.</div>);
 
@@ -206,7 +213,7 @@ export function DaySchedule({ today, visitsToday, doctors, rooms, selectedId, ki
   const inRow = (p: any, r: { start: string; end: string }) => (list ? rowOf(p.startTime) === r : p.startTime < r.end && p.endTime > r.start);
   const share = (p: any, r: { start: string; end: string }): [number, number] => { const a = toMin(r.start), len = toMin(r.end) - a || 60; const s = Math.max(toMin(p.startTime), a), e = Math.min(toMin(p.endTime), toMin(r.end));
     return [(s - a) / len, Math.max(0.15, (e - s) / len)]; };
-  const sitChip = (p: any, c: Col, r?: { start: string; end: string }): ChipP => { const base = SITTING[p.state] ?? 'booked'; const k: Kind = base === 'booked' && gone(c.day, rowOf(p.startTime)?.end ?? p.startTime) ? 'late' : base; return { id: p.id, k, proc: true, name: p.patient, sub: `${p.procedure ?? 'Procedure'} · ${slotText(p.startTime, p.endTime)}`, tag: '', info: [slotText(p.startTime, p.endTime), p.room].filter(Boolean).join(' · '), who: p.doctor ?? '', at: r && !list ? share(p, r) : undefined, onClick: () => setProcId(p.id) }; };
+  const sitChip = (p: any, c: Col, r?: { start: string; end: string }): ChipP => { const base = SITTING[p.state] ?? 'booked'; const k: Kind = base === 'booked' && gone(c.day, rowOf(p.startTime)?.end ?? p.startTime) ? 'late' : base; return { id: p.id, k, proc: true, tone: toneOf(p.practitionerId), name: p.patient, sub: `${p.procedure ?? 'Procedure'} · ${slotText(p.startTime, p.endTime)}`, tag: '', info: [slotText(p.startTime, p.endTime), p.room].filter(Boolean).join(' · '), who: p.doctor ?? '', at: r && !list ? share(p, r) : undefined, onClick: () => setProcId(p.id) }; };
   const bookChip = (b: any, c: Col, r?: { start: string; end: string }): ChipP => ({ id: b.id, k: 'booked', book: true, name: b.purpose ?? b.note ?? 'Booked', sub: b.patient ?? (b.purpose ? b.note : undefined) ?? undefined, tag: '', info: `${fmtTime(b.startTime)}–${fmtTime(b.endTime)}`, who: '', at: r && !list ? share(b, r) : undefined,
     onClick: () => setRoomAt({ at: { roomId: b.roomId, day: c.day, startTime: b.startTime, endTime: b.endTime }, booking: b }) });
   // the key as a filter: Procedure narrows to procedures; the statuses add up (Completed + Didn't come shows both)
@@ -218,7 +225,7 @@ export function DaySchedule({ today, visitsToday, doctors, rooms, selectedId, ki
     const booked: ChipP[] = wsAt.flatMap((w) => (w.appointments ?? []).filter((a: any) => !c.visits || (a.status !== 'arrived' && !c.visits.some((v) => v.appointmentId === a.id))).map((a: any) => apptChip(a, w, c.day))).sort((x, y) => Number(x.k === 'cancelled') - Number(y.k === 'cancelled'));
     const chips = [...(c.books ?? []).filter((b) => inRow(b, r)).map((b) => bookChip(b, c, r)), ...c.sits.filter((p) => inRow(p, r)).map((p) => sitChip(p, c, r)), ...here.map((v) => visitChip(v, c.day)), ...booked];
     const keyed = chips.filter(keyOk);
-    return { wsAt, chips: kindF === 'all' ? keyed : keyed.filter((x) => x.book ? kindF !== 'proc' : (kindF === 'proc') === !!x.proc) };
+    return { wsAt, n: chips.length, chips: kindF === 'all' ? keyed : keyed.filter((x) => x.book ? kindF !== 'proc' : (kindF === 'proc') === !!x.proc) };
   };
 
   if (list) {
@@ -233,7 +240,7 @@ export function DaySchedule({ today, visitsToday, doctors, rooms, selectedId, ki
             <td className="whitespace-nowrap text-muted">{hourLabel(p.r.start, p.r.end)}</td>
             <td><button type="button" className="text-left font-semibold hover:underline" >{p.name}</button>{p.tag && <span className="ml-2 text-xs text-muted">{p.tag}</span>}</td>
             <td>{p.who}</td>
-            <td className={`text-center ${p.k === 'cancelled' ? 'text-muted' : ''}`}><i className={`sw fd-k-${p.next ? 'next' : p.k}`} />{p.warn && <span className="fd-warn mr-1.5">!</span>}{p.next ? 'Next' : LABEL[p.k]}</td>
+            <td className={`text-center ${p.k === 'cancelled' ? 'text-muted' : ''}`}><span className="inline-flex items-center gap-1.5"><Mark k={p.k} />{p.warn && <span className="fd-warn">!</span>}{p.next ? 'Next' : LABEL[p.k]}</span></td>
           </tr>))}</tbody>
       </table></TableScroll>));
   }
@@ -249,51 +256,61 @@ export function DaySchedule({ today, visitsToday, doctors, rooms, selectedId, ki
   const anchor = nowRow >= 0 ? nowRow : rows.findIndex((r) => toMin(r.start) > nowM);
   // an empty later hour is never folded: it shows its + Book places like any other hour
   const compact = (i: number, r: { start: string; end: string }) => calm && anchor >= 0 && i > anchor + 2 && !opened.has(r.start) && chipsAt(r).some((y) => y.k !== 'cancelled');
-  const lineOf = (r: { start: string; end: string }, c: Col) => { const x = cell(c, r).chips.filter((y) => y.k !== 'cancelled'); const pr = x.filter((y) => y.proc).length; const b = x.length - pr; const w1 = kindF === 'proc' || c.room || gone(c.day, r.end) ? null : c.ws.find((w) => w.startTime === r.start && !(w.effectiveCapacity === 0 && w.reductions?.length));
-    return [b && `${b} booked`, pr && `${pr} procedure${pr === 1 ? '' : 's'}`, w1 && placeText(placeOf(w1.free, canOverbook), w1.free).replace('Full', 'full')].filter(Boolean).join(' · ') || (c.room || c.tech ? 'Free' : c.ws.some((w) => w.startTime === r.start) ? 'Full' : 'Not in'); };
+  // the doctor's own procedures that the column does not hold already: marked beside the OP places, and in an hour with no OP at all
+  const dayProcs = (c: Col): any[] => (c.doc ? days.find((D: any) => D.day === c.day)?.procedures ?? [] : []).filter((p: any) => p.practitionerId === c.doc);
+  const docSits = (c: Col, r: { start: string; end: string }): ChipP[] => (kindF === 'consult' ? [] : dayProcs(c).filter((p) => inRow(p, r) && !c.sits.includes(p)).map((p) => sitChip(p, c, r)).filter(keyOk));
+  /** when the doctor is in the clinic that day: hours not closed (leave, away) and procedures not missed */
+  const shutW = (w: any) => w.effectiveCapacity === 0 && !!w.reductions?.length;
+  const workOf = (c: Col): [number, number][] => [...c.ws.filter((w) => !shutW(w)), ...dayProcs(c).filter((p) => !['cancelled', 'missed'].includes(p.state))].map((x) => [toMin(x.startTime), toMin(x.endTime)]);
+  const isAway = (c: Col, r: { start: string; end: string }) => !!c.doc && !cell(c, r).n && !dayProcs(c).some((p) => inRow(p, r)) && !workOf(c).some(([s, e]) => s < toMin(r.end) && e > toMin(r.start));
+  const lineOf = (r: { start: string; end: string }, c: Col) => { const x = [...docSits(c, r), ...cell(c, r).chips].filter((y) => y.k !== 'cancelled'); const pr = x.filter((y) => y.proc).length; const b = x.length - pr; const w1 = kindF === 'proc' || c.room || gone(c.day, r.end) ? null : c.ws.find((w) => w.startTime === r.start && !(w.effectiveCapacity === 0 && w.reductions?.length));
+    return [b && `${b} booked`, pr && `${pr} procedure${pr === 1 ? '' : 's'}`, w1 && placeText(placeOf(w1.free, canOverbook), w1.free).replace('Full', 'full')].filter(Boolean).join(' · ') || (c.room || c.tech ? 'Free' : c.ws.some((w) => w.startTime === r.start) ? 'Full' : ''); };
   /** a room's hour: a line of time, each booking as wide as its time, the free time between them one + each; an overlap drops to a second line */
   const roomCell = (c: Col, r: { start: string; end: string }, key: string, nowC: string, chips: ChipP[]) => { const rid = week ? weekRoom : c.key; const canBook = !!onBook && cfg && rid !== '__none' && !gone(c.day, r.end);
                 const a0 = toMin(r.start), L = toMin(r.end) - a0 || 60; const lanes: number[] = [];
                 const placed = [...chips].sort((x, y) => (x.at?.[0] ?? 0) - (y.at?.[0] ?? 0)).map((x) => { const [st, n] = x.at ?? [0, 1]; let l = lanes.findIndex((e) => e <= st + 1e-6); if (l < 0) { l = lanes.length; lanes.push(0); } lanes[l] = st + n; return { x, l, st, n }; });
                 const gaps: [number, number][] = []; let cur = 0; for (const q of placed) { if (q.st - cur > 0.04) gaps.push([cur, q.st]); cur = Math.max(cur, q.st + q.n); } if (1 - cur > 0.04) gaps.push([cur, 1]);
                 const at = (f: number) => fmtM(Math.min(a0 + L, a0 + Math.round((f * L) / 5) * 5)); const nl = Math.max(1, lanes.length); const pos = (st: number, n: number, l = 0, all = false): React.CSSProperties => ({ left: `${st * 100}%`, width: `${n * 100}%`, top: all ? 0 : `${(l / nl) * 100}%`, height: all ? '100%' : `${100 / nl}%` });
-                return <div key={key} className={`fd-hc fd-room ${canBook ? 'open' : ''} ${nowC}`} style={{ minHeight: nl * 36 }}>
+                return <div key={key} className={`fd-hc fd-room fd-tone ${nowC}`} style={{ minHeight: nl * 44 }}>
                   {canBook && gaps.map(([g0, g1]) => <button key={g0} type="button" className="fd-pc fd-free" style={pos(g0, g1 - g0, 0, true)} aria-label={`Book ${at(g0)}–${at(g1)}`} onClick={() => setRoomAt({ at: { roomId: rid!, day: c.day, startTime: at(g0), endTime: at(g1) } })}><span aria-hidden>+</span><span className="fd-bk">Book</span></button>)}
                   {placed.map(({ x, l, st, n }) => <div key={x.id} style={pos(st, n, l)}><Chip {...x} at={undefined} /></div>)}</div>; }
   // a stretch inside the day that no doctor works (2–4 pm between 1–2 and 4–5): a labelled row instead of a silent skip
   const brk = (i: number) => { const p = rows[i - 1]; if (!p || folded.has(p) || !cols.some((c) => !c.room) || toMin(rows[i].start) - toMin(p.end) < 30) return [];
-    return [<div key={`b${p.end}`} className="fd-fold" style={{ gridColumn: '1 / -1', cursor: 'default' }}><span>Break / closed · {hourLabel(p.end, rows[i].start)}</span></div>]; };
+    return [<div key={`b${p.end}`} className="fd-break"><DuoIcon name="break" className="h-[22px] w-[22px]" />Break · {hourLabel(p.end, rows[i].start)}</div>]; };
+  // hours in a row with no doctor are one block, said once: when they are back, or that they are done. 0 = covered by the block above
+  const awayRows = new Map(cols.map((c) => { const m = new Map<number, number>(); let top = -1; rows.forEach((r, i) => { if (folded.has(r)) return; if (!isAway(c, r)) { top = -1; return; } if (top < 0 || brk(i).length) { top = i; m.set(i, 1); } else { m.set(top, m.get(top)! + 1); m.set(i, 0); } }); return [c.key, m] as const; }));
+  const awayCell = (c: Col, i: number) => { const n = awayRows.get(c.key)!.get(i)!; if (!n) return null; const r = rows[i];
+    const a = awayText(workOf(c), toMin(r.start), c.day < today ? Infinity : c.day > today ? -1 : nowM); const why = c.ws.find((w) => w.startTime === r.start && shutW(w))?.reductions[0].note;
+    return <div key={c.key + r.start} className={`fd-hc fd-tone fd-away ${n > 1 ? 'tall' : ''} ${i === nowRow && c.day === today ? 'now' : ''}`} style={{ ...c.tone, gridRow: n > 1 ? `span ${n}` : undefined }}><div><DuoIcon name={a.icon} className="" /><p><b>{a.title}</b><small>{why ?? a.sub}</small></p></div></div>; };
   return sheet(<>
       <div>
         <div className="fd-hgrid" style={{ gridTemplateColumns: `88px repeat(${cols.length}, minmax(0, 1fr))` }}>
-          {(week || cols.length > 1) && <><span className="fd-hh" />{cols.map((c) => { const open = !c.room && !week && cols.length > 1 && c.ws.length > 0; const free = open ? freeCount(c.ws, (end) => gone(c.day, end)) : 0; const booked = open ? c.ws.reduce((n: number, w: any) => n + (w.allocated ?? 0), 0) + (c.sits ?? []).filter((x: any) => x.state !== 'cancelled').length : 0; return <span key={c.key} className="fd-hh">{c.head}{open && <small className="fd-hcount">{booked} booked · {free} free</small>}</span>; })}</>}
+          {(week || cols.length > 1) && <><span className="fd-hh" />{cols.map((c) => { const open = !c.room && !week && cols.length > 1 && c.ws.length > 0; const free = open ? freeCount(c.ws, (end) => gone(c.day, end)) : 0; const booked = open ? c.ws.reduce((n: number, w: any) => n + (w.allocated ?? 0), 0) + (c.sits ?? []).filter((x: any) => x.state !== 'cancelled').length : 0; return <div key={c.key} className={`fd-hh ${week ? '' : 'fd-tone'}`} style={week ? undefined : c.tone}>{c.av && <i className="fd-av" aria-hidden>{c.av}</i>}<div>{c.head}{open && <small className="fd-hcount">{booked} booked · {free} free</small>}</div></div>; })}</>}
           {calm && folded.size > 0 && <button type="button" className="fd-fold" style={{ gridColumn: '1 / -1' }} onClick={() => setShowPast(true)}><span>Earlier today · {pastSum}</span><span className="text-clay">Show earlier hours ({folded.size}) <Icon name="chevR" className="inline h-3.5 w-3.5" /></span></button>}
           {calm && showPast && <button type="button" className="fd-fold" style={{ gridColumn: '1 / -1' }} onClick={() => setShowPast(false)}><span>Earlier today · {pastSum}</span><span className="text-clay">Hide</span></button>}
           {rows.map((r, i) => folded.has(r) ? null : compact(i, r) ? [
             ...brk(i),
             <span key={`t${r.start}`} className="fd-ht">{hourLabel(r.start, r.end)}</span>,
-            ...cols.map((c) => c.room ? roomCell(c, r, `c${c.key}${r.start}`, '', cell(c, r).chips) : <button key={`c${c.key}${r.start}`} type="button" className="fd-later" title="Open this hour" onClick={() => setOpened(new Set(opened).add(r.start))}>{lineOf(r, c)}</button>),
+            ...cols.map((c) => { if (c.room) return roomCell(c, r, `c${c.key}${r.start}`, '', cell(c, r).chips); if (awayRows.get(c.key)!.has(i)) return awayCell(c, i); const line = lineOf(r, c);
+              return <button key={`c${c.key}${r.start}`} type="button" className="fd-hc fd-tone text-left" style={c.tone} title="Open this hour" onClick={() => setOpened(new Set(opened).add(r.start))}>{line && <span className="fd-pc fd-later">{line}</span>}</button>; }),
           ] : [
             ...brk(i),
-            <span key={`t${r.start}`} className={`fd-ht ${i === nowRow ? 'now' : ''} ${!week && gone(day, r.end) ? 'past' : ''}`}>{hourLabel(r.start, r.end)}{i === nowRow && <small>Now</small>}</span>,
-            ...cols.map((c) => {
+            <span key={`t${r.start}`} className={`fd-ht ${i === nowRow ? 'now' : ''}`}>{hourLabel(r.start, r.end)}{i === nowRow && <small>Now</small>}</span>,
+            ...cols.map((c) => { if (awayRows.get(c.key)!.has(i)) return awayCell(c, i);
               const { wsAt, chips } = cell(c, r); const nowC = i === nowRow && c.day === today ? 'now' : ''; const key = c.key + r.start;
               const flow = (xs: ChipP[]) => (xs.some((x) => x.at) ? '' : 'flow'); // no procedure keeps to its quarter: patients sit side by side and the free place takes the rest of the line
-              const names = chips.length > 0 && <div className={`fd-hchips ${flow(chips)}`}>{chips.map((p) => <Chip key={p.id} {...p} />)}</div>;
+              const sits = docSits(c, r); const all = [...sits, ...chips]; // the doctor's procedures first (they never close the hour)
               if (c.room) return roomCell(c, r, key, nowC, chips);
-              if (!wsAt.length) return <div key={key} className={`fd-hc ${chips.length ? '' : 'off'} ${nowC}`}>{names || (c.ws.length || c.tech ? '' : 'Not in')}</div>;
+              if (!wsAt.length) return <div key={key} className={`fd-hc fd-tone ${all.length ? '' : 'off'} ${nowC}`} style={c.tone}>{all.length > 0 && <div className={`fd-hchips ${flow(all)}`}>{all.map((p) => <Chip key={p.id} {...p} />)}</div>}</div>;
               // "+ Book" and drop need one doctor's hour; two windows of the same doctor and hour (never meant to happen) book into the freer one
               const past = gone(c.day, r.end); const sameHour = wsAt.every((w) => w.practitionerId === wsAt[0].practitionerId && w.startTime === wsAt[0].startTime && w.endTime === wsAt[0].endTime);
               const one = wsAt.length === 1 || sameHour ? [...wsAt].sort((a, b) => b.free - a.free)[0] : null;
-              const shut = wsAt.every((w) => w.effectiveCapacity === 0 && w.reductions?.length);
+              const shut = wsAt.every(shutW);
               const canDrop = !!onBook && !!one && !past && !shut;
-              // the doctor's procedure sessions in this hour are marked beside the OP places (they never close the hour)
               const red = shut ? wsAt[0].reductions[0] : null;
-              const sits: ChipP[] = kindF === 'consult' ? [] : (days!.find((D: any) => D.day === c.day)?.procedures ?? []).filter((p: any) => inRow(p, r) && wsAt.some((w) => w.practitionerId === p.practitionerId) && !chips.some((x) => x.id === p.id)).map((p: any) => sitChip(p, c, r));
-              const all: ChipP[] = [...sits.filter(keyOk), ...chips];
               const open = showFree && kindF !== 'proc' && !shut && !past && !!one && !!onBook; const place = placeOf(one?.free ?? 0, canOverbook); const left = open ? placeText(place, one!.free) : '';
               return (
-                <div key={key} className={`fd-hc ${nowC} ${one && over === one.id ? 'drop' : ''} ${past && !all.length ? 'off' : ''}`}
+                <div key={key} style={c.tone} className={`fd-hc fd-tone ${nowC} ${one && over === one.id ? 'drop' : ''} ${past && !all.length ? 'off' : ''}`}
                   onDragOver={canDrop ? (e) => { if (e.dataTransfer.types.includes('application/x-appt')) { e.preventDefault(); setOver(one!.id); } } : undefined}
                   onDragLeave={() => setOver(null)} onDrop={canDrop ? (e) => drop(e, one) : undefined}>
                   {red && <span className="fd-hcap">{red.note ?? 'Closed'}</span>}
@@ -315,9 +332,9 @@ export function DaySchedule({ today, visitsToday, doctors, rooms, selectedId, ki
 const quarters = ([s, n]: [number, number]) => { const qs = Math.min(3, Math.floor(s * 4 + 0.01)); const qn = Math.max(1, Math.min(4 - qs, Math.round(n * 4)));
   return { '--qs': qs + 1, '--qn': qn, '--qo': `${s * 100}%`, '--qw': `${n * 100}%` } as React.CSSProperties; };
 
-function Chip({ k, next = false, tok, name, tag, who, warn = false, sel = false, onClick, drag, proc = false, sub, info, at, book = false }: ChipP) {
+function Chip({ k, next = false, tok, name, tag, who, warn = false, sel = false, onClick, drag, proc = false, sub, info, at, book = false, tone }: ChipP) {
   if (book) return <button type="button" className={`fd-pc fd-k-room ${at ? 'qtr' : ''}`} style={at ? quarters(at) : undefined} title={[name, sub, info, 'Room booking'].filter(Boolean).join(' · ')} onClick={onClick}>
     <Icon name="door" className="h-3.5 w-3.5 shrink-0 text-muted" /><span className="truncate">{name}{sub && <span className="fd-sub"> · {sub}</span>}</span></button>;
-  return <button type="button" className={`fd-pc fd-k-${k} ${next ? 'fd-k-next' : ''} ${proc ? 'proc' : ''} ${at ? 'qtr' : ''} ${sel ? 'sel' : ''}`} style={at ? quarters(at) : undefined} title={[name, sub, info, next ? 'Next' : LABEL[k], who, drag && 'drag to move'].filter(Boolean).join(' · ')} aria-pressed={sel} onClick={onClick} draggable={!!drag} onDragStart={drag}>
-    {tok && <span className="tk">{tok}</span>}{proc && <Icon name="syringe" className="fd-proc-ic h-3.5 w-3.5 shrink-0" />}<span className="truncate">{name}{sub && <span className="fd-sub"> · {sub}</span>}</span>{warn && <span className="warn" aria-label="Pending">!</span>}{tag && <span className="tg">{cap(tag)}</span>}</button>;
+  return <button type="button" className={`fd-pc fd-k-${k} ${next ? 'fd-k-next' : ''} ${tone ? 'fd-tone' : ''} ${at ? 'qtr' : ''} ${sel ? 'sel' : ''}`} style={{ ...tone, ...(at && quarters(at)) }} title={[name, sub, info, next ? 'Next' : LABEL[k], who, drag && 'drag to move'].filter(Boolean).join(' · ')} aria-pressed={sel} onClick={onClick} draggable={!!drag} onDragStart={drag}>
+    {tok && <span className="tk">{tok}</span>}{proc && <Icon name="syringe" className="fd-proc-ic h-3.5 w-3.5 shrink-0" />}<span className="truncate">{name}{sub && <span className="fd-sub"> · {sub}</span>}</span>{warn && <span className="warn" aria-label="Pending">!</span>}{tag && <span className="tg">{cap(tag)}</span>}<Mark k={k} />{k !== 'booked' && <span className="sr-only">, {LABEL[k]}</span>}</button>;
 }

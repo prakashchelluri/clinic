@@ -1,10 +1,10 @@
 import { Fragment, createContext, createElement, useContext, useEffect, useId, useLayoutEffect, useRef, useState, useSyncExternalStore, type ReactNode, type RefObject } from 'react';
 import { createPortal } from 'react-dom';
 import { useNavigate, useSearchParams } from 'react-router';
-import { LayoutList, Calendar, Users, List, BarChart3, LogOut, Plus, Printer, Phone, Check, CircleHelp, X, Undo2, ChevronUp, Search, Pill, Sparkles, User, Clock, DoorOpen, IndianRupee, Pencil, ChevronLeft, ChevronRight, MoreHorizontal, Filter as FilterIcon, FileDown, Moon, Home, Lock, Wallet, Bell, Settings, Menu, Repeat, Link as LinkIcon, Download, Copy, MessageCircle, Inbox, Globe, Stethoscope, ConciergeBell, Syringe, TestTubes, CalendarCheck, Package, type LucideIcon } from 'lucide-react';
+import { LayoutList, Calendar, Users, List, BarChart3, LogOut, Plus, Printer, Phone, Check, CircleHelp, X, Undo2, ChevronUp, Search, Pill, Sparkles, User, Clock, DoorOpen, IndianRupee, Pencil, ChevronLeft, ChevronRight, MoreHorizontal, Filter as FilterIcon, FileDown, Moon, Home, Lock, Wallet, Bell, Settings, Menu, Repeat, Link as LinkIcon, Download, Copy, MessageCircle, Inbox, Globe, Stethoscope, ConciergeBell, Syringe, TestTubes, CalendarCheck, Package, UserX, type LucideIcon } from 'lucide-react';
 
 /** The icon set: Lucide, one stroke weight everywhere. The names stay the app's own so pages did not change. */
-const LUCIDE: Record<string, LucideIcon> = { queue: LayoutList, calendar: Calendar, users: Users, list: List, chart: BarChart3, logout: LogOut, plus: Plus, print: Printer, phone: Phone, check: Check, help: CircleHelp, x: X, undo: Undo2, up: ChevronUp, search: Search, pill: Pill, spark: Sparkles, user: User, clock: Clock, door: DoorOpen, rupee: IndianRupee, edit: Pencil, chevL: ChevronLeft, chevR: ChevronRight, dots: MoreHorizontal, filter: FilterIcon, export: FileDown, moon: Moon, home: Home, lock: Lock, wallet: Wallet, bell: Bell, gear: Settings, menu: Menu, repeat: Repeat, link: LinkIcon, download: Download, copy: Copy, message: MessageCircle, inbox: Inbox, globe: Globe, stetho: Stethoscope, desk: ConciergeBell, syringe: Syringe, tubes: TestTubes, booked: CalendarCheck, box: Package };
+const LUCIDE: Record<string, LucideIcon> = { queue: LayoutList, calendar: Calendar, users: Users, list: List, chart: BarChart3, logout: LogOut, plus: Plus, print: Printer, phone: Phone, check: Check, help: CircleHelp, x: X, undo: Undo2, up: ChevronUp, search: Search, pill: Pill, spark: Sparkles, user: User, clock: Clock, door: DoorOpen, rupee: IndianRupee, edit: Pencil, chevL: ChevronLeft, chevR: ChevronRight, dots: MoreHorizontal, filter: FilterIcon, export: FileDown, moon: Moon, home: Home, lock: Lock, wallet: Wallet, bell: Bell, gear: Settings, menu: Menu, repeat: Repeat, link: LinkIcon, download: Download, copy: Copy, message: MessageCircle, inbox: Inbox, globe: Globe, stetho: Stethoscope, desk: ConciergeBell, syringe: Syringe, tubes: TestTubes, booked: CalendarCheck, box: Package, userX: UserX };
 
 /* ---------- Icons (inline, stroke) ---------- */
 const PATHS: Record<string, string> = {
@@ -59,6 +59,15 @@ export function Icon({ name, className = '' }: { name: keyof typeof PATHS | stri
   return (<svg className={/(^|\s)(h|w|size)-/.test(className) ? className : `h-4 w-4 ${className}`} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden><path d={PATHS[name] ?? ''} /></svg>);
 }
 
+/** Two-tone pictures for an empty state inside a screen (Phosphor Icons duotone, MIT licence): a soft shape under the line, both in the text colour */
+const DUO: Record<string, [soft: string, line: string]> = {
+  later: ['M216,128a88,88,0,1,1-88-88A88,88,0,0,1,216,128Z', 'M136,80v43.47l36.12,21.67a8,8,0,0,1-8.24,13.72l-40-24A8,8,0,0,1,120,128V80a8,8,0,0,1,16,0Zm88-24a8,8,0,0,0-8,8V82c-6.35-7.36-12.83-14.45-20.12-21.83a96,96,0,1,0-2,137.7,8,8,0,0,0-11-11.64A80,80,0,1,1,184.54,71.4C192.68,79.64,199.81,87.58,207,96H184a8,8,0,0,0,0,16h40a8,8,0,0,0,8-8V64A8,8,0,0,0,224,56Z'],
+  finished: ['M216,116.69V216H152V152H104v64H40V116.69l82.34-82.35a8,8,0,0,1,11.32,0Z', 'M240,208H224V136l2.34,2.34A8,8,0,0,0,237.66,127L139.31,28.68a16,16,0,0,0-22.62,0L18.34,127a8,8,0,0,0,11.32,11.31L32,136v72H16a8,8,0,0,0,0,16H240a8,8,0,0,0,0-16ZM48,120l80-80,80,80v88H160V152a8,8,0,0,0-8-8H104a8,8,0,0,0-8,8v56H48Zm96,88H112V160h32Z'],
+  off: ['M216,48V88H40V48a8,8,0,0,1,8-8H208A8,8,0,0,1,216,48Z', 'M208,32H184V24a8,8,0,0,0-16,0v8H88V24a8,8,0,0,0-16,0v8H48A16,16,0,0,0,32,48V208a16,16,0,0,0,16,16H208a16,16,0,0,0,16-16V48A16,16,0,0,0,208,32ZM72,48v8a8,8,0,0,0,16,0V48h80v8a8,8,0,0,0,16,0V48h24V80H48V48ZM208,208H48V96H208V208Zm-50.34-74.34L139.31,152l18.35,18.34a8,8,0,0,1-11.32,11.32L128,163.31l-18.34,18.35a8,8,0,0,1-11.32-11.32L116.69,152,98.34,133.66a8,8,0,0,1,11.32-11.32L128,140.69l18.34-18.35a8,8,0,0,1,11.32,11.32Z'],
+  break: ['M208,40V168H152S152,64,208,40Z', 'M72,88V40a8,8,0,0,1,16,0V88a8,8,0,0,1-16,0ZM216,40V224a8,8,0,0,1-16,0V176H152a8,8,0,0,1-8-8,268.75,268.75,0,0,1,7.22-56.88c9.78-40.49,28.32-67.63,53.63-78.47A8,8,0,0,1,216,40ZM200,53.9c-32.17,24.57-38.47,84.42-39.7,106.1H200ZM119.89,38.69a8,8,0,1,0-15.78,2.63L112,88.63a32,32,0,0,1-64,0l7.88-47.31a8,8,0,1,0-15.78-2.63l-8,48A8.17,8.17,0,0,0,32,88a48.07,48.07,0,0,0,40,47.32V224a8,8,0,0,0,16,0V135.32A48.07,48.07,0,0,0,128,88a8.17,8.17,0,0,0-.11-1.31Z'],
+};
+export const DuoIcon = ({ name, className = 'h-7 w-7' }: { name: string; className?: string }) => <svg className={`shrink-0 ${className}`} viewBox="0 0 256 256" fill="currentColor" aria-hidden><path d={DUO[name][0]} opacity=".2" /><path d={DUO[name][1]} /></svg>;
+
 /* ---------- Primitives ---------- */
 /** Back on a record's own header bar (a patient, a consultation): the screen you came from, else the list above it. */
 export function BackButton({ to }: { to: string }) {
@@ -74,10 +83,11 @@ export const Chip = ({ tone = '', children, className = '' }: { tone?: '' | 'cla
   <span className={`chip ${tone ? `chip-${tone}` : ''} ${className}`}>{capFirst(children)}</span>
 );
 
+/** "Dr. Second Doctor" reads SD: the title is not part of the initials */
+export const initials = (name: string) => name.replace(/^dr\b\.?\s*/i, '').split(/\s+/).filter((s) => /^\p{L}/u.test(s)).slice(0, 2).map((s) => s[0]?.toUpperCase()).join('');
 export function Avatar({ name, size = 'h-9 w-9 text-xs' }: { name: string; size?: string }) {
-  const initials = name.split(/\s+/).filter((s) => /^\p{L}/u.test(s)).slice(0, 2).map((s) => s[0]?.toUpperCase()).join('');
   // monochrome (Mendo): a grey disc with the initials; status, not colour, tells people apart
-  return <div className={`${size} shrink-0 rounded-full grid place-items-center bg-paper-2 font-bold text-ink`} style={{ boxShadow: 'var(--ring)' }}>{initials}</div>;
+  return <div className={`${size} shrink-0 rounded-full grid place-items-center bg-paper-2 font-bold text-ink`} style={{ boxShadow: 'var(--ring)' }}>{initials(name)}</div>;
 }
 
 /** The free middle of the app's top bar. A page puts its tabs (left) and its own controls (right) there, so they cost no row of their own.

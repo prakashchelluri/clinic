@@ -92,6 +92,9 @@
 .fd-sch-bar > .fd-sch-docs { display: flex; flex: 0 1 auto; min-width: 0; overflow-x: auto; align-items: center; gap: 6px; white-space: nowrap; }
 @container (max-width: 1059.98px) { .fd-sch-bar > .fd-sch-docs { display: none; } .fd-sch-date { padding: 0 4px; } }
 @media (max-width: 767.98px) { .fd-sch-bar { flex-wrap: wrap; } }
+/* in the top bar (1366 px and wider) it takes the free middle: no band of its own */
+.top-start:has(> .fd-sch-bar) { display: flex; flex: 1 1 0; align-items: center; }
+.top-start > .fd-sch-bar { flex: 1 1 0; min-width: 0; padding: 0; border: 0; }
 .fd-sch-date { position: relative; display: inline-flex; align-items: center; height: 32px; padding: 0 12px; border-radius: 999px; font-size: 14px; font-weight: 700; cursor: pointer; white-space: nowrap; border: 0; background: transparent; color: inherit; }
 .fd-sch-date:focus-visible { box-shadow: 0 0 0 2px var(--color-ink); }
 .fd-cal { display: inline-flex; align-items: center; gap: 6px; height: 30px; padding: 0 11px 0 8px; border-radius: 999px; font-size: 13px; font-weight: 600; color: var(--color-muted); box-shadow: inset 0 0 0 1px var(--color-line-2); }
@@ -99,135 +102,117 @@
 .fd-cal.on { color: var(--color-ink); box-shadow: inset 0 0 0 1.5px var(--color-nav-active, var(--color-ink)); }
 .fd-cal.on .tick { background: var(--color-nav-active, var(--color-ink)); box-shadow: none; }
 .fd-hgrid { display: grid; }
-.fd-hh { display: flex; flex-wrap: wrap; align-items: baseline; gap: 0 8px; padding: 10px 12px; font-size: 13px; border-left: 1px solid var(--color-line); }
-.fd-hh:first-child { border-left: 0; }
-.fd-hh b { font-weight: 700; }
+
+/* ---------- Look C (23 Dec 2026): a patient sits in their doctor's light colour and an icon says where they are. No grey fills, no status fills. ----------
+   A doctor has two colours, set where .fd-tone is used: --d (strong) and --m0 (light); the rest comes from them, in light and dark.
+   With none set it is nobody's (a technician, a room): indigo. */
+.fd-tone { --d: #4F46E5; --m0: #DFE1FC; --m: var(--m0);
+  --s: color-mix(in srgb, var(--m) 42%, var(--color-surface)); --l: color-mix(in srgb, var(--d) 30%, var(--color-surface)); --k: color-mix(in srgb, var(--d) 48%, var(--color-ink)); }
+html[data-theme="dark"] .fd-tone { --m: color-mix(in srgb, var(--d) 42%, var(--color-surface)); --l: color-mix(in srgb, var(--d) 60%, var(--color-surface)); --k: color-mix(in srgb, var(--m0) 80%, #fff); }
+:root { --fd-proc: #0D9488; }
+html[data-theme="dark"] { --fd-proc: #2DD4BF; }
+
+/* a column's name: a round badge in the doctor's colour, the name, what is booked and free */
+.fd-hh { display: flex; align-items: center; gap: 10px; min-width: 0; padding: 10px 12px; font-size: 14px; line-height: 18px; border-left: 1px solid var(--color-line); }
+.fd-hh:empty { border-left: 0; }
+.fd-hh > div { min-width: 0; }
+.fd-hh b { font-weight: 600; }
+.fd-hh.fd-tone b { color: var(--k); }
 .fd-hh span { font-size: 12px; color: var(--color-muted); }
-.fd-ht { display: flex; flex-direction: column; align-items: flex-end; justify-content: center; padding: 3px 10px; font-size: 12px; line-height: 15px; font-weight: 500; color: var(--color-muted); border-top: 1px solid var(--color-line-2); white-space: nowrap; }
-.fd-ht.past { color: var(--color-muted); }
+.fd-hcount { display: block; font-size: 12px; font-weight: 500; color: var(--color-muted); }
+.fd-av { display: grid; place-items: center; flex: none; width: 34px; height: 34px; border-radius: 999px; background: var(--d); color: #fff; font-size: 12.5px; font-weight: 600; font-style: normal; }
+
+.fd-ht { display: flex; flex-direction: column; align-items: flex-end; justify-content: center; padding: 3px 10px; font-size: 12px; line-height: 15px; font-weight: 500; color: var(--color-muted); border-top: 1px solid var(--color-line); white-space: nowrap; }
 .fd-ht small { font-size: 11.5px; font-weight: 700; color: var(--color-rose); }
-.fd-hcount { font-size: 11.5px; font-weight: 500; color: var(--color-muted); }
 /* the hour it is now: a red line across the grid, as on any calendar */
 .fd-ht.now, .fd-hc.now { border-top: 2px solid var(--color-rose); }
 
-.fd-hc { display: flex; flex-direction: column; gap: 6px; min-width: 0; padding: 9px 10px; border-top: 1px solid var(--color-line-2); border-left: 1px solid var(--color-line-2); }
-.fd-hc.off { color: var(--color-muted); font-size: 12px; background: repeating-linear-gradient(45deg, rgba(0,0,0,.03) 0 6px, transparent 6px 12px); }
-.fd-hcap { font-size: 11.5px; font-weight: 500; color: var(--color-muted); }
-/* up to four patients side by side; a narrow column (week, many doctors) falls back to fewer */
-/* the places in an hour are cells of a small table: lines between every slot, stronger lines between hours */
-.fd-hchips { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, max(150px, 25%)), 1fr)); margin: 0 -1px -1px 0; }
-/* an hour with slots is divided into them edge to edge: no padding, the slot lines are the cell lines */
-.fd-hc:has(> .fd-hchips) { padding: 0; gap: 0; }
-.fd-hc:has(> .fd-hchips) > .fd-hcap { padding: 6px 10px; border-bottom: 1px solid var(--color-line); }
-/* a procedure takes its quarters of the hour (4 places = 4 quarters) and patients fill round it; under 600px there are fewer than 4 places, so it gets its own line, as wide as its share */
-.fd-hc { container-type: inline-size; }
-.fd-hchips { grid-auto-flow: row dense; }
-.fd-hchips > .fd-pc.qtr { grid-column: var(--qs) / span var(--qn); }
-@container (max-width: 599.98px) { .fd-hchips > .fd-pc.qtr { grid-column: 1 / -1; margin-left: var(--qo); width: var(--qw); } }
+/* one doctor's hour, split like a table (Outlook): the slots fill it edge to edge, thin lines between them */
+.fd-hc { display: flex; flex-direction: column; min-width: 0; padding: 0; border-top: 1px solid var(--color-line); border-left: 1px solid var(--color-line); container-type: inline-size; }
+.fd-hc.off { min-height: 44px; }
+/* hours with no doctor: one block for the whole stretch, a picture and what happens next */
+.fd-away { align-items: center; justify-content: center; min-height: 48px; padding: 5px; }
+.fd-away > div { display: flex; align-items: center; gap: 10px; font-size: 13px; line-height: 18px; color: var(--k); }
+.fd-away b { display: block; font-weight: 600; }
+.fd-away small { display: block; font-size: 12px; color: var(--color-muted); }
+.fd-away svg { flex: none; width: 28px; height: 28px; color: var(--d); }
+html[data-theme="dark"] .fd-away svg { color: color-mix(in srgb, var(--d) 55%, #fff); }
+.fd-away.tall > div { position: sticky; top: 76px; bottom: 20px; flex-direction: column; gap: 4px; text-align: center; } /* a stretch taller than the screen keeps its message in view */
+.fd-away.tall svg { width: 42px; height: 42px; }
+@container (max-width: 150px) { .fd-away > div { gap: 6px; font-size: 12px; line-height: 16px; } .fd-away svg { width: 20px; height: 20px; } .fd-away.tall svg { width: 34px; height: 34px; } .fd-away:not(.tall) small { display: none; } }
+.fd-hc.drop { box-shadow: inset 0 0 0 2px var(--d); background: var(--s); }
+.fd-hcap { padding: 6px 10px; font-size: 12px; font-weight: 500; color: var(--color-muted); }
+/* up to four patients side by side (the -1px lets the outer lines fall on the hour's own); a narrow column (week, many doctors) falls back to fewer */
+.fd-hchips { display: grid; margin: 0 -1px -1px 0; grid-template-columns: repeat(auto-fill, minmax(min(100%, max(150px, 25%)), 1fr)); grid-auto-flow: row dense; }
 .fd-hchips.flow { grid-template-columns: repeat(auto-fill, minmax(min(100%, max(170px, 25%)), 1fr)); }
 .fd-hchips.flow > .fd-pc { grid-column: auto; width: auto; }
-.fd-hchips.flow > .fd-free:only-child { grid-column: 1 / -1; } /* an empty hour: the whole line books it */
-.fd-hchips > .fd-pc { height: 44px; border-radius: 0; border-right: 1px solid var(--color-line); border-bottom: 1px solid var(--color-line); }
-.fd-sch-free { align-self: flex-start; display: inline-flex; align-items: center; height: 24px; padding: 0 6px; border-radius: 4px; font-size: 12px; font-weight: 600; color: var(--color-clay); white-space: nowrap; }
-.fd-sch-free:hover { background: var(--color-clay-soft); }
-.fd-hkey { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 18px; min-height: 44px; box-sizing: border-box; padding: 8px 16px; border-top: 1px solid var(--color-line); font-size: 12.5px; color: var(--color-muted); }
-.fd-hkey span { display: inline-flex; align-items: center; gap: 6px; }
-.fd-hkey .fd-warn { display: inline-grid; place-items: center; gap: 0; width: 15px; height: 15px; min-width: 15px; line-height: 1; font-size: 10px; overflow: visible; }
-/* the key is a filter: tap an entry to show only those cards */
-.fd-key { display: inline-flex; align-items: center; gap: 6px; padding: 3px 8px; margin: -3px -4px; border-radius: 6px; color: inherit; }
-.fd-key:hover { background: var(--color-surface-2); color: var(--color-ink); }
-.fd-key.on { background: var(--color-surface-2); color: var(--color-ink); font-weight: 600; box-shadow: inset 0 0 0 1px var(--color-line-2); }
-.fd-key.off { opacity: .5; }
-.fd-key.clear { color: var(--color-clay); font-weight: 600; }
-.fd-table i.sw { margin-right: 8px; vertical-align: -1px; }
-.fd-hkey i, .fd-table i.sw { display: inline-block; width: 12px; height: 12px; border-radius: 3px; padding: 0; }
+.fd-hchips.flow > .fd-free:only-child { grid-column: 1 / -1; } /* an empty hour: the whole block books it */
+.fd-hchips:has(> .fd-free:only-child) { flex: 1; }
+.fd-hchips > .fd-free:only-child { height: 100%; min-height: 44px; }
+/* a procedure takes its quarters of the hour (4 places = 4 quarters) and patients fill round it; under 600px there are fewer than 4 places, so it gets its own line, as wide as its share */
+.fd-hchips > .fd-pc.qtr { grid-column: var(--qs) / span var(--qn); border-left: 1px solid var(--l); }
+@container (max-width: 599.98px) { .fd-hchips > .fd-pc.qtr { grid-column: 1 / -1; margin-left: var(--qo); width: var(--qw); } }
 
-/* a patient on the calendar: a solid block the width of its column, one colour per state */
-.fd-pc { display: flex; align-items: center; gap: 6px; height: 26px; width: 100%; min-width: 0; padding: 0 8px 0 4px; border-radius: 4px; font-size: 13px; font-weight: 500; white-space: nowrap; text-align: left; }
+/* a patient */
+.fd-pc { display: flex; align-items: center; gap: 6px; height: 44px; width: 100%; min-width: 0; padding: 0 10px; border-right: 1px solid var(--l); border-bottom: 1px solid var(--l); outline-offset: -2px; background: var(--m); color: var(--k); font-size: 13px; font-weight: 500; white-space: nowrap; text-align: left; }
+@container (max-width: 150px) { .fd-pc { gap: 4px; padding: 0 7px; } } /* the Week's narrow columns: the name gets the room */
 .fd-pc .truncate { flex: 1; }
-/* the calendar sheet is a plain white table, not glass */
-.fd-sch { background: var(--color-surface); -webkit-backdrop-filter: none; backdrop-filter: none; border-radius: 12px; box-shadow: none; border: 1px solid color-mix(in srgb, var(--color-ink) 28%, transparent); }
-.fd-pc:hover { filter: brightness(.96); }
+.fd-pc:hover { filter: brightness(.97); }
+html[data-theme="dark"] .fd-pc:hover { filter: brightness(1.12); }
 .fd-pc .tk { display: inline-grid; place-items: center; min-width: 18px; height: 18px; font-size: 11px; font-weight: 700; }
-.fd-pc .tg { font-size: 11px; font-weight: 500; opacity: .8; }
-.fd-pc.dim { opacity: .22; }
-.fd-pc.sel { box-shadow: 0 0 0 2px var(--color-ink); }
-.fd-k-booked { background: var(--color-sky-soft); color: var(--color-sky); padding-left: 8px; }
-.fd-k-late, .fd-k-noshow { background: var(--color-rose-soft); color: var(--color-rose); padding-left: 8px; }
-.fd-k-waiting, .fd-k-intake { background: var(--color-paper-2); color: var(--color-ink); }
-.fd-k-next { background: var(--color-clay-soft); color: var(--color-clay-ink); }
-.fd-k-doctor { background: var(--color-sky); color: var(--color-surface); }
-
-/* seen by the doctor: done, with or without tests still to arrange (the ! says so) */
-.fd-k-done, .fd-k-tests { background: color-mix(in srgb, var(--color-sage-soft) 70%, var(--color-surface)); color: var(--color-sage); }
-/* space after the last slot of an hour is shaded, not left as a hole */
-.fd-hchips { background: repeating-linear-gradient(45deg, rgba(0,0,0,.03) 0 6px, transparent 6px 12px); }
-/* an empty place in the hour: a dashed box that books it */
-.fd-k-cancelled { background: var(--color-surface); color: var(--color-muted); }
+.fd-pc .tg { font-size: 11.5px; font-weight: 500; }
+.fd-pc[draggable="true"] { cursor: grab; }
+.fd-sub { font-weight: 400; }
+/* over (completed, no-show, cancelled): the same colour, paler */
+.fd-k-done, .fd-k-tests, .fd-k-late, .fd-k-noshow, .fd-k-cancelled { background: var(--s); }
+.fd-k-cancelled { color: var(--color-muted); }
 .fd-k-cancelled .truncate { text-decoration: line-through; }
-.fd-free { justify-content: center; color: var(--color-muted); font-weight: 500; background: var(--color-surface); }
-.fd-free:hover { color: var(--color-clay); background: var(--color-clay-soft); filter: none; }
-.fd-wtabs { padding: 0 14px; border-bottom: 1px solid var(--color-line); }
-.fd-hfoot { display: flex; align-items: center; gap: 8px; padding: 8px 14px; border-top: 1px solid var(--color-line); font-size: 12.5px; color: var(--color-muted); cursor: pointer; }
+/* here and waiting: a line round it; next in line is bold */
+.fd-k-waiting, .fd-k-intake, .fd-k-next { box-shadow: inset 0 0 0 1.5px var(--d); }
+.fd-k-next { font-weight: 700; }
+/* with the doctor: the only solid block */
+.fd-k-doctor { background: var(--d); color: #fff; font-weight: 600; }
+/* a room booked for something other than a procedure (meeting, cleaning …): pale, a door icon */
+.fd-k-room { background: var(--s); }
+.fd-pc.sel { box-shadow: inset 0 0 0 2px var(--color-ink); }
 
-.fd-k-proc { background: var(--color-surface); color: var(--color-sky); box-shadow: inset 0 0 0 1px var(--color-sky); padding-left: 8px; }
-/* a procedure sitting on the schedule: patient on top, procedure and time under it, never cut off */
-.fd-sit { flex-direction: column; align-items: flex-start; gap: 1px; height: auto; min-height: 40px; padding: 5px 10px; white-space: normal; text-align: left; }
-.fd-sit b { font-size: 13px; font-weight: 600; }
-.fd-sit span { font-size: 11.5px; font-weight: 500; opacity: .85; }
-/* an empty room-hour: a quiet link, not a button in every cell */
-.fd-sch-free.quiet { box-shadow: none; height: 24px; padding: 0 4px; font-weight: 500; color: var(--color-muted); }
-.fd-sch-free.quiet:hover { color: var(--color-clay); background: transparent; text-decoration: underline; }
+/* where a patient is, as an icon: on the block, in the key and in the list */
+.fd-st { flex: none; width: 16px; height: 16px; }
+.fd-st.wait { color: var(--color-amber); } .fd-st.done { color: var(--color-sage); } .fd-st.miss { color: var(--color-rose); } .fd-st.gone { color: var(--color-muted); }
+.fd-proc-ic { color: var(--fd-proc); }
+.fd-k-doctor :is(.fd-st, .fd-proc-ic) { color: inherit; }
 /* something is pending for the desk (tests or procedures advised): a small "!" beside the name */
 .fd-warn, .fd-pc .warn { display: inline-grid; place-items: center; width: 16px; height: 16px; border-radius: 999px; background: var(--color-amber); color: #fff; font-size: 11px; font-weight: 800; flex-shrink: 0; }
-.fd-pc:not(:has(.tk)) { padding-left: 8px; }
-.fd-pc[draggable="true"] { cursor: grab; }
-.fd-hc.drop { box-shadow: inset 0 0 0 2px var(--color-clay); background: color-mix(in srgb, var(--color-clay) 8%, transparent); }
 
-/* ---------- Calm calendar (v62): three colours, procedures by a teal edge, no stripes, "+ Book" only on hover ---------- */
-:root { --fd-proc: #0D9488; }
-html[data-theme="dark"] { --fd-proc: #2DD4BF; }
-.fd-k-booked, .fd-k-proc { background: var(--color-surface); color: var(--color-ink); }
-.fd-k-waiting, .fd-k-intake, .fd-k-next { background: color-mix(in srgb, var(--color-clay) 10%, var(--color-surface)); color: var(--color-ink); }
-.fd-k-next { font-weight: 600; }
-/* with the doctor: solid, so it never reads as a pale "Here" card (the bold one is next in line) */
-.fd-k-doctor { background: var(--color-clay); color: #fff; font-weight: 600; }
-.fd-k-late, .fd-k-noshow { background: var(--color-surface); color: var(--color-muted); }
-/* seen / completed: light green, so the finished ones stand apart from the booked ones */
-.fd-k-done, .fd-k-tests { background: color-mix(in srgb, var(--color-sage) 9%, var(--color-surface)); color: var(--color-ink); }
-/* didn't come (booked hour gone, or marked no-show): a very light red */
-.fd-k-late, .fd-k-noshow { background: color-mix(in srgb, var(--color-rose) 8%, var(--color-surface)); color: var(--color-ink); }
-/* the key: the same colours, with a thin edge so a pale swatch still shows */
-.fd-hkey i.fd-k-done { box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--color-sage) 45%, transparent); }
-.fd-hkey i.fd-k-noshow { box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--color-rose) 45%, transparent); }
-.fd-k-cancelled { color: color-mix(in srgb, var(--color-muted) 70%, transparent); }
-.fd-hkey i.fd-k-booked { box-shadow: inset 0 0 0 1px var(--color-line-2); }
-/* a procedure is marked by its icon only, no edge line */
-.fd-proc-ic { color: var(--fd-proc); }
-.fd-sub { font-weight: 400; }
-
-.fd-sch { --fd-nobook: color-mix(in srgb, var(--color-ink) 4.5%, var(--color-surface)); }
-.fd-hc.off { background: var(--fd-nobook); }
-/* one rule for empty places: white = bookable (a faint +, "+ Book" on hover), grey = not (the filler at the end of a row, a full or past hour) */
-.fd-hchips, .fd-hc:has(> .fd-hchips) { background: var(--fd-nobook); }
-.fd-hchips > .fd-k-cancelled { background: var(--color-surface); }
-.fd-free { color: color-mix(in srgb, var(--color-muted) 55%, transparent); gap: 4px; }
+/* the free places of an hour: white with a line, one button books it */
+.fd-free { justify-content: center; gap: 5px; background: var(--color-surface); color: var(--k); }
 .fd-free .fd-bk { display: none; }
-.fd-free.extra, .fd-free.extra .fd-left { color: var(--color-amber); }
-.fd-full { grid-column: 1 / -1; padding: 5px 8px; border-bottom: 1px solid var(--color-line); text-align: center; font-size: 12px; font-weight: 500; line-height: 16px; color: var(--color-muted); background: var(--color-surface-2); }
-.fd-free .fd-left { font-size: 12px; color: var(--color-muted); }
-.fd-free:hover .fd-left, .fd-free:focus-visible .fd-left { color: inherit; }
-.fd-free:hover, .fd-free:focus-visible { color: var(--color-clay); }
+.fd-free:hover, .fd-free:focus-visible { background: var(--s); filter: none; }
 .fd-free:hover .fd-bk, .fd-free:focus-visible .fd-bk { display: inline; }
-.fd-fold { display: flex; justify-content: space-between; align-items: center; padding: 9px 14px; border-top: 1px solid var(--color-line-2); background: var(--color-surface-2); font-size: 13px; color: var(--color-ink-2); text-align: left; }
-.fd-fold:hover { background: var(--color-paper-2); }
-.fd-later { padding: 8px 12px; border-top: 1px solid var(--color-line-2); border-left: 1px solid var(--color-line-2); font-size: 13px; color: var(--color-muted); text-align: left; }
-.fd-later:hover { background: var(--color-surface-2); color: var(--color-ink); }
+.fd-free.extra { color: var(--color-amber); }
+.fd-full { display: flex; align-items: center; justify-content: center; min-height: 44px; font-size: 12px; font-weight: 500; color: var(--color-muted); }
 
-/* a room booked for something other than a procedure (meeting, cleaning …): quiet grey, a door icon */
-.fd-k-room { background: var(--fd-nobook); color: var(--color-ink); box-shadow: inset 0 0 0 1px var(--color-line); }
-/* a room's hour: a line of time, bookings placed by their time, free time a + (white); past or not bookable is grey */
-.fd-hc.fd-room { position: relative; padding: 0; gap: 0; background: var(--fd-nobook); }
-.fd-hc.fd-room.open { background: var(--color-surface); }
+/* lines across the whole calendar: the hours already over, a break; and a later hour in one line until opened */
+.fd-fold { display: flex; justify-content: space-between; align-items: center; padding: 9px 14px; border-top: 1px solid var(--color-line); font-size: 13px; color: var(--color-ink-2); text-align: left; }
+button.fd-fold:hover { background: var(--color-clay-soft); }
+.fd-break { grid-column: 1 / -1; display: flex; align-items: center; justify-content: center; gap: 8px; min-height: 42px; border-top: 1px solid var(--color-line); background: var(--color-amber-soft); font-size: 13px; font-weight: 600; color: color-mix(in srgb, var(--color-amber) 70%, var(--color-ink)); }
+.fd-break svg { color: var(--color-amber); }
+.fd-later { flex: 1 0 44px; border: 0; background: var(--s); }
+button.fd-hc:hover .fd-later { background: var(--m); filter: none; }
+
+/* a room's hour: a line of time, bookings placed by their time, the free time between them books it */
+.fd-hc.fd-room { position: relative; }
 .fd-room > * { position: absolute; }
-.fd-room .fd-pc { height: 100%; border-radius: 0; border-right: 1px solid var(--color-line); border-bottom: 1px solid var(--color-line); }
+.fd-room .fd-pc { height: 100%; }
+
+/* the calendar sheet is a plain white table, not glass */
+.fd-sch { background: var(--color-surface); -webkit-backdrop-filter: none; backdrop-filter: none; border-radius: 12px; box-shadow: none; border: 1px solid color-mix(in srgb, var(--color-ink) 28%, transparent); }
+.fd-wtabs { padding: 0 14px; border-bottom: 1px solid var(--color-line); }
+
+/* the key says what each icon means, and is a filter: tap an entry to show only those patients */
+.fd-hkey { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 18px; min-height: 44px; box-sizing: border-box; padding: 8px 16px; border-top: 1px solid var(--color-line); font-size: 12.5px; color: var(--color-ink-2); }
+.fd-key { display: inline-flex; align-items: center; gap: 6px; padding: 3px 8px; margin: -3px -4px; border-radius: 6px; color: inherit; }
+.fd-key:hover { background: var(--color-clay-soft); color: var(--color-ink); }
+.fd-key.on { background: var(--color-clay-soft); color: var(--color-ink); font-weight: 600; box-shadow: inset 0 0 0 1px var(--color-clay-line); }
+.fd-key.off { opacity: .5; }
+.fd-key.clear { color: var(--color-clay); font-weight: 600; }
