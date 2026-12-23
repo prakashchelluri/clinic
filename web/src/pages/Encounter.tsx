@@ -1079,7 +1079,8 @@ export function Encounter() {
 
         <div className="pad-grid grid items-start gap-3 lg:grid-cols-[minmax(240px,300px)_minmax(0,1fr)]">
           {/* Tatva's left column: the patient's basic info, each opening its own drawer */}
-          <aside className="card !p-0 overflow-hidden lg:sticky lg:top-[124px]" aria-label="Basic info">
+          <div className="bg-paper lg:sticky lg:top-[124px]">{/* the solid backing keeps the text sharp on Windows: a rounded card that sticks is a see-through layer */}
+          <aside className="card !p-0 overflow-hidden" aria-label="Basic info">
             {leftKeys.map((k) => { const v = LEFT[k].brief; const tiles = (k === 'vitals' && vitalCells.length > 0) || (k === 'history' && (histRows.length > 0 || !!histNote)) || (k === 'notes' && !!privNote); return (
               <button key={k} type="button" className="block w-full border-t border-line !px-3.5 !py-3 text-left transition-colors first:border-t-0 hover:bg-surface-2" onClick={() => setSide(k)} aria-haspopup="dialog">
                 <span className="flex items-center gap-2.5">
@@ -1093,7 +1094,7 @@ export function Encounter() {
                 {k === 'notes' && privNote && <span className="mt-2 line-clamp-3 whitespace-pre-line text-sm leading-snug" title={privNote}>{privNote}</span>}
                 {k === 'vitals' && tiles && <span className="mt-2.5 grid grid-cols-3 gap-1.5">{vitalCells.map(([l, val, fl]) => { const red = !!fl; return <span key={l} className={`min-w-0 rounded-xl px-2 py-1.5 ring-1 ${red ? 'bg-rose-soft ring-rose/30' : 'bg-field ring-line'}`} title={red ? `${l} ${fl}` : undefined}><span className={`block truncate text-xs font-medium uppercase tracking-wide ${red ? 'text-rose' : 'text-muted'}`}>{l}{red ? ` · ${fl}` : ''}</span><span className={`block truncate text-sm font-bold ${red ? 'text-rose' : ''}`}>{val}</span></span>; })}</span>}
               </button>); })}
-          </aside>
+          </aside></div>
           {(() => {
             const used: Record<string, boolean> = { tests: tests.length > 0, procedures: recs.some((r) => r.kind === 'procedure'), referral: !!(data.referral?.to || data.referral?.reason) };
             const OPT_TITLE: Record<string, string> = { referral: 'Referral' }; // Investigations and Procedures are always on the pad: an added-but-empty section used to vanish on save

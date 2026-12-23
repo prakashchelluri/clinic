@@ -36,8 +36,8 @@
 @keyframes fd-tick { 0% { opacity: 0; transform: rotateX(-80deg) scale(.7); } 18%, 80% { opacity: 1; transform: none; } 100% { opacity: 0; transform: translateY(-6px); } }
 
 /* the journey rail draws itself and the dots pop in order */
-.fd-rail { transform-origin: top; animation: fd-draw .5s var(--ease) both; animation-delay: calc(var(--i, 0) * 110ms); }
-.fd-dot { animation: fd-pop .4s var(--ease) both; animation-delay: calc(var(--i, 0) * 110ms); }
+.fd-rail { transform-origin: top; animation: fd-draw .5s var(--ease) backwards; animation-delay: calc(var(--i, 0) * 110ms); }
+.fd-dot { animation: fd-pop .4s var(--ease) backwards; animation-delay: calc(var(--i, 0) * 110ms); }
 @keyframes fd-draw { from { transform: scaleY(0); } }
 @keyframes fd-pop { 0% { opacity: .2; transform: scale(.4); } 60% { opacity: 1; transform: scale(1.15); } 100% { transform: none; } }
 
@@ -61,7 +61,7 @@
 .fd-table td:first-child { padding-left: 20px; }
 .fd-table td:last-child { padding-right: 18px; }
 .fd-gh th { padding: 16px 20px 8px; text-align: left; font-weight: 600; border-bottom: 1px solid var(--color-line); }
-.fd-tr { transition: background-color .15s var(--ease); animation: fade-up .32s var(--ease) both; animation-delay: min(calc((sibling-index() - 1) * 30ms), 300ms); }
+.fd-tr { transition: background-color .15s var(--ease); animation: fade-up .32s var(--ease) backwards; animation-delay: min(calc((sibling-index() - 1) * 30ms), 300ms); }
 .fd-tr:hover { background: color-mix(in srgb, var(--color-ink) 3.5%, transparent); }
 .fd-tr.is-sel { background: color-mix(in srgb, var(--color-clay) 10%, transparent); box-shadow: inset 3px 0 0 var(--color-clay); }
 .fd-tr.fd-leaving { animation: fd-leave .5s cubic-bezier(.4, 0, .2, 1) forwards; }

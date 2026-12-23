@@ -73,9 +73,9 @@ a.card, button.card, .card-hover, a.card-flat, button.card-flat { transition: tr
 a.card:hover, button.card:hover, .card-hover:hover, a.card-flat:hover, button.card-flat:hover { transform: translateY(-1px); box-shadow: inset 0 0 0 1px var(--color-line-2), 0 8px 20px -10px rgba(16, 24, 40, .18); }
 /* drawers arrive with a little weight, like the journey drawer */
 @keyframes g-slide { from { opacity: 0; transform: translateX(28px); } 70% { opacity: 1; transform: translateX(-3px); } to { transform: none; } }
-.anim-slide-in { animation: g-slide .38s var(--g-drop) both; }
+.anim-slide-in { animation: g-slide .38s var(--g-drop) backwards; }
 /* rows and cards rise in one after another on every page (lists already do; cards on a page now match) */
-.page .card, .page .card-flat { animation: fade-up .36s var(--ease) both; animation-delay: min(calc((sibling-index() - 1) * 45ms), 320ms); }
+.page .card, .page .card-flat { animation: fade-up .36s var(--ease) backwards; animation-delay: min(calc((sibling-index() - 1) * 45ms), 320ms); }
 /* the primary action's arrow and chevrons lean the way they go */
 .btn:hover > svg:last-child:not(:first-child) { transform: translateX(2px); }
 .btn > svg { transition: transform .25s var(--ease); }

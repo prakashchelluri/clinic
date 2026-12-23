@@ -9,7 +9,7 @@
 .settings-group-head { display: flex; flex-direction: column; gap: 2px; padding: 14px 22px 10px; }
 .settings-group-head h2 { margin: 0; font-size: 16px; font-weight: 700; letter-spacing: -.01em; color: var(--color-ink); }
 .settings-group-head p { margin: 0; font-size: 13px; color: var(--color-muted); }
-.settings-row { position: relative; display: flex; width: 100%; align-items: center; gap: 14px; padding: 12px 22px; text-align: left; animation: fade-up .34s var(--ease) both; transition: background-color .15s var(--ease); }
+.settings-row { position: relative; display: flex; width: 100%; align-items: center; gap: 14px; padding: 12px 22px; text-align: left; animation: fade-up .34s var(--ease) backwards; transition: background-color .15s var(--ease); }
 .settings-row + .settings-row::before { content: ""; position: absolute; top: 0; left: 72px; right: 22px; height: 1px; background: var(--color-line); }
 .settings-row:hover { background: color-mix(in srgb, var(--color-ink) 4%, transparent); }
 .settings-row-icon { display: grid; place-items: center; width: 38px; height: 38px; flex: none; border-radius: 12px; color: var(--tone); background: color-mix(in srgb, var(--tone) 13%, transparent); }
