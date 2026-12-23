@@ -155,3 +155,25 @@ test('packages: a bundle of procedures at one price, added on the pad, split acr
   assert.equal(courses.length, 3); assert.equal(courses.reduce((s: number, c: any) => s + c.totalPaise, 0), price);
   assert.ok(courses.every((c: any) => c.validUntil === agreed.body.validUntil && c.packageGroup === 'g1' && c.expired === false));
 });
+
+test('staff photo: only a signed-in person sees it, one per person, replaced and removed', async () => {
+  const owner = await as('owner@demo.clinic'); const reception = await as('reception@demo.clinic');
+  const png = 'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==';
+  const photos = async () => (await reception('GET', '/config')).body.tenant.settings.photos ?? {};
+  const users = (await owner('GET', '/users')).body; const doc = users.find((u: any) => u.practitionerId); const desk = users.find((u: any) => !u.practitionerId);
+  const a = await owner('POST', `/admin/people/${desk.id}/photo`, { mime: 'image/png', dataBase64: png });
+  assert.equal(a.status, 200, JSON.stringify(a.body)); assert.equal((await photos())[desk.id], a.body.photoUrl);
+  const see = a.body.photoUrl.slice(4);
+  assert.equal((await reception('GET', see)).status, 200);
+  assert.equal((await app.inject({ method: 'GET', url: a.body.photoUrl })).statusCode, 401);
+  // a doctor who signs in has two ids and one photo, kept under the doctor
+  const d1 = await owner('POST', `/admin/people/${doc.id}/photo`, { mime: 'image/png', dataBase64: png });
+  const d2 = await owner('POST', `/admin/people/${doc.practitionerId}/photo`, { mime: 'image/png', dataBase64: png });
+  assert.equal((await photos())[doc.practitionerId], d2.body.photoUrl); assert.equal((await photos())[doc.id], undefined);
+  assert.equal((await reception('GET', d1.body.photoUrl.slice(4))).status, 404);
+  assert.equal((await reception('POST', `/admin/people/${desk.id}/photo`, { mime: 'image/png', dataBase64: png })).status, 403);
+  assert.equal((await owner('POST', '/admin/people/00000000-0000-4000-8000-000000000000/photo', { mime: 'image/png', dataBase64: png })).status, 404);
+  assert.equal((await owner('PATCH', '/admin/clinic', { settings: { photos: { x: 'https://evil.example/x.png' } } })).body.code, 'UPLOAD_THE_PICTURE');
+  assert.equal((await owner('DELETE', `/admin/people/${desk.id}/photo`)).status, 200);
+  assert.equal((await photos())[desk.id], undefined); assert.equal((await reception('GET', see)).status, 404);
+});

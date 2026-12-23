@@ -321,7 +321,7 @@ function CountView({ id, go }: { id: string; go: Go }) {
           <button className="btn" disabled={save.isPending} onClick={() => save.mutate(false)}>Save progress</button><button className="btn btn-primary" disabled={save.isPending} onClick={() => save.mutate(true)}>Submit count</button></div>
       </div>}
       {gaps.length > 0 && <div className="space-y-3">{gaps.map((l: any) => <GapCard key={l.batchId} countId={id} line={l} canApprove={can(perms, 'stock.approve')} />)}</div>}
-      {d.status === 'closed' && gaps.length === 0 && <div className="card"><Empty icon="check" title="Every batch matched" /></div>}
+      {d.status === 'closed' && gaps.length === 0 && <div className="card"><Empty title="Every batch matched" /></div>}
     </div>
   );
 }
@@ -610,7 +610,7 @@ function VendorsTab({ sp, go }: { sp: URLSearchParams; go: Go }) {
             {v.owed > 0 ? <Chip tone="amber">owes {v.owed}</Chip> : <Chip tone="sage">clear</Chip>}
           </button>))}
       </div>
-      <div>{sel ? <VendorAccount key={sel} id={sel} go={go} onEdit={setEdit} /> : !list.data ? null : <div className="card"><Empty icon="users" title="Add your first vendor" hint="Then make a purchase order, receive the delivery and the app checks it against the vendor's promise." /></div>}</div>
+      <div>{sel ? <VendorAccount key={sel} id={sel} go={go} onEdit={setEdit} /> : !list.data ? null : <div className="card"><Empty title="Add your first vendor" hint="Then make a purchase order, receive the delivery and the app checks it against the vendor's promise." /></div>}</div>
       {edit && <VendorDialog v={edit} onClose={() => setEdit(null)} />}
     </div>
   );

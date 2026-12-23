@@ -3,6 +3,7 @@ import { useNavigate } from 'react-router';
 import { post, qc, ApiError } from '../api';
 import { Icon } from '../ui';
 import { useTheme } from '../App';
+import { LoginArt } from '../art';
 
 /** Demo accounts show only on a development build, or a demo build made with VITE_DEMO_LOGIN=1. Never on a real clinic's sign-in. */
 const SHOW_DEMO = import.meta.env.DEV || import.meta.env.VITE_DEMO_LOGIN === '1';
@@ -97,8 +98,9 @@ export function Login() {
   return (
     <div className="min-h-dvh flex flex-wrap items-stretch bg-paper text-ink">
       {/* The story: one patient, every role */}
-      <section aria-label="One patient through the clinic" className="hidden lg:flex flex-[1.45_1_660px] min-w-0 flex-col gap-2 py-10 pl-14 pr-10 min-h-dvh anim-fade-up">
-        <div className="flex-1 flex flex-col justify-center gap-3">
+      <section aria-label="One patient through the clinic" className="relative overflow-hidden hidden lg:flex flex-[1.45_1_660px] min-w-0 flex-col gap-2 py-10 pl-14 pr-10 min-h-dvh anim-fade-up">
+        <LoginArt />
+        <div className="relative flex-1 flex flex-col justify-center gap-3">
           <Stage />
           <ol className="grid grid-cols-4 gap-3.5 max-w-[700px] w-full self-center">
             {STEPS.map(([cls, color, head, body]) => (

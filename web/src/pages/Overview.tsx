@@ -61,7 +61,7 @@ export function Overview() {
 
       <div className="mt-4 grid grid-cols-1 gap-4 lg:grid-cols-2">
         <Section title="Waiting now" aside={<span className="text-xs text-muted">By arrival</span>} delay={200}>
-          {d.waiting.length === 0 ? <Empty icon="clock" title="No patients waiting" /> : d.waiting.map((w: any, i: number) => (
+          {d.waiting.length === 0 ? <Empty title="No patients waiting" /> : d.waiting.map((w: any, i: number) => (
             <div key={w.id} className="flex h-10 items-center gap-3 border-t border-line px-4 text-sm first:border-t-0">
               <Avatar name={w.name} size="h-7 w-7 text-xs" />
               <span className="min-w-0 flex-1 truncate font-medium">{w.name}<span className="ml-2 font-normal text-muted">{w.opNumber}{w.doctor ? ` · ${w.doctor}` : ''}</span></span>
@@ -70,7 +70,7 @@ export function Overview() {
             </div>))}
         </Section>
         <Section title="Today in the rooms" aside={<span className="text-xs text-muted">{d.rooms.filter((r: any) => r.state === 'completed').length} of {d.rooms.length} done</span>} delay={240}>
-          {d.rooms.length === 0 ? <Empty icon="stetho" title="Nothing scheduled" /> : d.rooms.map((r: any) => (
+          {d.rooms.length === 0 ? <Empty title="Nothing scheduled" /> : d.rooms.map((r: any) => (
             <div key={r.id} className="flex h-10 items-center gap-3 border-t border-line px-4 text-sm first:border-t-0">
               <span className="w-12 tabular-nums text-muted">{fmtTime(r.startTime)}</span>
               <span className="min-w-0 flex-1 truncate font-medium">{r.procedure ?? 'Procedure'} · {r.patient}<span className="ml-2 font-normal text-muted">{r.room ?? 'no room'}{r.doctor ? ` · ${r.doctor}` : ''}</span></span>

@@ -4,7 +4,7 @@ import { useQuery, useMutation } from '@tanstack/react-query';
 import { useNavigate, useParams, useOutletContext, useSearchParams } from 'react-router';
 import { get, post, patch, api, qc, ApiError, errText } from '../api';
 import { can } from '../App';
-import { BackButton, Drawer, Avatar, Chip, Empty, Icon, Modal, MoreMenu, PageHeader, Section, Skeleton, Tabs, fmtDate, money, toast, NumInput, usePageSearch, useAddFromNew, LoadError, SearchInput } from '../ui';
+import { BackButton, RecordHead, Drawer, Avatar, Chip, Empty, Icon, Modal, MoreMenu, PageHeader, Section, Skeleton, Tabs, fmtDate, money, toast, NumInput, usePageSearch, useAddFromNew, LoadError, SearchInput } from '../ui';
 import { BroadcastDialog, SentMessages, PatientMessages } from './Broadcast';
 import { EncounterDetail, UploadButton, VisitSwitch, joinList, useVisitView } from '../encounterDetail';
 import { PrintRx } from './PrintRx';
@@ -125,18 +125,17 @@ function Timeline({ id }: { id: string }) {
     <div className="space-y-3">
       {t.isError && <Stale onRetry={() => t.refetch()} />}
       {/* one compact card: back, who, how to reach them and the few actions; the record's tabs in their own row below */}
-      {/* the record's header: on a record the app's top bar steps aside, so this bar sticks to the top in its place */}
-      <div className="rec-head z-20 md:sticky md:top-0">
-        <div className="flex flex-wrap items-center gap-x-3 gap-y-2 px-3 py-3 sm:px-4">
+      <RecordHead>
+        <div className="flex flex-wrap items-center gap-x-3 gap-y-2">
           <BackButton to="/patients" />
-          <div className="min-w-[240px] flex-1">
+          <div className="rec-who">
             <div className="flex flex-wrap items-center gap-x-2 gap-y-1">
               <h2 className="text-xl font-extrabold leading-tight [overflow-wrap:anywhere]">{p.fullName}</h2>
               <span className="text-base font-medium text-muted">{[p.ageYears ? `${p.ageYears}` : '', p.sex ?? ''].filter(Boolean).join(' ')}</span>
               <FlagChips flags={{ ...p.flags, careful: undefined }} />{p.referralCard && <Chip tone="sky">Special card{p.referredBy ? ` · Referred by ${p.referredBy}` : ''}</Chip>}
-              {p.flags?.careful && <span role="note" className="rounded-md bg-amber-soft px-2 py-0.5 text-xs text-amber" title={`Set by ${p.flags.careful.by}, ${fmtDate(p.flags.careful.at)}`}><b>Needs extra care:</b> {p.flags.careful.note}</span>}
+              {p.flags?.careful && <span role="note" className="rounded-md bg-amber-soft px-2 py-0.5 text-xs text-amber" title={`${p.flags.careful.note} · Set by ${p.flags.careful.by}, ${fmtDate(p.flags.careful.at)}`}><b>Needs extra care:</b> {p.flags.careful.note}</span>}
             </div>
-            <div className="mt-0.5 text-sm text-muted">{[p.phone ?? 'no phone', p.patientNo, p.dob ? `born ${fmtDate(p.dob)}` : null, p.locality, visits.length ? `${visits.length} visit${visits.length === 1 ? '' : 's'}` : 'no visits yet'].filter(Boolean).join(' · ')}{sharingPhone > 0 ? ` · phone shared with ${sharingPhone} other${sharingPhone === 1 ? '' : 's'}` : ''}{p.notes ? <span className="text-ink-2"> · {p.notes}</span> : null}</div>
+            <div className="rec-line mt-0.5 text-sm text-muted" title={p.notes || undefined}>{[p.phone ?? 'no phone', p.patientNo, p.dob ? `born ${fmtDate(p.dob)}` : null, p.locality, visits.length ? `${visits.length} visit${visits.length === 1 ? '' : 's'}` : 'no visits yet'].filter(Boolean).join(' · ')}{sharingPhone > 0 ? ` · phone shared with ${sharingPhone} other${sharingPhone === 1 ? '' : 's'}` : ''}{p.notes ? <span className="text-ink-2"> · {p.notes}</span> : null}</div>
           </div>
           {outstandingPaise > 0 && <button type="button" className={`text-sm font-bold hover:underline ${outstandingPaise > waitingPaise ? 'text-rose' : 'text-amber'}`} onClick={() => setSec('bills')}>{outstandingPaise > waitingPaise ? `Due ${money(outstandingPaise)}` : `${money(outstandingPaise)} discount awaiting approval`}</button>}
           {/* this patient's own next step: book a visit (check-in happens from Bookings) */}
@@ -146,7 +145,7 @@ function Timeline({ id }: { id: string }) {
           {can(perms, 'patient.write') && <button className="btn btn-sm" onClick={startEdit}><Icon name="edit" className="h-3.5 w-3.5" />Edit</button>}
           {isOwner && !p.mergedInto && <MoreMenu items={[{ label: 'Merge a duplicate into this record', onClick: () => setMerging(true) }]} />}
         </div>
-      </div>
+      </RecordHead>
         {/* the record's parts as the app's tabs; a part's own actions sit at the right of the row */}
       <div className="flex flex-wrap items-end gap-x-4 gap-y-1">
           <Tabs<Sec> className="min-w-0 flex-1" value={sec} onChange={setSec} options={SECS.map(([k, n]) => ({ value: k, label: SEC_TITLE[k], count: n }))} />

@@ -26,7 +26,7 @@ export function PackagesTab({ cfg, onSaved }: { cfg: any; onSaved: () => void })
         <button type="button" className="btn btn-primary ml-auto" onClick={add}><Icon name="plus" />New package</button>
       </div>
       <div className="card !p-0 overflow-x-auto">
-        {rows.length === 0 ? <Empty icon="box" title={show === 'active' ? 'No packages yet' : 'Nothing inactive'} hint={show === 'active' ? 'A package is a bundle of procedures at one price, e.g. 4 CO2 laser + 3 peels for ₹34,000. The doctor adds it on the Rx pad.' : undefined} /> : (
+        {rows.length === 0 ? <Empty title={show === 'active' ? 'No packages yet' : 'Nothing inactive'} hint={show === 'active' ? 'A package is a bundle of procedures at one price, e.g. 4 CO2 laser + 3 peels for ₹34,000. The doctor adds it on the Rx pad.' : undefined} /> : (
           <table className="table min-w-[720px]">
             <thead><tr><th className="pl-4">Package</th><th className="!text-right">Full price</th><th className="!text-right">Package price</th><th /><th>Valid</th></tr></thead>
             <tbody>{rows.map((k) => { const full = fullPrice(k, procs); return (

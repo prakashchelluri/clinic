@@ -104,7 +104,7 @@ export function InvoiceTable({ title, bills, showPatient, onView, onCollect, onR
     const a = await ask({ title: `Leave ${b.invoiceNo} out of the tax reports?`, confirmLabel: 'Leave out', field: { label: 'Why (at least 3 letters)', required: true, minLength: 3, maxLength: 200 } }); if (!a) return;
     try { for (const c of b.lines.filter((c: any) => !c.excludedAt)) await post(`/charges/${c.id}/exclude`, { reason: a.value }); refreshBills(); toast('Left out of the tax reports'); } catch (e) { toast(errText(e), 'err'); }
   };
-  if (!bills.length && !error) return <Empty icon="rupee" title="No invoices" hint={empty} />;
+  if (!bills.length && !error) return <Empty title="No invoices" hint={empty} />;
   const paysOf = (b: any): any[] => b.payments ?? []; const backOf = (b: any) => b.refundedOffPaise + b.removedPaise;
   const num = 'tabular-nums';
   const columns: Col<any>[] = [

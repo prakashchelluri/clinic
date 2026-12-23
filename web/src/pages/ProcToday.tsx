@@ -77,7 +77,7 @@ export function ProcToday() {
       </div>
       {q.isError && !!q.data && <Stale className="mx-4 my-2" onRetry={() => q.refetch()} />}
       {q.isLoading ? <div className="p-4"><Skeleton rows={4} /></div> : q.isError && !q.data ? <LoadError what="the sessions" onRetry={() => q.refetch()} />
-        : !all.length ? <div className="border-t border-line"><Empty icon="calendar" title={day === t ? 'No sessions today' : 'No sessions this day'} hint="Plan sessions in the Week plan tab." /></div> : (
+        : !all.length ? <div className="border-t border-line"><Empty title={day === t ? 'No sessions today' : 'No sessions this day'} hint="Plan sessions in the Week plan tab." /></div> : (
         hours.map((h) => {
           const key = `T|${h}`; const here = inHour(all, h); const fill = fillsHour(all, h);
           const why = drag.hoverWhy(key);

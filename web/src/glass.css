@@ -29,7 +29,7 @@ body { background: transparent; }
 
 /* the shell: the sidebar and the top bar are glass too */
 aside.bg-sidebar { background: var(--color-sidebar); box-shadow: inset -1px 0 0 var(--color-line) !important; }
-.app-top { background: var(--color-surface) !important; } /* solid: rows used to show through it */
+.app-top { background: var(--color-paper) !important; } /* solid: rows used to show through it */
 
 /* panels: one sheet of glass each (the blur is paid per panel, never per row) */
 .card, .card-flat, .glass, .dark-card { background: var(--g-glass); -webkit-backdrop-filter: var(--g-blur); backdrop-filter: var(--g-blur); box-shadow: var(--g-shadow); }
@@ -40,7 +40,7 @@ aside.bg-sidebar { background: var(--color-sidebar); box-shadow: inset -1px 0 0 
 .toggle-opt, .filter-btn, .cnt, .toppill { background: var(--color-field); box-shadow: var(--ring); }
 .toggle-opt:hover, .filter-btn:hover, .cnt:hover, .toppill:hover { background: var(--color-surface-2); }
 .toggle-opt.on, .filter-btn.on, .cnt.on { background: var(--color-clay-soft); box-shadow: inset 0 0 0 1px var(--color-clay-line); }
-html[data-theme="dark"] .seg-pill { background: #2A303B; }
+html[data-theme="dark"] .seg-pill { background: #33456A; }
 .btn:not(.btn-primary):not(.btn-accent):not(.btn-ghost):not(.btn-ink) { background: var(--color-field); box-shadow: inset 0 0 0 1px var(--color-line-2); }
 .btn:not(.btn-primary):not(.btn-accent):not(.btn-ghost):not(.btn-ink):hover { background: var(--color-surface-2); box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--color-ink) 30%, transparent); }
 

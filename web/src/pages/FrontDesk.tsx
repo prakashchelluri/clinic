@@ -812,7 +812,7 @@ function CheckoutList({ visits, canDesk, canForce, part }: { visits: any[]; canD
   };
   const close = useMutation({ mutationFn: ({ id, reason }: { id: string; reason?: string }) => patch(`/visits/${id}`, { details: { checkoutClosedAt: new Date().toISOString(), ...(reason ? { checkoutCloseReason: reason } : {}) } }), onSuccess: () => { plansRefresh(); toast('Visit closed', 'info'); }, onError: (e) => toast(errText(e), 'err') });
   const closeWithReason = async (id: string) => { const a = await ask({ title: 'Close this visit with things still open?', body: 'The reason is written to the audit log.', confirmLabel: 'Close visit', field: { label: 'Reason (patient left, declined…)', required: true, maxLength: 200 } }); if (a?.value) close.mutate({ id, reason: a.value }); };
-  if (visits.length === 0) return <div className="card"><Empty icon="check" title="Nothing pending after the doctor" hint="When the doctor advises a procedure, tests or a review, the patient shows here until each is done or marked not needed." /></div>;
+  if (visits.length === 0) return <div className="card"><Empty title="Nothing pending after the doctor" hint="When the doctor advises a procedure, tests or a review, the patient shows here until each is done or marked not needed." /></div>;
   const bare = !!part; const show = (p: string) => !part || part === p;
   return (
     <div className="space-y-3 anim-fade-up">
@@ -890,7 +890,7 @@ function CheckoutList({ visits, canDesk, canForce, part }: { visits: any[]; canD
 function ReportsQueue({ orders, visits, canDesk, freeDays, onArrive, onSendIn, failed }: { failed?: () => void; orders: any[]; visits: any[]; canDesk: boolean; freeDays: number; onArrive: (x: any) => void; onSendIn: (visitId: string) => void }) {
   const nav = useNavigate();
   if (orders.length === 0 && failed) return <div className="card"><LoadError what="the reports" onRetry={failed} /></div>;
-  if (orders.length === 0) return <div className="card"><Empty icon="check" title="No reports are being waited for" hint="When the doctor orders tests, the consultation stays here until the reports are in and the doctor has completed it." /></div>;
+  if (orders.length === 0) return <div className="card"><Empty title="No reports are being waited for" hint="When the doctor orders tests, the consultation stays here until the reports are in and the doctor has completed it." /></div>;
   const dayMs = 86400000;
   return (
     <div className="space-y-2 anim-fade-up">

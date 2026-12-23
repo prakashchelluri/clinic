@@ -1,6 +1,7 @@
 import { Fragment, createContext, createElement, useContext, useEffect, useId, useLayoutEffect, useRef, useState, useSyncExternalStore, type ReactNode, type RefObject } from 'react';
 import { createPortal } from 'react-dom';
 import { useNavigate, useSearchParams } from 'react-router';
+import { EmptyArt } from './art';
 import { LayoutList, Calendar, Users, List, BarChart3, LogOut, Plus, Printer, Phone, Check, CircleHelp, X, Undo2, ChevronUp, Search, Pill, Sparkles, User, Clock, DoorOpen, IndianRupee, Pencil, ChevronLeft, ChevronRight, MoreHorizontal, Filter as FilterIcon, FileDown, Moon, Home, Lock, Wallet, Bell, Settings, Menu, Repeat, Link as LinkIcon, Download, Copy, MessageCircle, Inbox, Globe, Stethoscope, ConciergeBell, Syringe, TestTubes, CalendarCheck, Package, UserX, Hospital, ReceiptIndianRupee, History, KeyRound, ChevronsUpDown, type LucideIcon } from 'lucide-react';
 
 /** The icon set: Lucide, one stroke weight everywhere. The names stay the app's own so pages did not change. */
@@ -83,10 +84,14 @@ export const Chip = ({ tone = '', children, className = '' }: { tone?: '' | 'cla
 
 /** "Dr. Second Doctor" reads SD: the title is not part of the initials */
 export const initials = (name: string) => name.replace(/^dr\b\.?\s*/i, '').split(/\s+/).filter((s) => /^\p{L}/u.test(s)).slice(0, 2).map((s) => s[0]?.toUpperCase()).join('');
-export function Avatar({ name, size = 'h-9 w-9 text-xs' }: { name: string; size?: string }) {
-  // monochrome (Mendo): a grey disc with the initials; status, not colour, tells people apart
-  return <div className={`${size} shrink-0 rounded-full grid place-items-center bg-paper-2 font-bold text-ink`} style={{ boxShadow: 'var(--ring)' }}>{initials(name)}</div>;
+/** A person: their photo, or a disc with their initials until one is added. */
+export function Avatar({ name, photo, size = 'h-9 w-9 text-xs' }: { name: string; photo?: string | null; size?: string }) {
+  if (photo) return <img src={photo} alt="" className={`${size} shrink-0 rounded-full object-cover`} style={{ boxShadow: '0 0 0 1px var(--color-line-2)' }} />;
+  return <div className={`avatar ${size} shrink-0 rounded-full grid place-items-center bg-paper-2 font-bold text-ink`} style={{ boxShadow: 'var(--ring)' }}>{initials(name)}</div>;
 }
+
+/** A staff member's photo from the clinic's settings: by their calendar id, else their account's. */
+export const photoOf = (cfg: any, ...ids: (string | null | undefined)[]): string | undefined => { const m = cfg?.tenant?.settings?.photos ?? {}; return ids.map((i) => (i ? m[i] : undefined)).find(Boolean); };
 
 /** The free middle of the app's top bar. A page puts its tabs (left) and its own controls (right) there, so they cost no row of their own.
  *  Null on a record or a phone-width screen: then they show in the page, as before. */
@@ -101,6 +106,15 @@ export function useTopSlot(from = 1024) {
 export function InTopBar({ children, side = 'start', from }: { children: ReactNode; side?: 'start' | 'note' | 'end'; from?: number }) {
   const slot = useTopSlot(from);
   return slot ? createPortal(<div className={`top-${side}`}>{children}</div>, slot) : <>{children}</>;
+}
+
+/** The space in the top row for an open record's own header (a patient, a consultation). */
+export const RecordSlotCtx = createContext<HTMLElement | null>(null);
+/** A record's header: in the app's top row on a wide screen; under it, in the page, on a narrow one. */
+export function RecordHead({ children }: { children: ReactNode }) {
+  const slot = useContext(RecordSlotCtx);
+  const wide = useSyncExternalStore(onWidth, () => window.innerWidth >= 1024);
+  return slot && wide ? createPortal(<div className="rec-top">{children}</div>, slot) : <div className="rec-head">{children}</div>;
 }
 
 /** The page's name is in the top bar; its controls and the line about it join it there on a wide screen. `inline` keeps them in the page (too many for the bar). */
@@ -127,10 +141,10 @@ export function Section({ title, aside, children, className = '', delay = 0 }: {
   );
 }
 
-export function Empty({ icon = 'spark', title, hint }: { icon?: string; title: string; hint?: string }) {
+export function Empty({ title, hint }: { title: string; hint?: string }) {
   return (
     <div className="anim-fade-in flex flex-col items-center justify-center text-center py-10 px-4">
-      <div className="h-9 w-9 rounded-2xl bg-paper-2 grid place-items-center text-muted mb-3"><Icon name={icon} className="h-4.5 w-4.5" /></div>
+      <EmptyArt />
       <div className="text-sm font-medium text-ink-2">{title}</div>{hint && <div className="text-xs text-muted mt-1 max-w-xs">{hint}</div>}
     </div>
   );
@@ -622,10 +636,10 @@ export function useOnline() {
 }
 
 export function NoAccess({ what }: { what?: string }) {
-  return <div className="card anim-fade-in max-w-lg mx-auto mt-10"><Empty icon="lock" title="You don't have access to this page" hint={`${what ? what + ' is' : 'It is'} not part of your role. If you need it, ask the clinic owner to change your role in Settings.`} /></div>;
+  return <div className="card anim-fade-in max-w-lg mx-auto mt-10"><Empty title="You don't have access to this page" hint={`${what ? what + ' is' : 'It is'} not part of your role. If you need it, ask the clinic owner to change your role in Settings.`} /></div>;
 }
 export function NotFound() {
-  return <div className="card anim-fade-in max-w-lg mx-auto mt-10"><Empty icon="search" title="That page doesn't exist" hint="Use the menu above to find what you need." /></div>;
+  return <div className="card anim-fade-in max-w-lg mx-auto mt-10"><Empty title="That page doesn't exist" hint="Use the menu above to find what you need." /></div>;
 }
 
 /** Drop-in for a number box: only digits (and one point when decimal) get in, even when pasted, and the value is capped at max. */

@@ -42,7 +42,7 @@ export function ConsultTypesTab({ cfg, onSaved }: { cfg: any; onSaved: () => voi
       </div>
       <div className="card !p-0 overflow-x-auto">
         {q.isError && q.data && <Stale onRetry={() => q.refetch()} />}
-        {q.isError && !q.data ? <LoadError what="the consultation types" onRetry={() => q.refetch()} /> : q.isLoading ? <div className="p-4"><Skeleton rows={4} /></div> : rows.length === 0 ? <Empty icon="calendar" title={show === 'active' ? 'No consultation types yet' : 'Nothing inactive'} hint={show === 'active' ? 'Add what patients come in for: a new consultation, a review, a report review.' : undefined} /> : (
+        {q.isError && !q.data ? <LoadError what="the consultation types" onRetry={() => q.refetch()} /> : q.isLoading ? <div className="p-4"><Skeleton rows={4} /></div> : rows.length === 0 ? <Empty title={show === 'active' ? 'No consultation types yet' : 'Nothing inactive'} hint={show === 'active' ? 'Add what patients come in for: a new consultation, a review, a report review.' : undefined} /> : (
           <table className="table min-w-[760px]">
             <thead><tr><th className="pl-4">Name</th><th>Code</th><th className="!text-right">Fee</th><th>Booking</th><th>Doctors</th><th>Rules</th></tr></thead>
             <tbody>{rows.map((t) => (

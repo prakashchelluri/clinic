@@ -4,7 +4,7 @@
 .fd { --fd-glass: var(--g-glass); --fd-glass-2: var(--g-glass-2); --fd-edge: var(--g-edge); --fd-mark: var(--g-mark); --fd-mark-text: var(--g-mark-text); position: relative; }
 
 /* glass is paid once per sheet, never per row */
-.fd-sheet { background: var(--g-glass); -webkit-backdrop-filter: var(--g-blur); backdrop-filter: var(--g-blur); border-radius: 24px; box-shadow: var(--g-shadow); }
+.fd-sheet { background: var(--g-glass); -webkit-backdrop-filter: var(--g-blur); backdrop-filter: var(--g-blur); border-radius: 16px; box-shadow: var(--g-shadow); }
 
 /* the stage strip: one ink drop slides and stretches to the chosen stage */
 .fd-tiles { position: relative; display: flex; gap: 8px; overflow-x: auto; scrollbar-width: none; padding-bottom: 4px; }
@@ -104,23 +104,26 @@
 .fd-hgrid { display: grid; }
 
 /* ---------- Look C (23 Dec 2026): a patient sits in their doctor's light colour and an icon says where they are. No grey fills, no status fills. ----------
-   A doctor has two colours, set where .fd-tone is used: --d (strong) and --m0 (light); the rest comes from them, in light and dark.
-   With none set it is nobody's (a technician, a room): indigo. */
-.fd-tone { --d: #4F46E5; --m0: #DFE1FC; --m: var(--m0);
-  --s: color-mix(in srgb, var(--m) 42%, var(--color-surface)); --l: color-mix(in srgb, var(--d) 30%, var(--color-surface)); --k: color-mix(in srgb, var(--d) 48%, var(--color-ink)); }
-html[data-theme="dark"] .fd-tone { --m: color-mix(in srgb, var(--d) 42%, var(--color-surface)); --l: color-mix(in srgb, var(--d) 60%, var(--color-surface)); --k: color-mix(in srgb, var(--m0) 80%, #fff); }
+   A doctor has three colours, set where .fd-tone is used: --d (strong), --m0 (light) and --w0 (light, for who is waiting); the rest comes from them, in light and dark.
+   With none set it is nobody's (a technician, a room): slate blue. */
+.fd-tone { --d: #33496F; --m0: #EEF2F9; --w0: #D3DDEC; --m: var(--m0); --w: var(--w0); --e: var(--d);
+  --s: color-mix(in srgb, var(--m) 45%, var(--color-surface)); --l: color-mix(in srgb, var(--w0) 85%, var(--color-surface)); --k: color-mix(in srgb, var(--d) 48%, var(--color-ink)); }
+html[data-theme="dark"] .fd-tone { --m: color-mix(in srgb, var(--w0) 20%, var(--color-surface)); --w: color-mix(in srgb, var(--w0) 32%, var(--color-surface)); --e: var(--w0); --l: color-mix(in srgb, var(--w0) 34%, var(--color-surface)); --k: color-mix(in srgb, var(--m0) 85%, #fff); }
 :root { --fd-proc: #0D9488; }
 html[data-theme="dark"] { --fd-proc: #2DD4BF; }
 
 /* a column's name: a round badge in the doctor's colour, the name, what is booked and free */
 .fd-hh { display: flex; align-items: center; gap: 10px; min-width: 0; padding: 10px 12px; font-size: 14px; line-height: 18px; border-left: 1px solid var(--color-line); }
 .fd-hh:empty { border-left: 0; }
+.fd-hh { border-bottom: 1px solid var(--color-line-2); background: var(--color-surface-2); }
+.fd-hh.fd-tone { background: var(--m); }
+.fd-hh.today { background: var(--color-clay); } .fd-hh.today :is(b, span) { color: #fff; }
 .fd-hh > div { min-width: 0; }
 .fd-hh b { font-weight: 600; }
 .fd-hh.fd-tone b { color: var(--k); }
 .fd-hh span { font-size: 12px; color: var(--color-muted); }
 .fd-hcount { display: block; font-size: 12px; font-weight: 500; color: var(--color-muted); }
-.fd-av { display: grid; place-items: center; flex: none; width: 34px; height: 34px; border-radius: 999px; background: var(--d); color: #fff; font-size: 12.5px; font-weight: 600; font-style: normal; }
+.fd-av { display: grid; place-items: center; flex: none; width: 40px; height: 40px; border-radius: 999px; background: var(--d); color: #fff; box-shadow: 0 0 0 1px var(--l); font-size: 12.5px; font-weight: 600; font-style: normal; }
 
 .fd-ht { display: flex; flex-direction: column; align-items: flex-end; justify-content: center; padding: 3px 10px; font-size: 12px; line-height: 15px; font-weight: 500; color: var(--color-muted); border-top: 1px solid var(--color-line); white-space: nowrap; }
 .fd-ht small { font-size: 11.5px; font-weight: 700; color: var(--color-rose); }
@@ -135,12 +138,11 @@ html[data-theme="dark"] { --fd-proc: #2DD4BF; }
 .fd-away > div { display: flex; align-items: center; gap: 10px; font-size: 13px; line-height: 18px; color: var(--k); }
 .fd-away b { display: block; font-weight: 600; }
 .fd-away small { display: block; font-size: 12px; color: var(--color-muted); }
-.fd-away svg { flex: none; width: 28px; height: 28px; color: var(--d); }
-html[data-theme="dark"] .fd-away svg { color: color-mix(in srgb, var(--d) 55%, #fff); }
-.fd-away.tall > div { position: sticky; top: 76px; bottom: 20px; flex-direction: column; gap: 4px; text-align: center; } /* a stretch taller than the screen keeps its message in view */
+.fd-away svg { flex: none; width: 28px; height: 28px; color: var(--e); }
+.fd-away.tall > div { position: sticky; top: calc(var(--top-h) + 20px); bottom: 20px; flex-direction: column; gap: 4px; text-align: center; } /* a stretch taller than the screen keeps its message in view */
 .fd-away.tall svg { width: 42px; height: 42px; }
 @container (max-width: 150px) { .fd-away > div { gap: 6px; font-size: 12px; line-height: 16px; } .fd-away svg { width: 20px; height: 20px; } .fd-away.tall svg { width: 34px; height: 34px; } .fd-away:not(.tall) small { display: none; } }
-.fd-hc.drop { box-shadow: inset 0 0 0 2px var(--d); background: var(--s); }
+.fd-hc.drop { box-shadow: inset 0 0 0 2px var(--e); background: var(--s); }
 .fd-hcap { padding: 6px 10px; font-size: 12px; font-weight: 500; color: var(--color-muted); }
 /* up to four patients side by side (the -1px lets the outer lines fall on the hour's own); a narrow column (week, many doctors) falls back to fewer */
 .fd-hchips { display: grid; margin: 0 -1px -1px 0; grid-template-columns: repeat(auto-fill, minmax(min(100%, max(150px, 25%)), 1fr)); grid-auto-flow: row dense; }
@@ -168,10 +170,11 @@ html[data-theme="dark"] .fd-pc:hover { filter: brightness(1.12); }
 .fd-k-cancelled { color: var(--color-muted); }
 .fd-k-cancelled .truncate { text-decoration: line-through; }
 /* here and waiting: a line round it, one line shared with the neighbour (its own right and bottom border, a shadow over the ones before it); next in line is bold */
-.fd-pc:is(.fd-k-waiting, .fd-k-intake, .fd-k-next, .fd-k-doctor) { position: relative; z-index: 1; border-color: var(--d); box-shadow: -1px 0 0 var(--d), 0 -1px 0 var(--d), -1px -1px 0 var(--d); }
+.fd-pc:is(.fd-k-waiting, .fd-k-intake, .fd-k-next, .fd-k-doctor) { position: relative; z-index: 1; background: var(--w); border-color: var(--e); box-shadow: -1px 0 0 var(--e), 0 -1px 0 var(--e), -1px -1px 0 var(--e); }
 .fd-k-next { font-weight: 700; }
 /* with the doctor: the only solid block */
-.fd-k-doctor { background: var(--d); color: #fff; font-weight: 600; }
+.fd-pc.fd-k-doctor { background: var(--d); color: #fff; font-weight: 600; }
+html[data-theme="dark"] .fd-pc.fd-k-doctor { background: var(--w0); color: #0B1322; }
 /* a room booked for something other than a procedure (meeting, cleaning …): pale, a door icon */
 .fd-k-room { background: var(--s); }
 .fd-pc.fd-pc.sel { box-shadow: inset 0 0 0 2px var(--color-ink); }
@@ -206,7 +209,7 @@ button.fd-hc:hover .fd-later { background: var(--m); filter: none; }
 .fd-room .fd-pc { height: 100%; }
 
 /* the calendar sheet is a plain white table, not glass */
-.fd-sch { background: var(--color-surface); -webkit-backdrop-filter: none; backdrop-filter: none; border-radius: 12px; box-shadow: none; border: 1px solid color-mix(in srgb, var(--color-ink) 28%, transparent); }
+.fd-sch { background: var(--color-surface); -webkit-backdrop-filter: none; backdrop-filter: none; border-radius: 16px; box-shadow: none; border: 1px solid var(--color-line-2); }
 .fd-wtabs { padding: 0 14px; border-bottom: 1px solid var(--color-line); }
 
 /* the key says what each icon means, and is a filter: tap an entry to show only those patients */

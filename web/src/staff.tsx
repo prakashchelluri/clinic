@@ -2,12 +2,12 @@ import { useState } from 'react';
 import { useQuery, useMutation } from '@tanstack/react-query';
 import { useOutletContext } from 'react-router';
 import { get, post, patch, api, errText, qc } from './api';
-import { Drawer, Chip, Empty, Icon, Modal, Skeleton, Tabs, toast, ask, LoadError } from './ui';
+import { Avatar, photoOf, Drawer, Chip, Empty, Icon, Modal, Skeleton, Tabs, toast, ask, LoadError } from './ui';
 import { Stale } from './table';
 import { RoutineEditor, DEFAULT_ROUTINE, routineSummary } from './routine';
 import { ChangeMyDay } from './dayChange';
 import { useRoles } from './pages/Roles';
-import { PictureUpload } from './pictureUpload';
+import { PhotoUpload, PictureUpload } from './pictureUpload';
 
 /** Staff & doctors: one person, one record. A person may sign in (a staff account with roles), consult patients (a doctor:
  *  name on the prescription, registration, weekly hours), or both. Underneath these are still a user and a practitioner, linked. */
@@ -54,19 +54,19 @@ export function StaffTab({ cfg, onSaved }: { cfg: any; onSaved: () => void }) {
       <div className="card !p-0 overflow-x-auto">
         {[users, off].some((x) => x.isError && x.data) && <Stale onRetry={() => { users.refetch(); off.refetch(); }} />}
         {off.isError && !off.data && <LoadError what="the inactive doctors" onRetry={() => off.refetch()} />}
-        {users.isError && !users.data ? <LoadError what="the staff list" onRetry={() => users.refetch()} /> : users.isLoading ? <div className="p-4"><Skeleton rows={5} /></div> : rows.length === 0 ? <Empty icon="users" title={show === 'inactive' ? 'No one is inactive' : 'No one here yet'} /> : (
+        {users.isError && !users.data ? <LoadError what="the staff list" onRetry={() => users.refetch()} /> : users.isLoading ? <div className="p-4"><Skeleton rows={5} /></div> : rows.length === 0 ? <Empty title={show === 'inactive' ? 'No one is inactive' : 'No one here yet'} /> : (
           <table className="table min-w-[720px]">
             <thead><tr><th className="pl-4">Name</th><th>Roles</th><th>Consults</th><th>Sign-in</th></tr></thead>
             <tbody>{rows.map((x) => (
               <tr key={x.user?.id ?? x.prac.id} className={`cursor-pointer hover:bg-surface-2 ${x.active ? '' : 'opacity-60'}`} onClick={() => open(x)}>
-                <td className="pl-4"><button type="button" className="text-left" onClick={(e) => { e.stopPropagation(); open(x); }}><b className="block font-medium">{x.name}</b>{x.prac && <span className="text-xs text-muted">{[x.prac.qualification, x.prac.regNo && `Reg. ${x.prac.regNo}`].filter(Boolean).join(' · ') || (isDoc(x) ? 'Doctor' : 'Technician')}</span>}</button></td>
+                <td className="pl-4"><button type="button" className="flex items-center gap-3 text-left" onClick={(e) => { e.stopPropagation(); open(x); }}><Avatar name={x.name} photo={photoOf(cfg, x.prac?.id, x.user?.id)} /><span className="min-w-0"><b className="block font-medium">{x.name}</b>{x.prac && <span className="text-xs text-muted">{[x.prac.qualification, x.prac.regNo && `Reg. ${x.prac.regNo}`].filter(Boolean).join(' · ') || (isDoc(x) ? 'Doctor' : 'Technician')}</span>}</span></button></td>
                 <td><div className="flex flex-wrap gap-1">{(x.user?.roles ?? []).map((r: string) => <Chip key={r} tone={r === 'owner' ? 'clay' : ''}>{roleName(r)}</Chip>)}{!x.user && <span className="text-xs text-muted">—</span>}</div></td>
                 <td className="text-ink-2">{isDoc(x) && x.prac.active !== false ? routineSummary(x.prac.routine) : <span className="text-muted">—</span>}</td>
                 <td>{!x.user ? <span className="text-xs text-muted">Does not sign in</span> : x.user.active && x.user.mustChangePassword ? <Chip tone="amber">First password not changed</Chip> : <span className="text-xs text-muted">{x.user.email}</span>}</td>
               </tr>))}</tbody>
           </table>)}
       </div>
-      {edit && <PersonDrawer value={edit} cfg={cfg} me={me} iAmOwner={iAmOwner} roleList={roleList} onClose={() => setEdit(null)} onDone={(pw) => { setEdit(null); refresh(); if (pw) setShown(pw); }} onShown={setShown} />}
+      {edit && <PersonDrawer value={edit} cfg={cfg} me={me} iAmOwner={iAmOwner} roleList={roleList} onClose={() => setEdit(null)} onDone={(pw) => { setEdit(null); refresh(); if (pw) setShown(pw); }} onShown={setShown} onPhoto={onSaved} />}
       {shown && (
         <Modal title={`${shown.name}'s first password`} subtitle="Shown only now. Give it to them in person or on WhatsApp." onClose={() => setShown(null)} width="max-w-sm">
           <div className="space-y-3">
@@ -82,7 +82,7 @@ export function StaffTab({ cfg, onSaved }: { cfg: any; onSaved: () => void }) {
   );
 }
 
-function PersonDrawer({ value, cfg, me, iAmOwner, roleList, onClose, onDone, onShown }: { value: any; cfg: any; me: any; iAmOwner: boolean; roleList: { key: string; name: string }[]; onClose: () => void; onDone: (pw?: { name: string; email: string; password: string }) => void; onShown: (pw: { name: string; email: string; password: string }) => void }) {
+function PersonDrawer({ value, cfg, me, iAmOwner, roleList, onClose, onDone, onShown, onPhoto }: { onPhoto: () => void; value: any; cfg: any; me: any; iAmOwner: boolean; roleList: { key: string; name: string }[]; onClose: () => void; onDone: (pw?: { name: string; email: string; password: string }) => void; onShown: (pw: { name: string; email: string; password: string }) => void }) {
   const [f, setF] = useState<any>(value);
   const [tab, setTab] = useState<T>('profile');
   const [dayFor, setDayFor] = useState(false);
@@ -120,6 +120,7 @@ function PersonDrawer({ value, cfg, me, iAmOwner, roleList, onClose, onDone, onS
       <div className="space-y-4">
         <Tabs<T> value={tab} onChange={setTab} options={tabs} />
         {tab === 'profile' && <div className="space-y-3">
+          <PhotoUpload id={f.pracId ?? f.userId} name={f.name} url={photoOf(cfg, f.pracId, f.userId)} onChanged={onPhoto} />
           <div><label className="label" htmlFor="ps-name">Name{f.consults ? ' (as printed on the prescription)' : ''}</label><input id="ps-name" autoFocus={!f.userId && !f.pracId} className="input" maxLength={100} value={f.name} onChange={(e) => set('name', e.target.value)} /></div>
           {f.signIn && <div><span className="label">Roles</span><div className="flex flex-wrap gap-1">{roles.map((r) => <button key={r.key} type="button" aria-pressed={f.roles.includes(r.key)} disabled={lockedOwner && r.key === 'owner'} className={`toggle-opt ${f.roles.includes(r.key) ? 'on' : ''}`} onClick={() => toggleRole(r.key)}>{r.name}</button>)}</div><div className="mt-1 text-xs text-muted">Someone can hold several, e.g. Doctor and Owner. What each role can do is under Roles & permissions.</div></div>}
           <label className="flex items-start gap-3 rounded-xl border border-line bg-surface-2 p-3 text-sm"><input type="checkbox" className="mt-0.5 accent-clay" checked={f.tech} onChange={(e) => setF((p: any) => ({ ...p, tech: e.target.checked, consults: e.target.checked ? false : p.consults, ...(e.target.checked && !p.userId && !p.pracId ? { signIn: false } : {}) }))} /><span><b className="block font-medium">Technician</b><span className="text-xs text-muted">Does procedures. No OPD bookings and no sign-in needed.</span></span></label>

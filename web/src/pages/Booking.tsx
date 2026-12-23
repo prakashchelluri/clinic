@@ -59,7 +59,7 @@ export function NewBooking({ cfg, me, initialPatient, initialDay, initialDoc, on
         </div>
         {moved && <div className="rounded-xl bg-amber-soft px-3.5 py-2.5 text-sm text-amber" role="status">{moved.to ? <>No free time on <b>{dayLabel(moved.from)}</b> (holiday, leave or full), so this opens on <b>{dayLabel(moved.to)}</b>, the next day with room.</> : <>No free time for this doctor in the 30 days from <b>{dayLabel(moved.from)}</b>. Try another doctor.</>}</div>}
         {ws.isError && ws.data && <Stale onRetry={() => ws.refetch()} />}
-        {ws.isError && !ws.data ? <LoadError what="the free times" onRetry={() => ws.refetch()} /> : ws.isLoading ? <Skeleton rows={2} /> : windows.length === 0 ? <Empty icon="calendar" title="No time free this day" hint="Try the next day, or another doctor." /> : (
+        {ws.isError && !ws.data ? <LoadError what="the free times" onRetry={() => ws.refetch()} /> : ws.isLoading ? <Skeleton rows={2} /> : windows.length === 0 ? <Empty title="No time free this day" hint="Try the next day, or another doctor." /> : (
           <div role="radiogroup" aria-label="Time" className="grid grid-cols-3 gap-2 sm:grid-cols-4">
             {windows.map((w) => {
               const place = placeOf(w.free, canExtra); const tone = place === 'full' ? 'rose' : place === 'extra' || w.free <= 2 ? 'amber' : 'sage';

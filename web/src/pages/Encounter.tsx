@@ -6,7 +6,7 @@ import { useNavigate, useParams, useOutletContext, useSearchParams } from 'react
 import { get, patch, post, qc, ApiError, errText } from '../api';
 import { can } from '../App';
 import { LayoutTemplate, Save, Eraser, History as HistoryIcon, CalendarDays, Calculator, HeartPulse, ClipboardList, Activity, Stethoscope, ScanSearch, Pill, MessageSquareText, FlaskConical, TestTubes, CalendarClock, Syringe, NotebookPen, ArrowRightLeft, Camera, FolderOpen, PenLine, FileText, type LucideIcon } from 'lucide-react';
-import { BackButton, Chip, Drawer, Empty, Floating, fmtTime, Icon, Modal, MoreMenu, Skeleton, Tabs, fmtDate, money, toast, NumInput, ask, LoadError } from '../ui';
+import { BackButton, RecordHead, Chip, Drawer, Empty, Floating, fmtTime, Icon, Modal, MoreMenu, Skeleton, Tabs, fmtDate, money, toast, NumInput, ask, LoadError } from '../ui';
 import { type Pkg, fullPrice } from '../packages';
 import { openPrint } from '../printPreview';
 import { EncounterModal, UploadButton, asList, joinList } from '../encounterDetail';
@@ -503,7 +503,7 @@ export function Encounter() {
   };
   const saveTpl = useMutation({ mutationFn: (name: string) => post('/rx-templates', { name, data, prescription: cleanRx(), recommendations: recs }), onSuccess: (r: any) => { qc.invalidateQueries({ queryKey: ['rx-templates'] }); toast(`Saved as template “${r.name}”`); }, onError: (e) => toast(errText(e), 'err') });
 
-  if (!enc.data && enc.error instanceof ApiError && [400, 403, 404].includes(enc.error.status)) return <div className="card anim-fade-in mx-auto mt-10 max-w-lg"><Empty icon="search" title="This consultation can't be opened" hint="It may not exist, or it belongs to another clinic. Open it again from Today or the patient's record." /></div>;
+  if (!enc.data && enc.error instanceof ApiError && [400, 403, 404].includes(enc.error.status)) return <div className="card anim-fade-in mx-auto mt-10 max-w-lg"><Empty title="This consultation can't be opened" hint="It may not exist, or it belongs to another clinic. Open it again from Today or the patient's record." /></div>;
   const failed = [enc, timeline].filter((x) => x.isError && !x.data);
   if (failed.length) return <div className="card anim-fade-in mx-auto mt-10 max-w-lg"><LoadError what="this consultation" onRetry={() => failed.forEach((x) => void x.refetch())} /></div>;
   if (!enc.data || !timeline.data) return <div className="card"><Skeleton rows={5} /></div>;
@@ -999,8 +999,8 @@ export function Encounter() {
   return (
     <div className={`pad-calm space-y-3 pb-4 ${side && LEFT[side] ? 'drawer-open' : ''}`} style={side && LEFT[side] ? ({ '--drawer-w': `${LEFT[side].width === 'max-w-xl' ? 560 : 640}px` } as React.CSSProperties) : undefined}>
       {/* who: the patient in the app's top bar (more room for the pad), with the layout, the whole-pad templates and the pad's settings; History, Photos and Reports as tabs under it */}
-      {/* the record's header: the patient, then the pad's tabs with Save and Finish, stuck to the top (the app's top bar steps aside on a record) */}
-      <div className="pad-head pad-head-calm sticky top-[56px] z-20 -mx-1 bg-paper/95 px-1 pt-1 backdrop-blur-xl md:top-0">
+      {/* the patient with Save and Finish goes to the app's top row (RecordHead); the pad's tabs stick under it */}
+      <div className="pad-head pad-head-calm sticky top-[var(--top-h)] z-20 bg-paper">
       {(() => { const who = (
         <div className="flex min-w-0 flex-1 items-center gap-3">
           <BackButton to="/dashboard" />
@@ -1022,7 +1022,7 @@ export function Encounter() {
           {readOnly && <button type="button" className="btn btn-sm btn-primary" onClick={() => openPrint({ title: 'Prescription', rx: id })}><Icon name="print" className="h-4 w-4" />Print Rx</button>}
           </span>
         </div>);
-        return <div className="card !px-4 !py-2.5">{who}</div>; })()}
+        return <RecordHead>{who}</RecordHead>; })()}
       {/* tabs (an underline, not pills): the Rxpad, and the patient's past visits, photos and reports beside it */}
       {<div className="flex flex-wrap items-center gap-x-4 gap-y-1">
         {isDoctor ? <Tabs<'pad' | 'visits' | 'photos' | 'docs'> className="tabs-lg min-w-0 flex-1" value={tab} onChange={setTab} options={[{ value: 'pad', label: 'Rxpad' }, { value: 'visits', label: 'Past visits', count: previous.length || undefined }, { value: 'photos', label: 'Photos', count: ph.length || undefined }]} /> : <span className="flex-1" />}
@@ -1079,7 +1079,7 @@ export function Encounter() {
 
         <div className="pad-grid grid items-start gap-3 lg:grid-cols-[minmax(240px,300px)_minmax(0,1fr)]">
           {/* Tatva's left column: the patient's basic info, each opening its own drawer */}
-          <div className="bg-paper lg:sticky lg:top-[124px]">{/* the solid backing keeps the text sharp on Windows: a rounded card that sticks is a see-through layer */}
+          <div className="bg-paper lg:sticky lg:top-[calc(var(--top-h)+60px)]">{/* the solid backing keeps the text sharp on Windows: a rounded card that sticks is a see-through layer */}
           <aside className="card !p-0 overflow-hidden" aria-label="Basic info">
             {leftKeys.map((k) => { const v = LEFT[k].brief; const tiles = (k === 'vitals' && vitalCells.length > 0) || (k === 'history' && (histRows.length > 0 || !!histNote)) || (k === 'notes' && !!privNote); return (
               <button key={k} type="button" className="block w-full border-t border-line !px-3.5 !py-3 text-left transition-colors first:border-t-0 hover:bg-surface-2" onClick={() => setSide(k)} aria-haspopup="dialog">

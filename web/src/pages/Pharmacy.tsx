@@ -241,7 +241,7 @@ function Counter({ sel, pick }: { sel: string | null; pick: (rx: string | null) 
   const head = (label: string, n?: number) => <div className="px-2.5 pb-1 pt-3 text-xs font-semibold uppercase tracking-wide text-muted">{label}{n !== undefined && <span className="ml-1.5 font-medium normal-case tracking-normal">{n}</span>}</div>;
 
   return (
-    <div ref={root} className="anim-fade-up flex flex-col gap-2.5 xl:h-[calc(100dvh-88px)] xl:min-h-[540px]">
+    <div ref={root} className="anim-fade-up flex flex-col gap-2.5 xl:h-[calc(100dvh-var(--top-h)-24px)] xl:min-h-[540px]">
       {procAsk && <IssueSupplies sessionId={procAsk} canIssue={canBill} onClose={() => setProcAsk(null)} />}
       <div className="flex min-h-0 flex-1 flex-col gap-4 xl:flex-row">
         {/* the queue: who is waiting, what is done, and the way into a walk-in sale */}

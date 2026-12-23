@@ -228,7 +228,7 @@ export function TestReports() {
     <div>
       <PageHeader title="Test reports" subtitle="Track every ordered test from result to doctor's review" />
       {data.isError && data.data && <Stale onRetry={() => data.refetch()} />}
-      {!data.data ? <Skeleton rows={6} /> : !all.length ? <div className="card"><Empty icon="check" title="No tests ordered" hint="Tests the doctor orders appear here until the doctor has reviewed them." /></div> : (
+      {!data.data ? <Skeleton rows={6} /> : !all.length ? <div className="card"><Empty title="No tests ordered" hint="Tests the doctor orders appear here until the doctor has reviewed them." /></div> : (
         <div className="space-y-3">
           <div className="flex flex-wrap items-center gap-2" role="group" aria-label="Show orders">
             <PageSearchBox placeholder="Search by name, phone or patient ID" className="order-last ml-auto !h-9 w-full sm:w-[300px]" />

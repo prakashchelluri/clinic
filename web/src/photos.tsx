@@ -194,7 +194,7 @@ export function PhotoTimeline({ patient, canWrite }: { patient: { id: string; fu
             <button role="radio" aria-checked={area === 'all'} className={`toggle-opt ${area === 'all' ? 'on' : ''}`} onClick={() => setArea('all')}>All <span className="opacity-60">{photos.length}</span></button>
             {Object.entries(counts).map(([a, n]) => <button key={a} role="radio" aria-checked={area === a} className={`toggle-opt ${area === a ? 'on' : ''}`} onClick={() => setArea(a)}>{a} <span className="opacity-60">{n}</span></button>)}
           </div>}
-          {photos.length === 0 ? <Empty icon="spark" title="No clinical photos yet" hint="Take photos before a course starts and at each session. Each new photo lines up with the last one." />
+          {photos.length === 0 ? <Empty title="No clinical photos yet" hint="Take photos before a course starts and at each session. Each new photo lines up with the last one." />
             : groups.map((g) => (
               <div key={g.key} className="flex flex-col gap-2.5 border-t border-line/60 pt-3 first:border-t-0">
                 <div className="flex flex-wrap items-baseline gap-x-2"><span className="font-semibold">{g.title}</span><span className="text-xs text-muted">{g.sub}</span></div>

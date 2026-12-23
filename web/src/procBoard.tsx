@@ -75,7 +75,7 @@ export function CourseList() {
     if (p.stage !== 'advised' && p.totalPaise != null && p.stillToPayPaise > 0) return <button className="btn btn-sm btn-primary" onClick={(e) => go(e, p, 'pay')}>Collect payment</button>;
     return null;
   };
-  if (!all.length) return <div className="card"><Empty icon="check" title="No procedure courses yet" hint="They appear here when the doctor advises a procedure." /></div>;
+  if (!all.length) return <div className="card"><Empty title="No procedure courses yet" hint="They appear here when the doctor advises a procedure." /></div>;
   return (
     <div className="space-y-3">
       {r.isError && <Stale className="" onRetry={() => r.refetch()} />}
