@@ -126,9 +126,9 @@
 .fd-hchips { grid-auto-flow: row dense; }
 .fd-hchips > .fd-pc.qtr { grid-column: var(--qs) / span var(--qn); }
 @container (max-width: 599.98px) { .fd-hchips > .fd-pc.qtr { grid-column: 1 / -1; margin-left: var(--qo); width: var(--qw); } }
-.fd-hchips.flow { display: flex; flex-wrap: wrap; }
-.fd-hchips.flow > .fd-pc { flex: 1 1 max(170px, 25%); width: auto; max-width: min(100%, 280px); }
-.fd-hchips.flow > .fd-free { flex: 1 1 60px; max-width: none; }
+.fd-hchips.flow { grid-template-columns: repeat(auto-fill, minmax(min(100%, max(170px, 25%)), 1fr)); }
+.fd-hchips.flow > .fd-pc { grid-column: auto; width: auto; }
+.fd-hchips.flow > .fd-free:only-child { grid-column: 1 / -1; } /* an empty hour: the whole line books it */
 .fd-hchips > .fd-pc { height: 44px; border-radius: 0; border-right: 1px solid var(--color-line); border-bottom: 1px solid var(--color-line); }
 .fd-sch-free { align-self: flex-start; display: inline-flex; align-items: center; height: 24px; padding: 0 6px; border-radius: 4px; font-size: 12px; font-weight: 600; color: var(--color-clay); white-space: nowrap; }
 .fd-sch-free:hover { background: var(--color-clay-soft); }
