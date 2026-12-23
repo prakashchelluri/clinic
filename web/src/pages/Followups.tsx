@@ -207,9 +207,6 @@ export function Calls() {
           <button type="button" className="dt-ghost" disabled={many.isPending} onClick={() => many.mutate({ list, send: false }, { onSuccess: clear })}>No answer</button>
         </> : undefined}
       />
-      <div className="mt-2 flex items-center gap-3 px-1 text-xs text-muted">
-        <span>{rows.length} follow-up{rows.length === 1 ? '' : 's'}</span>
-      </div>
       {row && <CallDrawer key={row.key + (start ?? '')} row={row} start={start} fees={can(perms, 'fees.see')} canWrite={canWrite && row.stage !== 'closed'} onEstimate={(it: any) => { setOpen(null); setEstimate(it); }} onBook={!(row.items?.length > 1) && bookable(row) ? () => book(row) : undefined} onBookItem={(it: any) => { setOpen(null); book(it); }} onMove={isConfirm(row) && canWrite ? () => setMoving(row) : undefined} onProfile={() => nav(`/patients/${row.patient.id}`)} onClose={() => setOpen(null)} />}
       {moving && <ScheduleModal rec={{ id: moving.recId, procedureId: moving.procedureId, sittings: moving.sittings, patient: moving.patient }} sitting={moving.sitting} onClose={() => { setMoving(null); refresh(); qc.invalidateQueries({ queryKey: ['calendar'] }); }} />}
       {estimate && <CourseDialog rec={{ id: estimate.recId, procedureId: estimate.procedureId, procedure: estimate.detail?.procedure ?? undefined, sittings: estimate.sittings, amountPaise: estimate.detail?.amountPaise, package: estimate.detail?.package, patient: estimate.patient }} patientId={estimate.patient.id} patientName={estimate.patient.fullName} onClose={() => { setEstimate(null); refresh(); }} />}

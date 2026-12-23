@@ -308,9 +308,9 @@ function ProceduresTab({ cfg, onSaved }: { cfg: any; onSaved: () => void }) {
     { key: 'act', label: '', fixed: true, align: 'right', cell: (p) => <button type="button" aria-label={`Edit ${p.name}`} className="btn btn-ghost btn-icon" onClick={() => setEdit(p)}><Icon name="edit" /></button> },
   ];
   return (
-    <Section title="Procedures" aside={<div className="flex items-center gap-3"><ShowInactive on={showOff} set={setShowOff} n={off.data?.procedures?.length} /><AddBtn label="Add procedure" onClick={add} /></div>}>
+    <Section>
       {showOff && off.isError && !off.data && <LoadError what="the inactive procedures" onRetry={() => off.refetch()} />}
-      <DataTable id="procedures" label="Procedures" rows={rows} rowKey={(p: any) => p.id} columns={columns} exportable={false} error={showOff && off.data ? off.error : null} onRetry={() => off.refetch()} empty={{ title: 'No procedures yet', hint: 'Add the first one with “Add procedure”.' }} />
+      <DataTable id="procedures" title="Procedures" toolbar={<><ShowInactive on={showOff} set={setShowOff} n={off.data?.procedures?.length} /><AddBtn label="Add procedure" onClick={add} /></>} label="Procedures" rows={rows} rowKey={(p: any) => p.id} columns={columns} exportable={false} error={showOff && off.data ? off.error : null} onRetry={() => off.refetch()} empty={{ title: 'No procedures yet', hint: 'Add the first one with “Add procedure”.' }} />
       {edit && <ProcedureForm key={edit.id ?? 'new'} value={edit} cfg={cfg} onClose={() => setEdit(null)} onSaved={onSaved} />}
     </Section>
   );

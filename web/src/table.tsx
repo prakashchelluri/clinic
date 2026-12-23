@@ -33,6 +33,7 @@ type Props<T> = {
   loading?: boolean; empty?: { title: string; hint?: string };
   error?: unknown; onRetry?: () => void; // the fetch failed: say so, never "nothing found"
   pageSize?: number; exportName?: string;
+  title?: ReactNode; // the list's name, first in its toolbar, when the page has more than the list
   hiddenByDefault?: string[]; // columns left out until the person picks them in Columns
 };
 
@@ -113,13 +114,14 @@ export function DataTable<T>(p: Props<T>) {
 
   return (
     <section className="dt">
-      {p.tabs && <Tabs<string> className="overflow-x-auto overflow-y-hidden px-5 !flex-nowrap" value={p.tab ?? ''} onChange={(v) => p.onTab?.(v)} options={p.tabs} />}
+      {p.tabs && <Tabs<string> top className="overflow-x-auto overflow-y-hidden px-5 !flex-nowrap" value={p.tab ?? ''} onChange={(v) => p.onTab?.(v)} options={p.tabs} />}
 
       {picked.length > 0 && p.bulk ? (
         <div className="dt-bulk"><b>{picked.length} selected</b>{p.bulk(picked, () => setSel(new Set()))}<div className="flex-1" /><button type="button" className="dt-link" onClick={() => setSel(new Set())}>Clear selection</button></div>
-      ) : (p.search || filters.length > 0 || toggles.length > 0 || offerable.length > 0 || p.toolbar) && (
+      ) : (p.search || filters.length > 0 || toggles.length > 0 || offerable.length > 0 || p.toolbar || p.title) && (
         <div className="dt-tool">
           {/* the list's own search, first in its toolbar (it used to sit in the app's top bar) */}
+          {p.title && <div className="mr-2 text-md font-semibold">{p.title}</div>}
           {p.search && <PageSearchBox placeholder={p.search.placeholder} className="!h-9 w-full sm:w-[300px]" />}
           {filters.map((f) => {
             const v = fv(f), set = v !== f.options[0].value, cur = f.options.find((o) => o.value === v) ?? f.options[0];
@@ -191,7 +193,7 @@ export function DataTable<T>(p: Props<T>) {
           <span>Showing <b>{(page - 1) * size + 1}–{Math.min(total, page * size)}</b> of <b>{total}</b></span>
           {hiddenByFilters > 0 && <button type="button" className="dt-link" onClick={() => write(Object.fromEntries(filters.map((f) => [f.key, f.options[0].value === (f.initial ?? f.options[0].value) ? null : f.options[0].value])))}>+ {hiddenByFilters} hidden by filters</button>}
           <div className="flex-1" />
-          <label className="inline-flex items-center gap-2">Rows per page<Select aria-label="Rows per page" className="dt-select" value={size} onChange={(e) => write({ n: Number(e.target.value) === (p.pageSize ?? 25) ? null : e.target.value })}>{SIZES.map((n) => <option key={n} value={n}>{n}</option>)}</Select></label>
+          {total > SIZES[0] && <label className="inline-flex items-center gap-2">Rows per page<Select aria-label="Rows per page" className="dt-select" value={size} onChange={(e) => write({ n: Number(e.target.value) === (p.pageSize ?? 25) ? null : e.target.value })}>{SIZES.map((n) => <option key={n} value={n}>{n}</option>)}</Select></label>}
           {pages > 1 && <>
             <span>Page <b>{page}</b> of {pages}</span>
             <nav aria-label="Pages" className="flex gap-1">

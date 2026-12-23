@@ -82,7 +82,7 @@ export function ProcSessionPage() {
   };
 
   return (
-    <div className="-mx-4 -my-4 flex min-h-[calc(100vh-64px)] flex-col sm:-mx-6 lg:-mx-8">
+    <div className="-mx-4 -my-4 flex min-h-[calc(100vh-56px)] flex-col md:-mx-6">
       {q.isError && <Stale className="m-2" onRetry={() => q.refetch()} />}
       <header className="flex flex-wrap items-center gap-3 border-b border-line bg-surface px-4 py-3 sm:px-6">
         <BackButton to={`/patients/${p.id}?sec=plans`} />

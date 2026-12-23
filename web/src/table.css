@@ -3,7 +3,7 @@
    status as a dot and words, and a footer with the range and the pager. Tokens only, so dark follows. */
 .dt { background: var(--color-surface); border-radius: 12px; box-shadow: inset 0 0 0 1px var(--color-line-2), 0 1px 2px rgba(16, 24, 20, .04), 0 8px 24px -16px rgba(16, 24, 20, .12); }
 
-.dt-tool { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; padding: 10px 20px; border-bottom: 1px solid var(--color-line); min-height: 52px; box-sizing: border-box; }
+.dt-tool { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; padding: 9px 16px; border-bottom: 1px solid var(--color-line); min-height: 52px; box-sizing: border-box; }
 .dt-tok { display: inline-flex; align-items: center; height: 30px; border-radius: 8px; font-size: 12.5px; font-weight: 600; white-space: nowrap; overflow: hidden; }
 .dt-tok.off { border: 1px dashed var(--color-line-2); color: var(--color-ink-2); }
 .dt-tok.set { border: 1px solid var(--color-clay-line); background: var(--color-clay-soft); color: var(--color-ink); }
@@ -18,7 +18,7 @@
 .dt-link { border: 0; background: none; padding: 0; font-size: 12.5px; font-weight: 700; color: var(--color-clay); cursor: pointer; }
 .dt-link:hover { text-decoration: underline; }
 
-.dt-bulk { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; padding: 10px 20px; min-height: 52px; box-sizing: border-box; background: var(--color-ink); color: var(--color-paper); font-size: 13px; font-weight: 600; }
+.dt-bulk { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; padding: 9px 16px; min-height: 52px; box-sizing: border-box; background: var(--color-ink); color: var(--color-paper); font-size: 13px; font-weight: 600; }
 .dt-bulk .dt-ghost { background: transparent; border-color: color-mix(in srgb, var(--color-paper) 30%, transparent); color: var(--color-paper); }
 .dt-bulk .dt-ghost:hover { border-color: var(--color-paper); }
 .dt-bulk .dt-link { color: var(--color-clay-soft); }
@@ -32,9 +32,9 @@
 .dt-table th { position: sticky; top: 0; z-index: 2; background: var(--color-surface-2); padding: 10px 12px; border-bottom: 1px solid var(--color-line); text-align: left; font-size: 12.5px; font-weight: 700; letter-spacing: .02em; text-transform: none; color: var(--color-muted); white-space: nowrap; }
 .dt-table th button { display: inline-flex; align-items: center; gap: 4px; padding: 0; border: 0; background: none; font: inherit; letter-spacing: inherit; text-transform: inherit; color: inherit; cursor: pointer; }
 .dt-table th button:hover, .dt-table th button.on { color: var(--color-ink); }
-.dt-table td { padding: 9px 12px; border-bottom: 1px solid var(--color-line); vertical-align: middle; }
-.dt-table th:first-child, .dt-table td:first-child { padding-left: 20px; }
-.dt-table th:last-child, .dt-table td:last-child { padding-right: 20px; }
+.dt-table td { padding: 8px 12px; border-bottom: 1px solid var(--color-line); vertical-align: middle; }
+.dt-table th:first-child, .dt-table td:first-child { padding-left: 16px; }
+.dt-table th:last-child, .dt-table td:last-child { padding-right: 16px; }
 .dt-table tbody tr { transition: background-color .12s var(--ease); }
 .dt-table tbody tr:hover { background: color-mix(in srgb, var(--color-ink) 3%, transparent); }
 .dt-table tbody tr.sel { background: var(--color-clay-soft); }
@@ -42,7 +42,7 @@
 .dt-table .c { text-align: center; }
 .dt-table .chk { width: 1%; }
 
-.dt-foot { border-top: 1px solid var(--color-line); display: flex; align-items: center; gap: 16px; flex-wrap: wrap; padding: 10px 20px; font-size: 13px; color: var(--color-ink-2); }
+.dt-foot { border-top: 1px solid var(--color-line); display: flex; align-items: center; gap: 16px; flex-wrap: wrap; padding: 8px 16px; min-height: 48px; box-sizing: border-box; font-size: 13px; color: var(--color-ink-2); }
 .dt-foot b { color: var(--color-ink); }
 .dt-select { height: 30px; border-radius: 8px; border: 1px solid var(--color-line-2); background: var(--color-surface); padding: 0 6px; font: inherit; font-weight: 600; color: var(--color-ink); }
 .dt-pg { display: inline-grid; place-items: center; min-width: 30px; height: 30px; padding: 0 6px; box-sizing: border-box; border: 1px solid var(--color-line-2); border-radius: 8px; background: var(--color-surface); font-size: 12.5px; font-weight: 700; color: var(--color-ink-2); cursor: pointer; }

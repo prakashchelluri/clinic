@@ -3,7 +3,7 @@ import { Link, Navigate, Outlet, useLocation, useNavigate, useSearchParams } fro
 import { useQuery } from '@tanstack/react-query';
 import { useMe, useConfig, post, get, patch, qc, ApiError, clearOfflineCache } from './api';
 import { useOffline } from './offline';
-import { Avatar, Icon, NoAccess, ToastHost, useScrollLock, useOnline, PageSearchCtx, Skeleton, revealTheme } from './ui';
+import { Avatar, Icon, NoAccess, ToastHost, useScrollLock, useOnline, PageSearchCtx, TopSlotCtx, Skeleton, revealTheme } from './ui';
 import { PaidHost } from './paid';
 import { CommandPalette, createActions } from './palette';
 import { ScheduleProcedure } from './pages/Worklist';
@@ -90,19 +90,21 @@ function Sidebar({ items, active, clinic, me, roles, badges = {}, onSignOut, onN
     </Link>
   );
   return (
-    <div className={`side-dark flex h-full flex-col px-3 pb-3 ${slim ? 'side-slim' : ''}`}>
-      <Link to="/" onClick={onNavigate} className="flex h-[64px] shrink-0 items-center gap-2.5 px-1.5" title={clinic}>
+    <div className={`side-dark flex h-full flex-col px-3 pb-2 ${slim ? 'side-slim' : ''}`}>
+      <Link to="/" onClick={onNavigate} className={`flex shrink-0 items-center gap-2.5 px-1.5 ${slim ? 'h-[56px]' : 'h-[68px]'}`} title={clinic}>
         <img src="/cubott.png" alt="" className="h-7 w-7 shrink-0 object-contain" />
         <span className="side-text min-w-0 leading-tight"><span className="block truncate text-base font-semibold text-ink">Cubott OPD</span><span title={clinic} className="block line-clamp-2 break-words text-xs text-muted">{clinic}</span></span>
       </Link>
       <nav className="-mx-1 flex flex-1 flex-col gap-px overflow-y-auto px-1 no-scrollbar" aria-label="Sections">
         {items.map((n, i) => <span key={n.to} className="contents">{i > 0 && GROUP[n.to] && <span className="side-group" aria-hidden="true">{GROUP[n.to]}</span>}{link(n)}</span>)}
       </nav>
-      <Link to="/help" onClick={onNavigate} title={slim ? 'Help' : undefined} className={`nav-item mt-2 ${active === null && location.pathname.startsWith('/help') ? 'active' : ''}`}><Icon name="help" className="h-4 w-4" /><span className="flex-1">Help</span></Link>
+      <div className={`mt-1.5 flex ${slim ? 'flex-col' : 'items-center gap-1'}`}>
+      <Link to="/help" onClick={onNavigate} title={slim ? 'Help' : undefined} className={`nav-item flex-1 ${active === null && location.pathname.startsWith('/help') ? 'active' : ''}`}><Icon name="help" className="h-4 w-4" /><span className="flex-1">Help</span></Link>
       {onCollapse && <button type="button" onClick={onCollapse} className="nav-item !w-10 !justify-center !px-0" aria-label={slim ? 'Expand menu' : 'Collapse menu'} title={slim ? 'Expand menu' : 'Collapse menu'}>{slim ? <PanelLeftOpen className="h-4 w-4 shrink-0" /> : <PanelLeftClose className="h-4 w-4 shrink-0" />}</button>}
+      </div>
       {/* on a record the top bar steps aside, so its light / dark switch comes here */}
       {slim && onTheme && <button type="button" onClick={onTheme} className="nav-item" aria-label={theme === 'dark' ? 'Switch to light' : 'Switch to dark'} title={theme === 'dark' ? 'Light' : 'Dark'}><Icon name={theme === 'dark' ? 'spark' : 'moon'} className="h-4 w-4" /></button>}
-      <div className="side-foot mt-2 flex items-center gap-2.5 border-t border-line px-1 pt-3">
+      <div className="side-foot mt-1.5 flex items-center gap-2.5 border-t border-line px-1 pt-2">
         <span className="relative shrink-0"><Avatar name={me.name} size="h-8 w-8 text-xs" /><span role="img" aria-label="Signed in" title="Signed in" className="absolute -bottom-px -right-px h-2.5 w-2.5 rounded-full bg-sage" style={{ boxShadow: '0 0 0 2px var(--color-sidebar)' }} /></span>
         <div className="side-text min-w-0 flex-1"><div title={me.name} className="line-clamp-2 break-words text-sm font-medium text-ink">{me.name}</div><div className="truncate text-xs text-muted">{roles.map(roleLabel).join(' · ')}</div></div>
         <button type="button" onClick={openChangePassword} aria-label="Change my password" title="Change my password" className="side-text btn btn-ghost btn-icon text-muted hover:!bg-paper-2 hover:text-ink"><Icon name="lock" className="h-4 w-4" /></button>
@@ -142,6 +144,7 @@ export function App() {
   const pageRule = NAV.find((n) => n.to === '/' + sub) ?? (sub === 'encounter' ? { to: '', label: 'The consultation page', icon: '', show: (x: (p: string) => boolean) => x('encounter.intake') } : null);
   const blocked = !!pageRule && (platform ? pageRule.to !== '/platform' : pageRule.to === '/platform' || !pageRule.show(c));
   const active = items.find((n) => loc.pathname === n.to || loc.pathname.startsWith(n.to + '/')) ?? null;
+  const [topSlot, setTopSlot] = useState<HTMLElement | null>(null); // where a page puts its tabs and controls
   const [, setPageSearch] = useState<string | null>(null); // a hook: before the early returns below. What this page's list is searched by, when it has one
   const [theme, toggleTheme] = useTheme();
   // the menu as icons only, kept on this computer; an open record slims it anyway
@@ -233,13 +236,13 @@ export function App() {
       )}
 
       <div className={`transition-[padding] duration-200 ${slimSide ? 'md:pl-[64px]' : 'md:pl-[232px]'} ${fit ? 'md:flex md:h-full md:flex-col' : ''}`}>
-      <header className={`app-top no-print sticky top-0 z-30 flex h-[64px] items-center ${record ? 'md:hidden' : ''}`} style={{ boxShadow: 'inset 0 -1px 0 var(--color-line)' }}>
+      <header className={`app-top no-print sticky top-0 z-30 flex h-[56px] items-center ${record ? 'md:hidden' : ''}`} style={{ boxShadow: 'inset 0 -1px 0 var(--color-line)' }}>
         <button className="btn btn-ghost btn-icon ml-2 md:hidden" aria-label="Open menu" onClick={() => setDrawer(true)}><Icon name="menu" /></button>
         <Link to="/" aria-label="Cubott OPD · home" title="Cubott OPD" className="flex h-full shrink-0 items-center justify-center px-2 md:hidden"><img src="/cubott.png" alt="Cubott" className="h-8 w-8 object-contain" /></Link>
-        <div className="flex min-w-0 flex-1 items-center gap-2 pr-3 md:px-7">
+        <div className="flex h-full min-w-0 flex-1 items-center gap-2 pr-3 md:px-6">
           {parent && !record && <button type="button" className="btn btn-ghost btn-icon !h-9 !w-9 shrink-0" aria-label="Back" title="Back" onClick={goBack}><Icon name="chevL" className="h-5 w-5" /></button>}
-          {<nav aria-label="Breadcrumb" className="flex min-w-0 items-center gap-2 text-lg font-semibold tracking-tight text-muted">{topic ? <><button type="button" className="truncate hover:text-ink" onClick={() => nav('/settings')}>Settings</button><Icon name="chevR" className="h-4 w-4 shrink-0" /><span className="truncate text-ink">{topic}</span></> : <span className="truncate text-ink">{active?.label ?? (loc.pathname.startsWith('/encounter') ? 'Consultation' : loc.pathname.startsWith('/help') ? 'Help' : loc.pathname.startsWith('/procedure-sessions/') ? 'Procedure session' : 'Home')}</span>}</nav>}
-          <span className="ml-auto" />
+          {<nav aria-label="Breadcrumb" className="flex min-w-0 items-center gap-2 text-lg font-semibold tracking-tight text-muted lg:shrink-0">{topic ? <><button type="button" className="truncate hover:text-ink" onClick={() => nav('/settings')}>Settings</button><Icon name="chevR" className="h-4 w-4 shrink-0" /><span className="truncate text-ink">{topic}</span></> : <span className="truncate text-ink">{active?.label ?? (loc.pathname.startsWith('/encounter') ? 'Consultation' : loc.pathname.startsWith('/help') ? 'Help' : loc.pathname.startsWith('/procedure-sessions/') ? 'Procedure session' : 'Home')}</span>}</nav>}
+          {record ? <span className="ml-auto" /> : <div ref={setTopSlot} className="top-slot" />}
           {/* theme and help as one grouped control */}
           <span className="hidden overflow-hidden rounded-md border border-line-2 bg-field sm:flex">
           <button type="button" onClick={(e) => revealTheme(e, theme === 'dark' ? 'light' : 'dark', toggleTheme)} className="grid h-[36px] w-[36px] place-items-center text-muted hover:bg-paper-2 hover:text-ink" aria-label={theme === 'dark' ? 'Switch to light' : 'Switch to dark'} title={theme === 'dark' ? 'Light' : 'Dark'}><Icon name={theme === 'dark' ? 'spark' : 'moon'} className="h-4 w-4" /></button>
@@ -260,10 +263,10 @@ export function App() {
         </div>
       </header>
 
-        {offlineAt !== null && <div role="status" className="no-print sticky top-[64px] z-30 bg-amber-soft px-4 py-1.5 text-center text-sm font-semibold text-amber md:px-7">Offline{offlineAt ? ` · showing what was loaded at ${offlineAt}` : ''}. Nothing you change is saved until the internet is back.</div>}
+        {offlineAt !== null && <div role="status" className="no-print sticky top-[56px] z-30 bg-amber-soft px-4 py-1.5 text-center text-sm font-semibold text-amber md:px-6">Offline{offlineAt ? ` · showing what was loaded at ${offlineAt}` : ''}. Nothing you change is saved until the internet is back.</div>}
 
-        <div className={`mx-auto w-full px-4 py-4 md:px-7 md:py-5 ${loc.pathname.startsWith('/encounter') || WIDE.test(loc.pathname) ? 'max-w-none' : 'max-w-[1520px]'} ${fit ? 'md:flex md:min-h-0 md:flex-1 md:flex-col' : 'pb-16'}`}>
-          <main id="main" tabIndex={-1} key={loc.pathname.split('/')[1]} className={`page ${fit ? 'md:flex-1 md:min-h-0 md:flex md:flex-col' : ''}`}>{blocked ? <NoAccess what={pageRule?.label} /> : <PageSearchCtx.Provider value={setPageSearch}><PageError key={loc.pathname}><Suspense fallback={<Skeleton rows={6} />}><Outlet context={{ me: me.data, perms, cfg: cfg.data }} /></Suspense></PageError></PageSearchCtx.Provider>}</main>
+        <div className={`mx-auto w-full px-4 py-4 md:px-6 md:py-4 ${loc.pathname.startsWith('/encounter') || WIDE.test(loc.pathname) ? 'max-w-none' : 'max-w-[1520px]'} ${fit ? 'md:flex md:min-h-0 md:flex-1 md:flex-col' : 'pb-16 md:pb-4'}`}>
+          <main id="main" tabIndex={-1} key={loc.pathname.split('/')[1]} className={`page ${fit ? 'md:flex-1 md:min-h-0 md:flex md:flex-col' : ''}`}>{blocked ? <NoAccess what={pageRule?.label} /> : <TopSlotCtx.Provider value={topSlot}><PageSearchCtx.Provider value={setPageSearch}><PageError key={loc.pathname}><Suspense fallback={<Skeleton rows={6} />}><Outlet context={{ me: me.data, perms, cfg: cfg.data }} /></Suspense></PageError></PageSearchCtx.Provider></TopSlotCtx.Provider>}</main>
         </div>
       </div>
       <PrintHost />

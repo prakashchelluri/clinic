@@ -82,7 +82,7 @@ export function Accounts() {
   const sel = d && open ? d.days.find((x: any) => x.day === open) : null;
   return (
     <div>
-      <PageHeader title="Accounts" subtitle={`${span(r.from, r.to)}${period === 'month' ? ', so far' : ''} · compared with ${r.vs}`}>
+      <PageHeader inline title="Accounts" subtitle={`${span(r.from, r.to)}${period === 'month' ? ', so far' : ''} · compared with ${r.vs}`}>
         <Segmented<Period> value={period} onChange={(v) => go({ period: v === 'month' ? null : v })} options={[{ value: 'today', label: 'Today' }, { value: 'month', label: 'This month' }, { value: 'last', label: 'Last month' }, { value: 'pick', label: 'Pick dates' }]} />
         {period === 'pick' && <div className="flex items-center gap-1.5">
           <DateInput aria-label="From" className="input !w-auto !py-1.5" max={today()} value={r.from} onChange={(e) => okDay(e.target.value) && go({ from: e.target.value })} />
@@ -92,7 +92,7 @@ export function Accounts() {
         {me?.privacy?.canExport && <button className="btn" disabled={!d} onClick={() => listOut(`Downloaded accounts ${r.from} to ${r.to}`, d?.days.length, download)}><Icon name="download" />Download for the accountant</button>}
       </PageHeader>
 
-      <Tabs<Tab> className="mb-4" value={tab} onChange={(v) => go({ tab: v === 'sum' ? null : v, cat: null })} options={[
+      <Tabs<Tab> top className="mb-3" value={tab} onChange={(v) => go({ tab: v === 'sum' ? null : v, cat: null })} options={[
         { value: 'sum', label: 'Summary' }, { value: 'days', label: 'Day by day', count: d?.days.length }, { value: 'spend', label: 'Spending', count: d?.expenses.n }, { value: 'due', label: 'Not in yet' }, { value: 'loss', label: 'Stock loss' }, { value: 'gst', label: 'GST' }]} />
 
       {q.isError && d && <div role="alert" className="mb-3 flex flex-wrap items-center gap-2 rounded-2xl bg-amber-soft px-4 py-2 text-sm font-semibold text-amber">Couldn't refresh the accounts. What you see may be out of date.<button type="button" className="btn btn-sm" onClick={() => q.refetch()}>Retry</button></div>}

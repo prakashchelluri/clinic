@@ -84,3 +84,12 @@ html.theme-flip::view-transition-old(root) { animation: none; }
 html.theme-flip::view-transition-new(root) { animation: g-reveal .6s var(--ease) both; }
 @keyframes g-reveal { from { clip-path: circle(0 at var(--vt-x, 90%) var(--vt-y, 4%)); } to { clip-path: circle(150vmax at var(--vt-x, 90%) var(--vt-y, 4%)); } }
 @media (prefers-reduced-motion: reduce) { .seg-pill, .tabs-mark, a.card, button.card, .card-hover { transition: none; } .page .card, .page .card-flat, .anim-slide-in { animation: none; } }
+
+/* ---------- The top bar carries the page's tabs and controls (InTopBar in ui.tsx) ---------- */
+.top-slot { display: flex; flex: 1 1 0; min-width: 0; height: 100%; align-items: center; gap: 16px; margin-left: 12px; }
+.top-start { order: 1; min-width: 0; height: 100%; }
+.top-note { order: 2; flex: 1 1 0; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 12.5px; color: var(--color-muted); }
+.top-end { order: 3; display: flex; flex-shrink: 0; align-items: center; gap: 8px; margin-left: auto; }
+.top-start .tabs { height: 100%; margin: 0; padding: 0; border: 0; flex-wrap: nowrap; gap: 0 20px; overflow-x: auto; overflow-y: hidden; scrollbar-width: none; white-space: nowrap; }
+.top-start .tabs > button { height: 100%; margin: 0; padding: 0; font-size: 13.5px; }
+.top-end .btn { min-height: 32px; }

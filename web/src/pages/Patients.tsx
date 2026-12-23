@@ -42,9 +42,8 @@ export function Patients() {
       {/* One record is a full page; the list is a full-width search. Nobody flips between patients the way they flip between mails. */}
       {id ? null
         : <><PageHeader title="Patients" />
-          {canMsg && <Tabs<'patients' | 'sent'> className="mb-4" value={view} onChange={setView} options={[{ value: 'patients', label: 'Patients' }, { value: 'sent', label: 'Sent messages' }]} />}</>}
-      {id ? <Timeline key={id} id={id} /> : canMsg && view === 'sent' ? <SentMessages /> : <div className="space-y-3">
-        {list.data && <div className="text-sm font-semibold text-ink-2" role="status">{list.data.total.toLocaleString('en-IN')} {list.data.total === 1 ? 'patient' : 'patients'}</div>}
+          {canMsg && <Tabs<'patients' | 'sent'> top className="mb-3" value={view} onChange={setView} options={[{ value: 'patients', label: 'Patients' }, { value: 'sent', label: 'Sent messages' }]} />}</>}
+      {id ? <Timeline key={id} id={id} /> : canMsg && view === 'sent' ? <SentMessages /> : (/* how many there are is at the foot of the list */
         <DataTable
           id="patients" label="Patients" exportName={`patients-${new Date().toISOString().slice(0, 10)}`} rows={list.data?.rows ?? []} rowKey={(p: any) => p.id}
           server={{ total: list.data?.total ?? 0 }} loading={list.isLoading} error={list.error} onRetry={() => list.refetch()} onRow={(p: any) => nav(`/patients/${p.id}`, { viewTransition: true })}
@@ -59,8 +58,7 @@ export function Patients() {
             { key: 'last', label: 'Last visit', csv: (p: any) => p.lastVisitAt?.slice(0, 10), cell: (p: any) => p.lastVisitAt ? <div className="whitespace-nowrap"><div className="font-semibold">{fmtDate(p.lastVisitAt)}</div>{p.mainProblem && <div className="max-w-[260px] truncate text-xs text-muted" title={p.mainProblem}>{p.mainProblem}</div>}</div> : <span className="text-muted">No visits yet</span> },
             { key: 'registered', label: 'Registered', sort: (p: any) => p.createdAt, csv: (p: any) => p.createdAt?.slice(0, 10), cell: (p: any) => <span className="whitespace-nowrap text-muted">{fmtDate(p.createdAt)}</span> },
           ]}
-        />
-      </div>}
+        />)}
       {bulk && <BroadcastDialog onClose={() => setBulk(false)} onSent={() => setView('sent')} />}
       {showNew && <NewPatient onClose={(p) => { setShowNew(false); if (p) { qc.invalidateQueries({ queryKey: ['patients'] }); nav(`/patients/${p.id}`); } }} />}
     </div>

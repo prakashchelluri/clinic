@@ -25,7 +25,7 @@ export function Worklist() {
   return (
     <div>
       <PageHeader title="Procedures" />
-      <Tabs<View> className="mb-4" value={view} onChange={setView} options={[{ value: 'today', label: "Today's sessions" }, { value: 'week', label: 'Week plan', count: mc.data?.toSend?.n || undefined, hint: mc.data?.toSend?.n ? `${mc.data.toSend.n} session${mc.data.toSend.n === 1 ? '' : 's'} waiting to be sent for approval` : undefined }, { value: 'courses', label: 'Treatment plans' }]} />
+      <Tabs<View> top className="mb-3" value={view} onChange={setView} options={[{ value: 'today', label: "Today's sessions" }, { value: 'week', label: 'Week plan', count: mc.data?.toSend?.n || undefined, hint: mc.data?.toSend?.n ? `${mc.data.toSend.n} session${mc.data.toSend.n === 1 ? '' : 's'} waiting to be sent for approval` : undefined }, { value: 'courses', label: 'Treatment plans' }]} />
       {view === 'today' ? <ProcToday /> : view === 'week' ? <ProcWeek /> : <CourseList />}
     </div>
   );

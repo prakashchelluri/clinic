@@ -6,7 +6,6 @@ import { can } from '../App';
 import { ProcedureDrawer } from '../procDrawer';
 import { get, patch, qc, errText, ApiError } from '../api';
 import { fmtTime, slotText, Floating, cap, Icon, LoadError, Segmented, Skeleton, TableScroll, Tabs, ask, toast } from '../ui';
-import { Info } from 'lucide-react';
 import { pollEvery } from '../live';
 import { Stale } from '../stale';
 import { told } from '../apptDrawer';
@@ -93,7 +92,6 @@ export function DaySchedule({ today, visitsToday, doctors, rooms, selectedId, ki
   // what the closed button says: up to two names, else counts, so the bar stays one line
   const n = (k: number, one: string) => `${k} ${one}${k === 1 ? '' : 's'}`;
   const tick = (c: { key: string; label: string; on: boolean }) => <label key={c.key} className="flex cursor-pointer items-center gap-2.5 rounded-xl px-2.5 py-2 text-sm hover:bg-paper-2"><input type="checkbox" className="accent-ink h-4 w-4" checked={c.on} onChange={(e) => setShown(c.key, e.target.checked)} />{c.label}</label>;
-  const [keyOpen, setKeyOpen] = useState(false); const keyBtn = useRef<HTMLButtonElement>(null);
   const hidden = docList.filter((c) => !c.on).length;
   const bar = (
     <div className="fd-sch-bar">
@@ -119,12 +117,11 @@ export function DaySchedule({ today, visitsToday, doctors, rooms, selectedId, ki
           {onBook && <><div className="mt-1 border-t border-line" />{tick({ key: 'free', label: 'Show free slots', on: showFree })}</>}
         </div>
       </Floating>
-      {!list && <button ref={keyBtn} type="button" className={`btn btn-sm btn-icon !h-8 !w-8 ${keyF.size ? '!text-clay' : ''}`} aria-label="Colour key" title={keyF.size ? 'Colour key: showing only some' : 'Colour key'} aria-haspopup="dialog" aria-expanded={keyOpen} onClick={() => setKeyOpen(!keyOpen)}><Info className="h-4 w-4" aria-hidden /></button>}
       {tools}
     </div>);
   const keyRow = (
-    <div className="fd-hkey" role="group" aria-label="Colour key: show only" onKeyDown={(e) => { if (e.key === 'Escape') keyBtn.current?.focus(); }}>
-      {KEY.map((x, i) => { const on = keyF.has(x.id); return <button key={x.id} type="button" autoFocus={i === 0} aria-pressed={on} className={`fd-key ${on ? 'on' : keyF.size ? 'off' : ''}`} title={on ? 'Showing these · tap to stop' : 'Show only these'}
+    <div className="fd-hkey" role="group" aria-label="Colour key: show only">
+      {KEY.map((x) => { const on = keyF.has(x.id); return <button key={x.id} type="button" aria-pressed={on} className={`fd-key ${on ? 'on' : keyF.size ? 'off' : ''}`} title={on ? 'Showing these · tap to stop' : 'Show only these'}
         onClick={() => { const n = new Set(keyF); if (on) n.delete(x.id); else n.add(x.id); setKeyF(n); }}>
         {x.sw ? <i className={x.sw} /> : x.id === 'proc' ? <Icon name="syringe" className="fd-proc-ic h-3.5 w-3.5" /> : <span className="fd-warn">!</span>}{x.label}</button>; })}
       {keyF.size > 0 && <button type="button" className="fd-key clear" onClick={() => setKeyF(new Set())}>Show all</button>}
@@ -132,10 +129,10 @@ export function DaySchedule({ today, visitsToday, doctors, rooms, selectedId, ki
   let docTabs: React.ReactNode = null; // set below once the week is loaded
   const source = week ? range : cal; const stale = source.isError && !!source.data;
   const sheet = (inner: React.ReactNode) => <div className="fd-sheet fd-sch overflow-hidden">{bar}{docTabs}
-    <Floating anchor={keyBtn} open={keyOpen && !list} onClose={() => setKeyOpen(false)} width={220}>{keyRow}</Floating>
     {stale && <Stale className="m-2" onRetry={() => void source.refetch()} />}
     {!week && !isToday && other.isError && <LoadError what="who checked in that day" className="!py-2" onRetry={() => other.refetch()} />}
     {inner}
+    {!list && keyRow}
     {procId && <ProcedureDrawer key={procId} id={procId} canAct={can(perms ?? [], 'worklist.write')} onClose={() => setProcId(null)} />}
     {roomAt && cfg && <RoomBooking key={roomAt.booking?.id ?? roomAt.at.roomId + roomAt.at.day + roomAt.at.startTime} cfg={cfg} at={roomAt.at} booking={roomAt.booking} onClose={() => setRoomAt(null)} />}</div>;
   const days: any[] | undefined = week ? range.data : cal.data && [cal.data];
@@ -279,10 +276,11 @@ export function DaySchedule({ today, visitsToday, doctors, rooms, selectedId, ki
             ...cols.map((c) => c.room ? roomCell(c, r, `c${c.key}${r.start}`, '', cell(c, r).chips) : <button key={`c${c.key}${r.start}`} type="button" className="fd-later" title="Open this hour" onClick={() => setOpened(new Set(opened).add(r.start))}>{lineOf(r, c)}</button>),
           ] : [
             ...brk(i),
-            <span key={`t${r.start}`} className={`fd-ht ${i === nowRow ? 'now' : ''} ${!week && gone(day, r.end) ? 'past' : ''}`}>{hourLabel(r.start, r.end)}{i === nowRow && <small>Now</small>}{i === nowRow && showFree && onBook && kindF !== 'proc' && !gone(day, r.end) && freeAt(r) === 0 && cols.some((c) => c.ws.some((w) => w.startTime === r.start)) && <em className="fd-htfree fd-htfull">full</em>}{showFree && onBook && kindF !== 'proc' && !gone(day, r.end) && freeAt(r) > 0 && <em className="fd-htfree">{freeAt(r)} free</em>}</span>,
+            <span key={`t${r.start}`} className={`fd-ht ${i === nowRow ? 'now' : ''} ${!week && gone(day, r.end) ? 'past' : ''}`}>{hourLabel(r.start, r.end)}{i === nowRow && <small>Now</small>}{i === nowRow && showFree && onBook && kindF !== 'proc' && !gone(day, r.end) && freeAt(r) === 0 && cols.some((c) => c.ws.some((w) => w.startTime === r.start)) && <em className="fd-htfree fd-htfull">full</em>}</span>,
             ...cols.map((c) => {
               const { wsAt, chips } = cell(c, r); const nowC = i === nowRow && c.day === today ? 'now' : ''; const key = c.key + r.start;
-              const names = chips.length > 0 && <div className="fd-hchips">{chips.map((p) => <Chip key={p.id} {...p} />)}</div>;
+              const flow = (xs: ChipP[]) => (xs.some((x) => x.at) ? '' : 'flow'); // no procedure keeps to its quarter: patients sit side by side and the free place takes the rest of the line
+              const names = chips.length > 0 && <div className={`fd-hchips ${flow(chips)}`}>{chips.map((p) => <Chip key={p.id} {...p} />)}</div>;
               if (c.room) return roomCell(c, r, key, nowC, chips);
               if (!wsAt.length) return <div key={key} className={`fd-hc ${chips.length ? '' : 'off'} ${nowC}`}>{names || (c.ws.length || c.tech ? '' : 'Not in')}</div>;
               // "+ Book" and drop need one doctor's hour; two windows of the same doctor and hour (never meant to happen) book into the freer one
@@ -300,9 +298,10 @@ export function DaySchedule({ today, visitsToday, doctors, rooms, selectedId, ki
                   onDragOver={canDrop ? (e) => { if (e.dataTransfer.types.includes('application/x-appt')) { e.preventDefault(); setOver(one!.id); } } : undefined}
                   onDragLeave={() => setOver(null)} onDrop={canDrop ? (e) => drop(e, one) : undefined}>
                   {red && <span className="fd-hcap">{red.note ?? 'Closed'}</span>}
-                  {all.length + free > 0 && <div className="fd-hchips">
+                  {all.length + free > 0 && <div className={`fd-hchips ${flow(all)}`}>
                     {all.map((p) => <Chip key={p.id} {...p} />)}
-                    {Array.from({ length: free }, (_, j) => <button key={j} type="button" className="fd-pc fd-free" title={`Book ${hourLabel(r.start, r.end)}`} aria-label={`Book ${hourLabel(r.start, r.end)}`} onClick={() => onBook!({ ...one, day: c.day })}><span aria-hidden>+</span><span className="fd-bk">Book</span></button>)}
+                    {/* the free places of an hour all book the same hour: one button says how many are left, instead of a box for each */}
+                    {free > 0 && <button type="button" className="fd-pc fd-free" title={`Book ${hourLabel(r.start, r.end)}`} aria-label={`Book ${hourLabel(r.start, r.end)}, ${free} free`} onClick={() => onBook!({ ...one, day: c.day })}><span aria-hidden>+</span><span className="fd-bk">Book</span><span className="fd-left">{free} free</span></button>}
                   </div>}
                 </div>);
             }),

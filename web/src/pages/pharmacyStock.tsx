@@ -56,7 +56,7 @@ export function Inventory({ tab, sp, go }: { tab: InvTab; sp: URLSearchParams; g
   const d = q.data; const t = d?.tiles;
   const state = d ? undefined : q.isError ? 'error' as const : 'loading' as const;
   return (
-    <div className="space-y-5">
+    <div className="space-y-3">
       {!deep && <>
         <Failed q={q} what="the stock figures" />
         <Stats>
@@ -66,9 +66,7 @@ export function Inventory({ tab, sp, go }: { tab: InvTab; sp: URLSearchParams; g
           <Stat icon="inbox" label="Orders on the way" value={t?.ordersOpen} state={state} onClick={() => go({ tab: 'orders' })} />
           {d?.reviews.length > 0 && <Stat icon="bell" label="Deliveries for the owner to check" value={d.reviews.length} tone="amber" onClick={() => go({ tab: 'stock' })} />}
         </Stats>
-        <div className="anim-fade-up flex flex-wrap items-center gap-2" style={{ animationDelay: '60ms' }}>
-          <Tabs<InvTab> className="w-full" value={tab} onChange={(v) => go({ tab: v })} options={[{ value: 'stock', label: 'Stock' }, { value: 'batches', label: 'Batches & expiry', count: t?.flaggedBatches || undefined }, { value: 'orders', label: 'Orders', count: t?.ordersOpen || undefined }, { value: 'vendors', label: 'Vendors' }]} />
-        </div>
+        <Tabs<InvTab> top value={tab} onChange={(v) => go({ tab: v })} options={[{ value: 'stock', label: 'Stock' }, { value: 'batches', label: 'Batches & expiry', count: t?.flaggedBatches || undefined }, { value: 'orders', label: 'Orders', count: t?.ordersOpen || undefined }, { value: 'vendors', label: 'Vendors' }]} />
       </>}
       {tab === 'stock' && <StockTab sp={sp} go={go} />}
       {tab === 'batches' && <BatchesTab sp={sp} go={go} />}

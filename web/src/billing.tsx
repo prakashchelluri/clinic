@@ -1,10 +1,10 @@
 import { DateInput, Select } from './controls';
-import { useEffect, useState } from 'react';
+import { useEffect, useState, type ReactNode } from 'react';
 import { useMutation, useQuery } from '@tanstack/react-query';
 import { useOutletContext } from 'react-router';
 import { get, post, qc, errText } from './api';
 import { can } from './App';
-import { Chip, Empty, Icon, Modal, MoneyInput, MoreMenu, Section, Stat, Stats, Tabs, ask, fmtDate, money, toPaise, toast, LoadError, SearchInput, type StatTone } from './ui';
+import { Chip, Empty, Icon, Modal, MoneyInput, MoreMenu, PageHeader, Section, Stat, Stats, Tabs, ask, fmtDate, money, toPaise, toast, LoadError, SearchInput, type StatTone } from './ui';
 import { DataTable, Stale, type Col } from './table';
 import { printReceipt, printWindow } from './invoices';
 import { docPaper, headHtml, pageHtml, signHtml } from './paperHtml';
@@ -95,7 +95,7 @@ async function cancelInvoice(id: string, invoiceNo: string) {
 const offWord = (b: any) => (b.refundedOffPaise && b.removedPaise ? 'Refunded & removed' : b.removedPaise ? 'Removed' : 'Refunded');
 const modesText = (p: any) => p.modes.map((m: any) => MODE[m.method] ?? m.method).join(' + ');
 /** The invoices table, the same on the patient's Bills tab and on the clinic's Billing page. Every row adds up: billed − discount − refunded = paid + due. */
-export function InvoiceTable({ bills, showPatient, onView, onCollect, onRefund, empty, reset, error, onRetry }: { bills: any[]; showPatient?: boolean; onView: (b: any) => void; onCollect?: (b: any) => void; onRefund?: (b: any) => void; empty: string;
+export function InvoiceTable({ title, bills, showPatient, onView, onCollect, onRefund, empty, reset, error, onRetry }: { title?: ReactNode; bills: any[]; showPatient?: boolean; onView: (b: any) => void; onCollect?: (b: any) => void; onRefund?: (b: any) => void; empty: string;
   /** what the list is filtered to: a change goes back to page 1 */ reset?: string; error?: unknown; onRetry: () => void }) {
   const { perms } = useOutletContext<any>();
   const mayRefund = can(perms, 'payment.refund'); const mayCollect = can(perms, 'payment.record'); const mayExclude = can(perms, 'config.write'); // the owner: it changes the GST report
@@ -135,7 +135,7 @@ export function InvoiceTable({ bills, showPatient, onView, onCollect, onRefund, 
   ];
   return (
     <>
-      <DataTable id="invoices" label="Invoices" rows={bills} rowKey={(b) => b.id} columns={columns} onRow={onView} exportable={false} tab={reset} error={error} onRetry={onRetry} empty={{ title: 'No invoices', hint: empty }} />
+      <DataTable id="invoices" title={title} label="Invoices" rows={bills} rowKey={(b) => b.id} columns={columns} onRow={onView} exportable={false} tab={reset} error={error} onRetry={onRetry} empty={{ title: 'No invoices', hint: empty }} />
       {refunding && <RefundBill bill={refunding} onClose={() => setRefunding(null)} />}
     </>
   );
@@ -277,7 +277,7 @@ function RefundForm({ b, closed, onClose }: { b: any; closed: boolean; onClose: 
 /** Money tiles above an invoice list: billed as issued, credit notes, paid, due. */
 function Totals({ t }: { t: any }) {
   return (
-    <Stats className="mb-4">
+    <Stats>
       <Stat icon="list" label={`Billed (${t.n})`} value={money(t.listPaise)} sub={t.refundedOffPaise + t.removedPaise ? `${money(t.refundedOffPaise + t.removedPaise)} ${offWord(t).toLowerCase()}` : 'before discount'} />
       {t.totalDiscountPaise > 0 && <Stat icon="spark" label="Discount" value={money(t.totalDiscountPaise)} sub={`${Math.round((t.totalDiscountPaise / t.listPaise) * 1000) / 10}% of billed`} />}
       <Stat icon="check" label="Paid on invoices" value={money(t.paidPaise)} tone="sage" sub={`${t.fromAdvancePaise ? `${money(t.fromAdvancePaise)} from advance · ` : ''}${t.paidFully} paid fully`} />
@@ -394,7 +394,7 @@ export function BillingHistory({ patientId, patientName }: { patientId: string; 
           {t?.advancePaise > 0 && can(perms, 'payment.refund') && <button className="btn" disabled={q.data?.dayClosed} title={q.data?.dayClosed ? 'Today has been closed' : 'Give money back from the advance'} onClick={() => setOpen('refund')}><Icon name="undo" className="h-4 w-4" />Refund advance</button>}
           {can(perms, 'payment.record') && <button className={`btn ${toInvoice.length || dues.length ? '' : 'btn-primary'}`} onClick={() => setOpen('invoice')}><Icon name="wallet" className="h-4 w-4" />Record payment</button>}
         </div>
-        {!bt ? <div className="px-4 py-3.5 text-sm text-muted">Loading…</div> : bills.length > 0 && <div role="group" aria-label="Show invoices"><Stats className="px-4 pt-3">
+        {!bt ? <div className="px-4 py-3.5 text-sm text-muted">Loading…</div> : bills.length > 0 && <div role="group" aria-label="Show invoices" className="px-4 pt-3"><Stats>
           {tile('all', 'list', 'Billed', bt.listPaise)}
           {bt.totalDiscountPaise > 0 && tile('discount', 'spark', 'Discount', bt.totalDiscountPaise)}
           {bt.refundedOffPaise + bt.removedPaise > 0 && tile('off', 'undo', offWord(bt), bt.refundedOffPaise + bt.removedPaise)}
@@ -440,19 +440,18 @@ export function Billing() {
   const preset = (f: string, t: string) => { setFrom(f); setTo(t); };
   const d = q.data;
   return (
-    <div className="space-y-4">
-      <div className="flex flex-wrap items-end gap-3">
-        <span className="mr-auto" />
-        <SearchInput className="!h-9 w-full sm:w-64" placeholder="Patient, phone or invoice no" value={term} onChange={(v) => setTerm(v.slice(0, 60))} />
+    <div className="space-y-3">
+      <PageHeader title="Billing">
+        <SearchInput className="!h-8 w-full sm:w-64" placeholder="Patient, phone or invoice no" value={term} onChange={(v) => setTerm(v.slice(0, 60))} />
         <div className="flex gap-1.5">{[['Today', today, today], ['This month', monthStart, today]].map(([l, f, t]) => <button key={l} type="button" aria-pressed={from === f && to === t} className={`toggle-opt ${from === f && to === t ? 'on' : ''}`} onClick={() => preset(f, t)}>{l}</button>)}</div>
-        <label className="text-xs text-muted">From<DateInput className="input !w-auto" value={from} max={to} onChange={(e) => e.target.value && setFrom(e.target.value)} /></label>
-        <label className="text-xs text-muted">To<DateInput className="input !w-auto" value={to} min={from} max={today} onChange={(e) => e.target.value && setTo(e.target.value)} /></label>
-      </div>
+        <label className="flex items-center gap-1.5 text-xs text-muted">From<DateInput className="input !w-auto !min-h-8 !py-1" value={from} max={to} onChange={(e) => e.target.value && setFrom(e.target.value)} /></label>
+        <label className="flex items-center gap-1.5 text-xs text-muted">To<DateInput className="input !w-auto !min-h-8 !py-1" value={to} min={from} max={today} onChange={(e) => e.target.value && setTo(e.target.value)} /></label>
+      </PageHeader>
       {!d ? (q.isError ? <div className="card"><LoadError what="the invoices" onRetry={() => q.refetch()} /></div> : <div className="text-sm text-muted">Loading…</div>) : <>
         <Totals t={d.totals} />
-        <Section title={<>Invoices <span className="font-normal text-muted">· {d.count ?? d.bills.length}</span></>}>
-          {d.count > d.bills.length && <div className="px-4 pb-2 text-xs text-amber">Showing the newest {d.bills.length} of {d.count}. The totals above are for all {d.count}; pick fewer dates or search to see the rest.</div>}
-          <InvoiceTable bills={d.bills} showPatient reset={`${from}|${to}|${find}`} error={q.error} onRetry={() => q.refetch()} onView={(b) => setViewing(b.id)} onCollect={setCollecting} onRefund={setRefunding} empty={find ? `No invoices match “${find}” in these dates.` : 'No invoices in these dates.'} />
+        <Section>
+          {d.count > d.bills.length && <div className="px-4 py-2 text-xs text-amber">Showing the newest {d.bills.length} of {d.count}. The totals above are for all {d.count}; pick fewer dates or search to see the rest.</div>}
+          <InvoiceTable title={<>Invoices <span className="font-normal text-muted">· {d.count ?? d.bills.length}</span></>} bills={d.bills} showPatient reset={`${from}|${to}|${find}`} error={q.error} onRetry={() => q.refetch()} onView={(b) => setViewing(b.id)} onCollect={setCollecting} onRefund={setRefunding} empty={find ? `No invoices match “${find}” in these dates.` : 'No invoices in these dates.'} />
         </Section>
       </>}
       {viewing && <InvoiceView id={viewing} onClose={() => setViewing(null)} onCollect={(b) => { setViewing(null); setCollecting(b); }} onRefund={(b) => { setViewing(null); setRefunding(b); }} />}

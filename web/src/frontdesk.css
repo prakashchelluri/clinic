@@ -99,15 +99,15 @@
 .fd-cal.on { color: var(--color-ink); box-shadow: inset 0 0 0 1.5px var(--color-nav-active, var(--color-ink)); }
 .fd-cal.on .tick { background: var(--color-nav-active, var(--color-ink)); box-shadow: none; }
 .fd-hgrid { display: grid; }
-.fd-hh { padding: 9px 12px; font-size: 13px; border-left: 1px solid var(--color-line); }
+.fd-hh { display: flex; flex-wrap: wrap; align-items: baseline; gap: 0 8px; padding: 10px 12px; font-size: 13px; border-left: 1px solid var(--color-line); }
 .fd-hh:first-child { border-left: 0; }
 .fd-hh b { font-weight: 700; }
 .fd-hh span { font-size: 12px; color: var(--color-muted); }
-.fd-ht { display: flex; flex-direction: column; align-items: flex-end; gap: 2px; padding: 8px 10px; font-size: 12px; font-weight: 500; color: var(--color-muted); border-top: 1px solid var(--color-line-2); white-space: nowrap; }
+.fd-ht { display: flex; flex-direction: column; align-items: flex-end; justify-content: center; padding: 3px 10px; font-size: 12px; line-height: 15px; font-weight: 500; color: var(--color-muted); border-top: 1px solid var(--color-line-2); white-space: nowrap; }
 .fd-ht.past { color: var(--color-muted); }
 .fd-ht small { font-size: 11.5px; font-weight: 700; color: var(--color-rose); }
 .fd-htfull { color: var(--color-rose); }
-.fd-hcount { display: block; font-size: 11px; font-weight: 500; color: var(--color-muted); }
+.fd-hcount { font-size: 11.5px; font-weight: 500; color: var(--color-muted); }
 .fd-htfree { font-style: normal; font-size: 11.5px; font-weight: 600; color: var(--color-sage); }
 /* the hour it is now: a red line across the grid, as on any calendar */
 .fd-ht.now, .fd-hc.now { border-top: 2px solid var(--color-rose); }
@@ -126,10 +126,13 @@
 .fd-hchips { grid-auto-flow: row dense; }
 .fd-hchips > .fd-pc.qtr { grid-column: var(--qs) / span var(--qn); }
 @container (max-width: 599.98px) { .fd-hchips > .fd-pc.qtr { grid-column: 1 / -1; margin-left: var(--qo); width: var(--qw); } }
-.fd-hchips > .fd-pc { height: 36px; border-radius: 0; border-right: 1px solid var(--color-line); border-bottom: 1px solid var(--color-line); }
+.fd-hchips.flow { display: flex; flex-wrap: wrap; }
+.fd-hchips.flow > .fd-pc { flex: 1 1 max(170px, 25%); width: auto; max-width: min(100%, 280px); }
+.fd-hchips.flow > .fd-free { flex: 1 1 60px; max-width: none; }
+.fd-hchips > .fd-pc { height: 44px; border-radius: 0; border-right: 1px solid var(--color-line); border-bottom: 1px solid var(--color-line); }
 .fd-sch-free { align-self: flex-start; display: inline-flex; align-items: center; height: 24px; padding: 0 6px; border-radius: 4px; font-size: 12px; font-weight: 600; color: var(--color-clay); white-space: nowrap; }
 .fd-sch-free:hover { background: var(--color-clay-soft); }
-.fd-hkey { display: flex; flex-direction: column; align-items: flex-start; gap: 10px; padding: 12px 14px; font-size: 12.5px; color: var(--color-muted); }
+.fd-hkey { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 18px; min-height: 44px; box-sizing: border-box; padding: 8px 16px; border-top: 1px solid var(--color-line); font-size: 12.5px; color: var(--color-muted); }
 .fd-hkey span { display: inline-flex; align-items: center; gap: 6px; }
 .fd-hkey .fd-warn { display: inline-grid; place-items: center; gap: 0; width: 15px; height: 15px; min-width: 15px; line-height: 1; font-size: 10px; overflow: visible; }
 /* the key is a filter: tap an entry to show only those cards */
@@ -212,6 +215,8 @@ html[data-theme="dark"] { --fd-proc: #2DD4BF; }
 .fd-hchips > .fd-k-cancelled { background: var(--color-surface); }
 .fd-free { color: color-mix(in srgb, var(--color-muted) 55%, transparent); gap: 4px; }
 .fd-free .fd-bk { display: none; }
+.fd-free .fd-left { font-size: 12px; color: var(--color-muted); }
+.fd-free:hover .fd-left, .fd-free:focus-visible .fd-left { color: inherit; }
 .fd-free:hover, .fd-free:focus-visible { color: var(--color-clay); }
 .fd-free:hover .fd-bk, .fd-free:focus-visible .fd-bk { display: inline; }
 .fd-fold { display: flex; justify-content: space-between; align-items: center; padding: 9px 14px; border-top: 1px solid var(--color-line-2); background: var(--color-surface-2); font-size: 13px; color: var(--color-ink-2); text-align: left; }

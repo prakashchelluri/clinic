@@ -91,13 +91,13 @@ export function Reports() {
     patients: () => csv('patients', [...(['sex', 'ages', 'frequency', 'localities'] as const).flatMap((k) => [[{ sex: 'Men and women', ages: 'Age', frequency: 'Visits in the period', localities: 'Area' }[k], 'Patients'], ...d.patients[k].map((r: Row) => [r.name, r.n]), []]), ['Referral card', d.patients.referralCard]]),
     clinical: () => d.clinical && csv('clinical', (['diagnoses', 'medicines', 'tests', 'procedures'] as const).flatMap((k) => [[{ diagnoses: 'Diagnosis', medicines: 'Medicine', tests: 'Test', procedures: 'Procedure (sessions done)' }[k], 'Count'], ...d.clinical[k].map((r: Row) => [r.name, r.n]), []])),
   };
-  const subtitle = tab === 'day' || tab === 'files' ? undefined : `${fmtDate(from)}${from !== to ? ` to ${fmtDate(to)}` : ''} · compared with the ${d ? `${fmtDate(d.previous.from)}${d.previous.from !== d.previous.to ? `–${fmtDate(d.previous.to)}` : ''}` : 'period before'}`;
+  const subtitle = tab === 'day' || tab === 'files' ? undefined : `${fmtDate(from)}${from !== to ? ` to ${fmtDate(to)}` : ''} · vs ${d ? `${fmtDate(d.previous.from)}${d.previous.from !== d.previous.to ? `–${fmtDate(d.previous.to)}` : ''}` : 'the period before'}`;
   return (
     <div>
-      {tabs.length > 1 && <Tabs<Tab> className="mb-4" value={tab} onChange={(t) => set({ tab: t, view: null, day: null })} options={tabs} />}
+      {tabs.length > 1 && <Tabs<Tab> top className="mb-3" value={tab} onChange={(t) => set({ tab: t, view: null, day: null })} options={tabs} />}
       {files.isError && !files.data && <div className="card mb-4 no-print"><LoadError what="the list of downloads" onRetry={() => files.refetch()} /></div>}
       {tab === 'files' ? <Downloads c={files.data!} /> : tab === 'day' ? <DailyReport /> : (<>
-        <PageHeader title="Reports" subtitle={subtitle}>
+        <PageHeader inline title="Reports" subtitle={subtitle}>
           {d?.doctors && d.doctors.length > 1 && <Filter<string> icon="users" value={doctor} onChange={(v) => set({ doctor: v })} options={[{ value: '', label: 'All doctors' }, ...d.doctors.map((x: any) => ({ value: x.id, label: x.name }))]} />}
           <Filter<Range> icon="calendar" value={range} onChange={(v) => set({ r: v === '30d' ? null : v, ...(v === 'pick' ? { from, to } : { from: null, to: null }) })} options={RANGES} />
           {range === 'pick' && <span className="flex items-center gap-1.5"><DateInput aria-label="From" className="input !w-auto !py-1.5" value={from} max={to} onChange={(e) => e.target.value && set({ from: e.target.value })} /><span className="text-muted">to</span><DateInput aria-label="To" className="input !w-auto !py-1.5" value={to} min={from} max={today()} onChange={(e) => e.target.value && set({ to: e.target.value })} /></span>}
@@ -203,10 +203,10 @@ function DailyReport() {
   const r = useQuery({ queryKey: ['daily', day], queryFn: () => get(`/reports/daily?day=${day}`) });
   const d = r.data;
   useEffect(() => { if (d && sp.get('print')) { setSp({ tab: 'day' }, { replace: true }); if (me?.privacy?.canExport) listOut(`Printed the daily report ${day}`, undefined, () => setTimeout(() => window.print(), 400)); } }, [d, sp]);
-  const dayLabel = new Date(day + 'T00:00:00').toLocaleDateString('en-IN', { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' });
+  const dayLabel = new Date(day + 'T00:00:00').toLocaleDateString('en-IN', { weekday: 'short', day: 'numeric', month: 'long', year: 'numeric' });
   return (
     <div>
-      <PageHeader title="Daily report" subtitle={dayLabel}>
+      <PageHeader inline title="Daily report" subtitle={dayLabel}>
         <div className="flex items-center gap-1 card !p-1 no-print">
           <button className="btn btn-ghost btn-icon" aria-label="Previous day" onClick={() => d && setDay(d.prevDay)}><Icon name="chevL" /></button>
           <DateInput className="input !w-auto !border-0 !shadow-none !py-1.5 text-center" value={day} onChange={(e) => setDay(e.target.value)} />

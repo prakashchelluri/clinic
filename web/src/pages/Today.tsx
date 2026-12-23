@@ -130,7 +130,7 @@ export function Today() {
       <h1 className="sr-only">Calendar</h1>
       {stale.length > 0 && <Stale className="" onRetry={() => stale.forEach((x) => void x.refetch())} />}
 
-      <div className="grid grid-cols-1 items-start gap-4 xl:grid-cols-[minmax(0,1fr)_400px]">
+      <div className="grid grid-cols-1 items-start gap-4 xl:grid-cols-[minmax(0,1fr)_360px]">
         {/* the calendar: my own, or every doctor's for the owner; Today by the hour or the Week */}
         <div className="order-2 min-w-0 xl:order-1">
           <DaySchedule today={today()} visitsToday={seeAll ? d.visits ?? [] : visits} doctors={(d.doctors ?? []).filter((x: any) => seeAll || x.id === doc)} rooms={seeAll ? (cfg?.rooms ?? []).filter((r: any) => r.active !== false) : []}

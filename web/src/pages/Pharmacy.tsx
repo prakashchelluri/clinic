@@ -51,7 +51,7 @@ export function Pharmacy() {
   return (
     <div>
       {/* the page name is in the top bar; here only the sections and the counter's main action */}
-      <Tabs<Tab> className="anim-fade-up mb-5" value={tab} onChange={(v) => go({ tab: v })} options={tabs} />
+      <Tabs<Tab> top className="mb-3" value={tab} onChange={(v) => go({ tab: v })} options={tabs} />
       {tab === 'counter' && <Counter sel={sp.get('rx')} pick={(rx) => go(rx ? { tab: 'counter', rx } : { tab: 'counter' })} />}
       {tab === 'bills' && <Bills sel={sp.get('bill')} pick={(bill) => setSp((p) => { const n = new URLSearchParams(p); bill ? n.set('bill', bill) : n.delete('bill'); return n; })} onIssue={(rx) => go({ tab: 'counter', rx })} />}
       {tab === 'register' && <RegisterTab clinic={cfg?.tenant?.name ?? ''} licence={cfg?.tenant?.settings?.print?.drugLicence ?? cfg?.tenant?.settings?.drugLicence} />}
@@ -241,7 +241,7 @@ function Counter({ sel, pick }: { sel: string | null; pick: (rx: string | null) 
   const head = (label: string, n?: number) => <div className="px-2.5 pb-1 pt-3 text-xs font-semibold uppercase tracking-wide text-muted">{label}{n !== undefined && <span className="ml-1.5 font-medium normal-case tracking-normal">{n}</span>}</div>;
 
   return (
-    <div ref={root} className="anim-fade-up flex flex-col gap-2.5 xl:h-[calc(100dvh-172px)] xl:min-h-[540px]">
+    <div ref={root} className="anim-fade-up flex flex-col gap-2.5 xl:h-[calc(100dvh-88px)] xl:min-h-[540px]">
       {procAsk && <IssueSupplies sessionId={procAsk} canIssue={canBill} onClose={() => setProcAsk(null)} />}
       <div className="flex min-h-0 flex-1 flex-col gap-4 xl:flex-row">
         {/* the queue: who is waiting, what is done, and the way into a walk-in sale */}

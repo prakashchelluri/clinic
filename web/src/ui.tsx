@@ -80,11 +80,31 @@ export function Avatar({ name, size = 'h-9 w-9 text-xs' }: { name: string; size?
   return <div className={`${size} shrink-0 rounded-full grid place-items-center bg-paper-2 font-bold text-ink`} style={{ boxShadow: 'var(--ring)' }}>{initials}</div>;
 }
 
-export function PageHeader({ title, subtitle, children }: { title: ReactNode; subtitle?: ReactNode; children?: ReactNode }) {
+/** The free middle of the app's top bar. A page puts its tabs (left) and its own controls (right) there, so they cost no row of their own.
+ *  Null on a record or a phone-width screen: then they show in the page, as before. */
+export const TopSlotCtx = createContext<HTMLElement | null>(null);
+const onWidth = (cb: () => void) => { window.addEventListener('resize', cb); return () => window.removeEventListener('resize', cb); };
+/** The top bar's slot when the window is at least `from` wide, else null. */
+export function useTopSlot(from = 1024) {
+  const slot = useContext(TopSlotCtx);
+  const wide = useSyncExternalStore(onWidth, () => window.innerWidth >= from);
+  return wide ? slot : null;
+}
+export function InTopBar({ children, side = 'start', from }: { children: ReactNode; side?: 'start' | 'note' | 'end'; from?: number }) {
+  const slot = useTopSlot(from);
+  return slot ? createPortal(<div className={`top-${side}`}>{children}</div>, slot) : <>{children}</>;
+}
+
+/** The page's name is in the top bar; its controls and the line about it join it there on a wide screen. `inline` keeps them in the page (too many for the bar). */
+export function PageHeader({ title, subtitle, children, inline = false }: { title: ReactNode; subtitle?: ReactNode; children?: ReactNode; inline?: boolean }) {
+  const slot = useTopSlot(1440); const h1 = <h1 className="sr-only">{title}</h1>;
+  if (!subtitle && !children) return h1;
+  if (slot && !inline) return <>{h1}
+    {subtitle && <><InTopBar side="note" from={1440}><span title={typeof subtitle === 'string' ? subtitle : undefined}>{subtitle}</span></InTopBar><div className="hidden pb-3 text-base print:block">{subtitle}</div></>}
+    {children && <InTopBar side="end" from={1440}>{children}</InTopBar>}</>;
   return (
-    <div className="anim-fade-up flex flex-wrap items-end gap-3 mb-6">
-      {/* the page's name is in the top bar; here only what it says about today */}
-      <div className="mr-auto"><h1 className="sr-only">{title}</h1>{subtitle && <div className="text-base text-muted">{subtitle}</div>}</div>
+    <div className="anim-fade-up mb-3 flex flex-wrap items-center gap-3">
+      <div className="mr-auto">{h1}{subtitle && <div className="text-sm text-muted">{subtitle}</div>}</div>
       {children}
     </div>
   );
@@ -93,7 +113,7 @@ export function PageHeader({ title, subtitle, children }: { title: ReactNode; su
 export function Section({ title, aside, children, className = '', delay = 0 }: { title?: ReactNode; aside?: ReactNode; children: ReactNode; className?: string; delay?: number }) {
   return (
     <section className={`card-flat anim-fade-up overflow-hidden ${className}`} style={{ animationDelay: `${delay}ms` }}>
-      {title && <div className="flex items-center gap-2 px-5 py-3.5 border-b border-line/70"><div className="text-md font-semibold text-ink">{title}</div><div className="ml-auto flex items-center gap-2">{aside}</div></div>}
+      {title && <div className="flex items-center gap-2 min-h-12 px-4 py-2.5 border-b border-line/70"><div className="text-md font-semibold text-ink">{title}</div><div className="ml-auto flex items-center gap-2">{aside}</div></div>}
       {children}
     </section>
   );
@@ -121,11 +141,11 @@ export function Stat({ icon, label, value, trend, sub, tone = '', state, onClick
   state?: 'loading' | 'error'; onClick?: () => void; on?: boolean; delay?: number;
 }) {
   const body = <>
-    <span className={`stat-ic ${tone ? `stat-${tone}` : ''}`} aria-hidden="true"><Icon name={icon} className="h-5 w-5" /></span>
-    <span className="min-w-0 flex-1">
-      <span className="block text-sm font-medium text-muted">{label}</span>
-      <span className="stat-v block">{state === 'loading' ? <span className="skeleton inline-block h-6 w-20 align-middle" /> : state === 'error' ? '—' : value}</span>
-      {state === 'error' ? <span className="block text-xs text-rose">Couldn't load</span> : (trend || sub) && <span className="mt-1 flex flex-wrap items-center gap-x-1.5 gap-y-1 text-xs text-muted">
+    <span className={`stat-ic ${tone ? `stat-${tone}` : ''}`} aria-hidden="true"><Icon name={icon} className="h-4 w-4" /></span>
+    <span className="flex min-w-0 flex-1 flex-wrap items-baseline gap-x-2">
+      <span className="block w-full text-[12.5px] font-medium leading-[17px] text-muted">{label}</span>
+      <span className="stat-v block">{state === 'loading' ? <span className="skeleton inline-block h-5 w-20 align-middle" /> : state === 'error' ? '—' : value}</span>
+      {state === 'error' ? <span className="block text-xs text-rose">Couldn't load</span> : (trend || sub) && <span className="flex min-w-0 flex-wrap items-center gap-x-1.5 gap-y-0.5 text-xs text-muted">
         {trend && <span className={`stat-pill ${trend.tone ? `stat-pill-${trend.tone}` : ''}`}>{trend.text}</span>}{sub && <span className="min-w-0">{sub}</span>}</span>}
     </span>
   </>;
@@ -295,8 +315,9 @@ export function revealTheme(e: React.MouseEvent, next: 'light' | 'dark', toggle:
 }
 
 /** Sub-sections of a page: text with a green underline. Pills are kept for the page's own sections. */
-export function Tabs<T extends string>({ value, onChange, options, className = '' }: { value: T; onChange: (v: T) => void; options: { value: T; label: string; count?: number; hint?: string }[]; className?: string }) {
+export function Tabs<T extends string>({ value, onChange, options, className = '', top = false }: { /** the page's own sections: they sit in the app's top bar when there is room */ top?: boolean; value: T; onChange: (v: T) => void; options: { value: T; label: string; count?: number; hint?: string }[]; className?: string }) {
   // one green line that travels to the chosen tab, the same motion as the pills and the front desk stages
+  const slot = useTopSlot(); const up = top && !!slot;
   const box = useRef<HTMLDivElement>(null); const [mark, setMark] = useState<{ left: number; width: number; top: number } | null>(null);
   useLayoutEffect(() => {
     const measure = () => { const el = box.current?.querySelector<HTMLElement>('button.on'); setMark(el ? { left: el.offsetLeft, width: el.offsetWidth, top: el.offsetTop + el.offsetHeight - 2.5 } : null); };
@@ -305,11 +326,12 @@ export function Tabs<T extends string>({ value, onChange, options, className = '
     if (ro && box.current) { ro.observe(box.current); box.current.querySelectorAll('button').forEach((b) => ro.observe(b)); }
     measure(); window.addEventListener('resize', measure); document.fonts?.ready.then(measure);
     return () => { window.removeEventListener('resize', measure); ro?.disconnect(); };
-  }, [value, options.length, options.map((o) => o.count).join(',')]);
-  return (
+  }, [value, up, options.length, options.map((o) => o.count).join(',')]);
+  const bar = (
     <div role="tablist" ref={box} className={`tabs has-mark relative ${className}`}>{mark && <span aria-hidden="true" className="tabs-mark" style={{ left: mark.left, width: mark.width, top: mark.top }} />}{options.map((o) => <button key={o.value} type="button" role="tab" aria-selected={value === o.value} title={o.hint} className={value === o.value ? 'on' : ''} onClick={() => onChange(o.value)}>
       {o.label}{o.count ? <span className="tab-count">{o.count}</span> : null}</button>)}</div>
   );
+  return up ? <InTopBar>{bar}</InTopBar> : bar;
 }
 
 /** A choice that narrows a list (dates, a kind, a status): one quiet button naming the current choice; the others drop down. */

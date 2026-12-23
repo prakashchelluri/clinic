@@ -3,7 +3,7 @@ import { useState } from 'react';
 import { useMutation, useQuery } from '@tanstack/react-query';
 import { useNavigate, useOutletContext } from 'react-router';
 import { get, api, qc, errText, post } from '../api';
-import { fmtWhen, fmtTime, Drawer, Chip, Icon, LoadError, PageSearchBox, Segmented, Skeleton, Tabs, toast, Filter, usePageSearch, ask, money } from '../ui';
+import { fmtWhen, fmtTime, Drawer, Chip, Icon, LoadError, PageHeader, PageSearchBox, Segmented, Skeleton, Tabs, toast, Filter, usePageSearch, ask, money } from '../ui';
 import { DataTable, Stale, type Col } from '../table';
 import { AppProblems } from '../appProblems';
 
@@ -159,30 +159,29 @@ export function AuditLog() {
     { key: 'patient', label: 'Patient', cell: (r) => r.patient ? <button type="button" className="text-left hover:underline" onClick={() => nav(`/patients/${r.patientId}`)}>{r.patient}<span className="block text-xs text-muted">{r.patientNo}</span></button> : <span className="text-muted">—</span> },
     { key: 'from', label: 'From', cell: (r) => <span className="whitespace-nowrap font-mono text-xs text-muted">{r.ip ?? ''}</span> },
   ];
-  const tabs = <Tabs<'log' | 'problems'> value={tab} onChange={setTab} options={[{ value: 'log', label: 'Audit log' }, { value: 'problems', label: 'App problems' }]} />;
+  const tabs = <Tabs<'log' | 'problems'> top value={tab} onChange={setTab} options={[{ value: 'log', label: 'Audit log' }, { value: 'problems', label: 'App problems' }]} />;
   if (tab === 'problems') return <div className="space-y-3">{tabs}<AppProblems /></div>;
   return (
     <div className="space-y-3">
       {tabs}
-      <div className="flex flex-wrap items-end gap-3 anim-fade-up">
-        <PageSearchBox placeholder="Search by name, phone or patient ID" className="order-last !h-9 w-full sm:w-[300px]" /><div className="mr-auto"><h1 className="sr-only">Audit log</h1><div className="text-base text-muted">Every action by every user, kept a year. No one can edit or delete it.</div></div>
-        {canDownload && <button className="btn" disabled={!rows.length} onClick={download}><Icon name="download" className="h-4 w-4" />Download</button>}</div>
-      <div className="flex flex-wrap items-center gap-2">
+      <PageHeader title="Audit log" subtitle="Every action by every user, kept a year. No one can edit or delete it.">
+        {canDownload && <button className="btn" disabled={!rows.length} onClick={download}><Icon name="download" className="h-4 w-4" />Download</button>}</PageHeader>
+      {users.isError && !users.data && <LoadError what="the staff list" onRetry={() => users.refetch()} className="!py-2" />}
+      {found.isError && <LoadError what="the patient search" onRetry={() => found.refetch()} className="!py-2" />}
+      <section className="card-flat">
+        {/* the server sends the latest 200; this pages through them */}
+        <DataTable id="audit-log" label="Audit log" rows={rows} rowKey={(r: any) => String(r.id)} columns={columns} onRow={setOpen} selected={open ? String(open.id) : null} tab={qs} exportable={false} toolbar={<>
+        <PageSearchBox placeholder="Search by name, phone or patient ID" className="!h-9 w-full sm:w-[300px]" />
         <Filter icon="calendar" value={days} onChange={setDays} options={[{ value: '1', label: 'Today' }, { value: '7', label: 'Last 7 days' }, { value: '30', label: 'Last 30 days' }, { value: '365', label: 'Last year' }]} />
-        <Select aria-label="Staff" className="input !w-auto !py-2" value={userId} onChange={(e) => setUserId(e.target.value)}><option value="">All staff</option>{(users.data ?? []).map((u: any) => <option key={u.id} value={u.id}>{u.name}</option>)}</Select>
+        <Filter value={kind} onChange={setKind} options={KINDS.map(([value, label]) => ({ value, label }))} />
+        <Select aria-label="Staff" className="input !w-auto !min-h-8 !py-1" value={userId} onChange={(e) => setUserId(e.target.value)}><option value="">All staff</option>{(users.data ?? []).map((u: any) => <option key={u.id} value={u.id}>{u.name}</option>)}</Select>
         <div className="relative">
           {patient ? <span className="toggle-opt on">{patient.fullName}<button aria-label="Clear patient" className="ml-1" onClick={() => { setPatient(null); setPq(''); }}><Icon name="x" className="inline h-3 w-3" /></button></span>
             : null}
           {!patient && (found.data ?? []).length > 0 && <div className="menu anim-menu !left-0 !right-auto !top-full !mt-1 !w-72 p-1">{found.data.slice(0, 6).map((p: any) => <button key={p.id} className="w-full rounded-lg px-2.5 py-2 text-left text-sm hover:bg-paper" onClick={() => { setPatient(p); setPq(''); }}><b>{p.fullName}</b> <span className="text-xs text-muted">{p.patientNo}</span></button>)}</div>}
         </div>
         <label className="ml-1 flex items-center gap-1.5 text-sm"><input type="checkbox" checked={unusual} onChange={(e) => setUnusual(e.target.checked)} />Only unusual</label>
-      </div>
-      {users.isError && !users.data && <LoadError what="the staff list" onRetry={() => users.refetch()} className="!py-2" />}
-      {found.isError && <LoadError what="the patient search" onRetry={() => found.refetch()} className="!py-2" />}
-      <Filter value={kind} onChange={setKind} options={KINDS.map(([value, label]) => ({ value, label }))} />
-      <section className="card-flat overflow-hidden">
-        {/* the server sends the latest 200; this pages through them */}
-        <DataTable id="audit-log" label="Audit log" rows={rows} rowKey={(r: any) => String(r.id)} columns={columns} onRow={setOpen} selected={open ? String(open.id) : null} tab={qs} exportable={false}
+        </>}
           loading={q.isLoading} error={q.error} onRetry={() => q.refetch()} empty={{ title: 'Nothing in this period', hint: 'Try a longer period or clear the filters.' }} />
         {rows.length === 200 && <div className="p-3 text-center text-xs text-muted">Showing the latest 200. Narrow the filters to see older ones.</div>}
       </section>

@@ -66,7 +66,7 @@ export function ProcFormBuilder() {
   const products = form.products ?? [];
 
   return (
-    <div className="-mx-4 -my-4 flex min-h-[calc(100vh-64px)] flex-col sm:-mx-6 lg:-mx-8">
+    <div className="-mx-4 -my-4 flex min-h-[calc(100vh-56px)] flex-col md:-mx-6">
       <header className="flex flex-wrap items-center gap-3 border-b border-line bg-surface px-4 py-3 sm:px-6">
         <BackButton to="/settings?tab=procedures" />
         <div className="min-w-0 flex-1">

@@ -313,10 +313,9 @@ export function Help() {
   return (
     <div className="max-w-4xl">
       <PageHeader title="How the clinic runs" subtitle="A simple guide. Read the picture first, then your own part.">
-        <button className="btn no-print" onClick={() => history.length > 1 ? nav(-1) : nav('/')}><Icon name="chevL" className="h-4 w-4" />Back</button>
+        <Filter<Guide> icon="user" label="Guide for" value={guide} onChange={setGuide} options={GUIDES.map(([v, l]) => ({ value: v, label: l }))} />
         <button className="btn no-print" onClick={() => window.print()}><Icon name="print" className="h-4 w-4" />Print</button>
       </PageHeader>
-      <div className="no-print mb-4 flex flex-wrap items-center gap-2"><Filter<Guide> icon="user" label="Guide for" value={guide} onChange={setGuide} options={GUIDES.map(([v, l]) => ({ value: v, label: l }))} /></div>
       <div className="no-print mb-6 flex flex-wrap items-center gap-1.5"><span className="mr-1 text-xs font-semibold uppercase tracking-wider text-muted">Jump to</span>
         {[['journey', 'The day in one picture'], ['money', 'Where money is taken'], ...TOC[guide], ['words', 'Words'], ['faq', 'If something looks wrong']].map(([id, l]) => <button key={id} className="toggle-opt !py-1 text-sm" onClick={() => go(id)}>{l}</button>)}</div>
       <article>
