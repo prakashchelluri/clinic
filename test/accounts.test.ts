@@ -75,7 +75,8 @@ test('no WhatsApp: left out of messages to many, and reminders are skipped', asy
 
   // booking messages (confirmation, reminders) for the opted-out patient are recorded as skipped, never sent
   const cfg = (await owner('GET', '/config')).body;
-  const day = new Date(Date.now() + 3 * 86400_000).toLocaleDateString('en-CA', { timeZone: 'Asia/Kolkata' });
+  const dayIn = (n: number) => new Date(Date.now() + n * 86400_000).toLocaleDateString('en-CA', { timeZone: 'Asia/Kolkata' });
+  const day = new Date(dayIn(3)).getUTCDay() === 0 ? dayIn(4) : dayIn(3); // closed on Sundays
   const w = (await owner('GET', `/sessions?day=${day}&practitionerId=${cfg.practitioners[0].id}`)).body.find((x: any) => x.free > 0);
   assert.ok(w, 'a free window three days out');
   assert.equal((await owner('POST', '/appointments', { sessionId: w.id, patientId: b.id, notify: true })).status, 200);

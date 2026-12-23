@@ -42,7 +42,7 @@ test('booking messages, patient link and TV board follow the clinic\'s patient l
   assert.equal((await O('PATCH', '/admin/clinic', { settings: { messages: { language: 'te' } } })).status, 200);
   const cfg = (await R('GET', '/config')).body;
   const doc = cfg.practitioners.find((p: any) => p.name.startsWith('Dr. Main')).id;
-  const w = (await R('GET', `/sessions?day=${addDays(today(), 3)}&practitionerId=${doc}`)).body.find((x: any) => x.free > 0);
+  const w = (await R('GET', `/sessions?day=${addDays(today(), new Date(addDays(today(), 3)).getUTCDay() === 0 ? 4 : 3)}&practitionerId=${doc}`)).body.find((x: any) => x.free > 0);
   const made = await R('POST', '/appointments', { sessionId: w.id, newPatient: { fullName: 'Telugu Patient', phone: '9876511111' } });
   assert.equal(made.status, 200, JSON.stringify(made.body));
   const msgs = (await R('GET', `/appointments/${made.body.id}`)).body.messages;

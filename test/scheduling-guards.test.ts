@@ -47,7 +47,7 @@ test('booking a "new" caller with the same mobile and name reuses the patient; a
   const reception = await as('reception@demo.clinic');
   const cfg = (await reception('GET', '/config')).body;
   const doc = cfg.practitioners.find((p: any) => p.name.startsWith('Dr. Main')).id;
-  const day = addDays(today(), 3);
+  const day = addDays(today(), new Date(addDays(today(), 3)).getUTCDay() === 0 ? 4 : 3); // closed on Sundays
   const ws = (await reception('GET', `/sessions?day=${day}&practitionerId=${doc}`)).body.filter((w: any) => w.free > 0);
   assert.ok(ws.length >= 3, 'three windows with room');
 

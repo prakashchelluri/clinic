@@ -104,7 +104,7 @@ test('no public booking page; the patient link from WhatsApp: view, confirm, mov
   const cfg = (await reception('GET', '/config')).body;
   const doc = cfg.practitioners.find((p: any) => p.name.startsWith('Dr. Main')).id;
   const svc = cfg.services.find((s: any) => s.name === 'New consultation');
-  const day = addDays(today(), 3);
+  const day = addDays(today(), new Date(addDays(today(), 3)).getUTCDay() === 0 ? 4 : 3); // closed on Sundays
   const w = (await reception('GET', `/sessions?day=${day}&practitionerId=${doc}`)).body.find((x: any) => x.free > 0);
   assert.ok(w, 'a free window three days out');
   const made = await reception('POST', '/appointments', { sessionId: w.id, serviceId: svc.id, newPatient: { fullName: 'Link Patient', phone: '9876500000' } });
