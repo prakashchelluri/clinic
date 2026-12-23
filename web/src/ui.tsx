@@ -91,7 +91,7 @@ export function Avatar({ name, photo, size = 'h-9 w-9 text-xs' }: { name: string
 }
 
 /** A staff member's photo from the clinic's settings: by their calendar id, else their account's. */
-export const photoOf = (cfg: any, ...ids: (string | null | undefined)[]): string | undefined => { const m = cfg?.tenant?.settings?.photos ?? {}; return ids.map((i) => (i ? m[i] : undefined)).find(Boolean); };
+export const photoOf = (cfg: any, ...ids: (string | null | undefined)[]): string | undefined => { const m = cfg?.tenant?.settings?.staffPhotos ?? {}; return ids.map((i) => (i ? m[i] : undefined)).find(Boolean); };
 
 /** The free middle of the app's top bar. A page puts its tabs (left) and its own controls (right) there, so they cost no row of their own.
  *  Null on a record or a phone-width screen: then they show in the page, as before. */

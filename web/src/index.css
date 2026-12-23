@@ -180,7 +180,7 @@ h1 { letter-spacing: -0.022em; }
   .label { @apply block text-[13px] font-medium text-ink-2 mb-1.5; }
 
   /* Tags: small, flat, sentence case */
-  .chip { @apply inline-flex items-center gap-1.5 rounded-[5px] px-1.5 py-[1px] text-[12px] font-medium bg-paper-2 text-ink-2; box-shadow: inset 0 0 0 1px color-mix(in srgb, currentColor 14%, transparent); }
+  .chip { @apply inline-flex whitespace-nowrap items-center gap-1.5 rounded-[5px] px-1.5 py-[1px] text-[12px] font-medium bg-paper-2 text-ink-2; box-shadow: inset 0 0 0 1px color-mix(in srgb, currentColor 14%, transparent); }
   /* a status tag leads with a dot in its own colour (Linear); one that already carries an icon keeps just the icon */
   .chip[class*="chip-"]:not(:has(svg))::before { content: ""; width: 6px; height: 6px; border-radius: 50%; background: currentColor; flex: none; }
   .chip-clay { @apply bg-clay-soft text-clay-ink; }
@@ -441,7 +441,7 @@ select.cell-in { appearance: none; padding-right: 26px; background-image: url("d
 .app-top { position: sticky; top: 0; z-index: 31; display: flex; align-items: center; height: var(--top-h); }
 .app-top > :not(.art-top):not(.menu) { position: relative; z-index: 1; }
 .art-top { position: absolute; top: 0; right: 0; width: 360px; height: 72px; pointer-events: none; }
-@media (max-width: 767px) { .art-top { width: 220px; height: 56px; } .app-top { box-shadow: inset 0 -1px 0 var(--color-line); } }
+@media (max-width: 767px) { .art-top { width: 280px; height: 56px; } .app-top { box-shadow: inset 0 -1px 0 var(--color-line); } }
 .brand { display: flex; align-items: center; gap: 11px; min-width: 0; line-height: 1.35; }
 .brand img { width: 34px; height: 34px; flex: none; object-fit: contain; }
 .brand-text { min-width: 0; }
@@ -478,6 +478,7 @@ html[data-theme="dark"] .brand img { padding: 3px; border-radius: 9px; backgroun
 .rec-head { position: relative; z-index: 20; margin: -1rem -1rem 0; padding: 10px 1rem; background: var(--color-surface); box-shadow: inset 0 -1px 0 var(--color-line); }
 @media (min-width: 768px) { .rec-head { position: sticky; top: var(--top-h); margin: -0.5rem -1.5rem 0; padding: 10px 1.5rem; } }
 .pad-head .rec-head { position: static; margin: 0; padding: 6px 0; }
+@media (max-width: 767px) { .rec-head > div { flex-wrap: wrap; } .pad-head .rec-head > div { column-gap: 4px; } .pad-head .rec-head > div > span:empty { display: none; } .pad-head .rec-head > div > .min-w-0 { flex: 1 1 60%; } } /* a phone: the name keeps its line, the buttons go under it */
 
 /* the navy menu: the same tokens, re-pointed inside it */
 .app-side { position: fixed; z-index: 30; top: var(--top-h); bottom: 0; left: 0; display: none; width: 232px; transition: width .2s; }

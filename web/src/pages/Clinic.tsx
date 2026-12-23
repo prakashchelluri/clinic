@@ -80,7 +80,7 @@ export function Clinic() {
   const needsFailed = lost(stock) || lost(asks);
 
   return (
-    <div className="space-y-4">
+    <div className="clinic-page space-y-4">
       <h1 className="sr-only">Clinic</h1>
       {stale.length > 0 && <div role="alert" className="flex flex-wrap items-center gap-2 rounded-2xl bg-amber-soft px-4 py-2 text-sm font-semibold text-amber">Couldn't refresh some figures. What you see may be out of date.<button type="button" className="btn btn-sm" onClick={retry}>Retry</button></div>}
       <div className="grid gap-4 lg:grid-cols-[minmax(0,1fr)_minmax(0,1fr)_minmax(0,1.15fr)]">

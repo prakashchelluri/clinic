@@ -275,7 +275,7 @@ export function App() {
         </div>
       )}
 
-      <div className={`transition-[padding] duration-200 ${slimSide ? 'md:pl-[76px]' : 'md:pl-[232px]'} ${fit ? 'md:flex md:h-full md:flex-col' : ''}`}>
+      <div className={`${slimSide ? 'md:pl-[76px]' : 'md:pl-[232px]'} ${fit ? 'md:flex md:h-full md:flex-col' : ''}`}>
         {offlineAt !== null && <div role="status" className="no-print sticky top-[var(--top-h)] z-20 bg-amber-soft px-4 py-1.5 text-center text-sm font-semibold text-amber md:px-6">Offline{offlineAt ? ` · showing what was loaded at ${offlineAt}` : ''}. Nothing you change is saved until the internet is back.</div>}
 
         <div className={`mx-auto w-full px-4 py-4 md:px-6 md:pb-4 md:pt-2 ${loc.pathname.startsWith('/encounter') || WIDE.test(loc.pathname) ? 'max-w-none' : 'max-w-[1520px]'} ${fit ? 'md:flex md:min-h-0 md:flex-1 md:flex-col' : 'pb-16 md:pb-4'}`}>

@@ -67,7 +67,7 @@ export function adminRoutes(app: FastifyInstance) {
     // roles change only through /admin/roles, which checks that nobody hands out what they do not hold themselves
     if (body.settings && ('roles' in body.settings || 'roleNames' in body.settings)) throw new HttpError(400, 'USE_ROLES_SETTINGS');
     // pictures change only by uploading them (/admin/clinic/logo, /admin/practitioners/:id/signature), never as a typed address
-    if (body.settings && ('signatures' in body.settings || 'photos' in body.settings || (body.settings.print && 'logoUrl' in body.settings.print))) throw new HttpError(400, 'UPLOAD_THE_PICTURE'); // privacy settings change only through /security (owner)
+    if (body.settings && ('signatures' in body.settings || 'staffPhotos' in body.settings || (body.settings.print && 'logoUrl' in body.settings.print))) throw new HttpError(400, 'UPLOAD_THE_PICTURE'); // privacy settings change only through /security (owner)
     const cur = await tx.select().from(tenant).where(eq(tenant.id, req.ctx.tenantId)).then((r) => r[0]);
     req.auditBefore = { name: cur.name, settings: Object.fromEntries(Object.keys(body.settings ?? {}).map((k) => [k, (cur.settings as any)?.[k]])) };
     const next = body.settings ? deepMerge(cur.settings, body.settings) : null;
@@ -276,7 +276,7 @@ export function adminRoutes(app: FastifyInstance) {
     return { signatureUrl: null };
   });
   /** A staff member's photo, for the screens inside the app only: unlike the pictures above it needs a sign-in to see. The id is a doctor's (or technician's)
-   *  or, for someone who has no calendar, their account's; kept in settings.photos under the first of the two they have. */
+   *  or, for someone who has no calendar, their account's; kept in settings.staffPhotos (settings.photos is the body areas) under the first of the two they have. */
   const personIds = async (tx: any, t: string, id: string): Promise<string[]> => {
     if (!z.string().uuid().safeParse(id).success) throw new HttpError(404, 'NOT_FOUND');
     const u = await tx.select({ id: appUser.id, prac: appUser.practitionerId }).from(appUser).where(and(eq(appUser.tenantId, t), or(eq(appUser.id, id), eq(appUser.practitionerId, id)))).then((r: any[]) => r[0]);
@@ -286,7 +286,7 @@ export function adminRoutes(app: FastifyInstance) {
   };
   const setPhoto = async (tx: any, req: any, url: string | null) => {
     const ids = await personIds(tx, req.ctx.tenantId, (req.params as any).id);
-    await setSettings(tx, req, (s) => { const photos = { ...(s.photos ?? {}) }; ids.forEach((i) => delete photos[i]); if (url) photos[ids[0]] = url; return { ...s, photos }; });
+    await setSettings(tx, req, (s) => { const staffPhotos = { ...(s.staffPhotos ?? {}) }; ids.forEach((i) => delete staffPhotos[i]); if (url) staffPhotos[ids[0]] = url; return { ...s, staffPhotos }; });
     return { photoUrl: url };
   };
   route(app, 'post', '/admin/people/:id/photo', 'config.write', async (req, tx) => {
@@ -302,7 +302,7 @@ export function adminRoutes(app: FastifyInstance) {
     const { file } = req.params as any;
     if (!/^[0-9a-f]{24}\.(png|jpg)$/.test(file)) throw new HttpError(404, 'NOT_FOUND');
     const ten = await db.select({ settings: tenant.settings }).from(tenant).where(eq(tenant.id, req.ctx.tenantId)).then((r) => r[0]);
-    if (!Object.values((ten?.settings as any)?.photos ?? {}).includes(`/api/people/photo/${file}`)) throw new HttpError(404, 'NOT_FOUND');
+    if (!Object.values((ten?.settings as any)?.staffPhotos ?? {}).includes(`/api/people/photo/${file}`)) throw new HttpError(404, 'NOT_FOUND');
     const bytes = await getFile(`${req.ctx.tenantId}/people/${file}`);
     if (!bytes) throw new HttpError(404, 'FILE_MISSING');
     return reply.type(file.endsWith('.png') ? 'image/png' : 'image/jpeg').header('cache-control', 'private, max-age=86400').send(bytes);

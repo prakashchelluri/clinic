@@ -159,7 +159,7 @@ test('packages: a bundle of procedures at one price, added on the pad, split acr
 test('staff photo: only a signed-in person sees it, one per person, replaced and removed', async () => {
   const owner = await as('owner@demo.clinic'); const reception = await as('reception@demo.clinic');
   const png = 'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==';
-  const photos = async () => (await reception('GET', '/config')).body.tenant.settings.photos ?? {};
+  const photos = async () => (await reception('GET', '/config')).body.tenant.settings.staffPhotos ?? {};
   const users = (await owner('GET', '/users')).body; const doc = users.find((u: any) => u.practitionerId); const desk = users.find((u: any) => !u.practitionerId);
   const a = await owner('POST', `/admin/people/${desk.id}/photo`, { mime: 'image/png', dataBase64: png });
   assert.equal(a.status, 200, JSON.stringify(a.body)); assert.equal((await photos())[desk.id], a.body.photoUrl);
@@ -173,7 +173,7 @@ test('staff photo: only a signed-in person sees it, one per person, replaced and
   assert.equal((await reception('GET', d1.body.photoUrl.slice(4))).status, 404);
   assert.equal((await reception('POST', `/admin/people/${desk.id}/photo`, { mime: 'image/png', dataBase64: png })).status, 403);
   assert.equal((await owner('POST', '/admin/people/00000000-0000-4000-8000-000000000000/photo', { mime: 'image/png', dataBase64: png })).status, 404);
-  assert.equal((await owner('PATCH', '/admin/clinic', { settings: { photos: { x: 'https://evil.example/x.png' } } })).body.code, 'UPLOAD_THE_PICTURE');
+  assert.equal((await owner('PATCH', '/admin/clinic', { settings: { staffPhotos: { x: 'https://evil.example/x.png' } } })).body.code, 'UPLOAD_THE_PICTURE');
   assert.equal((await owner('DELETE', `/admin/people/${desk.id}/photo`)).status, 200);
   assert.equal((await photos())[desk.id], undefined); assert.equal((await reception('GET', see)).status, 404);
 });
