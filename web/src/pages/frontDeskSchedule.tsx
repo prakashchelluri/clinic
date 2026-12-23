@@ -10,7 +10,7 @@ import { pollEvery } from '../live';
 import { Stale } from '../stale';
 import { told } from '../apptDrawer';
 import { RoomBooking } from '../roomBooking';
-import { spanLabel, freeCount } from '../calFree';
+import { spanLabel, freeCount, placeOf, placeText } from '../calFree';
 
 export type Kind = 'booked' | 'late' | 'waiting' | 'intake' | 'doctor' | 'tests' | 'done' | 'noshow' | 'cancelled';
 const LABEL: Record<Kind, string> = { booked: 'Booked, not here yet', late: 'No-show', waiting: 'Waiting', intake: 'With the junior doctor', doctor: 'With the doctor', tests: 'Completed · tests & procedures pending', done: 'Completed', noshow: 'No-show', cancelled: 'Cancelled' };
@@ -76,7 +76,7 @@ export function DaySchedule({ today, visitsToday, doctors, rooms, selectedId, ki
     onSuccess: (r: any, { appt, to }: any) => { ['calendar', 'frontdesk', 'queue'].forEach((k) => qc.invalidateQueries({ queryKey: [k] })); toast(`${appt.name} moved to ${fmtTime(to.startTime)}. ${told(r?.whatsapp)}`); },
     onError: (e: any, vars: any) => {
       if (e instanceof ApiError && e.body?.code === 'WINDOW_FULL' && canOverbook && !vars.overbook && !e.body?.extraTaken) {
-        ask({ title: `${fmtTime(vars.to.startTime)} is full`, body: `Move ${vars.appt.name} into it as one extra? Only one extra is allowed in an hour.`, confirmLabel: 'Add one extra (over the limit)' }).then((r) => { if (r) move.mutate({ ...vars, overbook: true }); });
+        ask({ title: `${fmtTime(vars.to.startTime)} is full`, body: `All places are taken. You can add one extra patient to this hour. Move ${vars.appt.name} there?`, confirmLabel: 'Move as extra' }).then((r) => { if (r) move.mutate({ ...vars, overbook: true }); });
         return;
       }
       toast(errText(e), 'err');
@@ -249,9 +249,8 @@ export function DaySchedule({ today, visitsToday, doctors, rooms, selectedId, ki
   const anchor = nowRow >= 0 ? nowRow : rows.findIndex((r) => toMin(r.start) > nowM);
   // an empty later hour is never folded: it shows its + Book places like any other hour
   const compact = (i: number, r: { start: string; end: string }) => calm && anchor >= 0 && i > anchor + 2 && !opened.has(r.start) && chipsAt(r).some((y) => y.k !== 'cancelled');
-  const freeAt = (r: { start: string }, only?: Col) => (only ? [only] : cols).reduce((n, c) => { const ws = c.ws.filter((w) => w.startTime === r.start); return n + (ws.length === 1 && !(ws[0].effectiveCapacity === 0 && ws[0].reductions?.length) ? Math.max(0, ws[0].free) : 0); }, 0);
-  const lineOf = (r: { start: string; end: string }, c: Col) => { const x = cell(c, r).chips.filter((y) => y.k !== 'cancelled'); const pr = x.filter((y) => y.proc).length; const b = x.length - pr; const f = kindF === 'proc' || c.room ? 0 : freeAt(r, c);
-    return [b && `${b} booked`, pr && `${pr} procedure${pr === 1 ? '' : 's'}`, f && `${f} free`].filter(Boolean).join(' · ') || (c.room || c.tech ? 'Free' : c.ws.some((w) => w.startTime === r.start) ? 'Full' : 'Not in'); };
+  const lineOf = (r: { start: string; end: string }, c: Col) => { const x = cell(c, r).chips.filter((y) => y.k !== 'cancelled'); const pr = x.filter((y) => y.proc).length; const b = x.length - pr; const w1 = kindF === 'proc' || c.room || gone(c.day, r.end) ? null : c.ws.find((w) => w.startTime === r.start && !(w.effectiveCapacity === 0 && w.reductions?.length));
+    return [b && `${b} booked`, pr && `${pr} procedure${pr === 1 ? '' : 's'}`, w1 && placeText(placeOf(w1.free, canOverbook), w1.free).replace('Full', 'full')].filter(Boolean).join(' · ') || (c.room || c.tech ? 'Free' : c.ws.some((w) => w.startTime === r.start) ? 'Full' : 'Not in'); };
   /** a room's hour: a line of time, each booking as wide as its time, the free time between them one + each; an overlap drops to a second line */
   const roomCell = (c: Col, r: { start: string; end: string }, key: string, nowC: string, chips: ChipP[]) => { const rid = week ? weekRoom : c.key; const canBook = !!onBook && cfg && rid !== '__none' && !gone(c.day, r.end);
                 const a0 = toMin(r.start), L = toMin(r.end) - a0 || 60; const lanes: number[] = [];
@@ -276,7 +275,7 @@ export function DaySchedule({ today, visitsToday, doctors, rooms, selectedId, ki
             ...cols.map((c) => c.room ? roomCell(c, r, `c${c.key}${r.start}`, '', cell(c, r).chips) : <button key={`c${c.key}${r.start}`} type="button" className="fd-later" title="Open this hour" onClick={() => setOpened(new Set(opened).add(r.start))}>{lineOf(r, c)}</button>),
           ] : [
             ...brk(i),
-            <span key={`t${r.start}`} className={`fd-ht ${i === nowRow ? 'now' : ''} ${!week && gone(day, r.end) ? 'past' : ''}`}>{hourLabel(r.start, r.end)}{i === nowRow && <small>Now</small>}{i === nowRow && showFree && onBook && kindF !== 'proc' && !gone(day, r.end) && freeAt(r) === 0 && cols.some((c) => c.ws.some((w) => w.startTime === r.start)) && <em className="fd-htfree fd-htfull">full</em>}</span>,
+            <span key={`t${r.start}`} className={`fd-ht ${i === nowRow ? 'now' : ''} ${!week && gone(day, r.end) ? 'past' : ''}`}>{hourLabel(r.start, r.end)}{i === nowRow && <small>Now</small>}</span>,
             ...cols.map((c) => {
               const { wsAt, chips } = cell(c, r); const nowC = i === nowRow && c.day === today ? 'now' : ''; const key = c.key + r.start;
               const flow = (xs: ChipP[]) => (xs.some((x) => x.at) ? '' : 'flow'); // no procedure keeps to its quarter: patients sit side by side and the free place takes the rest of the line
@@ -292,16 +291,17 @@ export function DaySchedule({ today, visitsToday, doctors, rooms, selectedId, ki
               const red = shut ? wsAt[0].reductions[0] : null;
               const sits: ChipP[] = kindF === 'consult' ? [] : (days!.find((D: any) => D.day === c.day)?.procedures ?? []).filter((p: any) => inRow(p, r) && wsAt.some((w) => w.practitionerId === p.practitionerId) && !chips.some((x) => x.id === p.id)).map((p: any) => sitChip(p, c, r));
               const all: ChipP[] = [...sits.filter(keyOk), ...chips];
-              const free = showFree && kindF !== 'proc' && !shut && !past && one && onBook ? Math.max(0, one.free) : 0;
+              const open = showFree && kindF !== 'proc' && !shut && !past && !!one && !!onBook; const place = placeOf(one?.free ?? 0, canOverbook); const left = open ? placeText(place, one!.free) : '';
               return (
                 <div key={key} className={`fd-hc ${nowC} ${one && over === one.id ? 'drop' : ''} ${past && !all.length ? 'off' : ''}`}
                   onDragOver={canDrop ? (e) => { if (e.dataTransfer.types.includes('application/x-appt')) { e.preventDefault(); setOver(one!.id); } } : undefined}
                   onDragLeave={() => setOver(null)} onDrop={canDrop ? (e) => drop(e, one) : undefined}>
                   {red && <span className="fd-hcap">{red.note ?? 'Closed'}</span>}
-                  {all.length + free > 0 && <div className={`fd-hchips ${flow(all)}`}>
+                  {(all.length > 0 || open) && <div className={`fd-hchips ${flow(all)}`}>
                     {all.map((p) => <Chip key={p.id} {...p} />)}
                     {/* the free places of an hour all book the same hour: one button says how many are left, instead of a box for each */}
-                    {free > 0 && <button type="button" className="fd-pc fd-free" title={`Book ${hourLabel(r.start, r.end)}`} aria-label={`Book ${hourLabel(r.start, r.end)}, ${free} free`} onClick={() => onBook!({ ...one, day: c.day })}><span aria-hidden>+</span><span className="fd-bk">Book</span><span className="fd-left">{free} free</span></button>}
+                    {open && place === 'full' && <div className="fd-full" title="All places and the one extra are taken">Full</div>}
+                    {open && place !== 'full' && <button type="button" className={`fd-pc fd-free ${place}`} title={place === 'extra' ? `${hourLabel(r.start, r.end)} is full. You can add one extra patient` : `Book ${hourLabel(r.start, r.end)}`} aria-label={`Book ${hourLabel(r.start, r.end)}, ${place === 'extra' ? 'full, 1 extra left' : left}`} onClick={() => onBook!({ ...one, day: c.day })}><span aria-hidden>+</span><span className="fd-bk">Book</span><span className="fd-left">{left}</span></button>}
                   </div>}
                 </div>);
             }),

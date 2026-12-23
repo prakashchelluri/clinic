@@ -2,10 +2,12 @@ import { DateInput } from './controls';
 import { useEffect, useState } from 'react';
 import { useMutation, useQuery } from '@tanstack/react-query';
 import { useNavigate } from 'react-router';
-import { get, patch, post, qc, errText, ApiError, today, dialable } from './api';
+import { get, patch, post, qc, errText, ApiError, today, dialable, useMe } from './api';
 import { PatientActions } from './pages/frontDeskJourney';
 import { fmtTime, fmtWhen, Chip, Drawer, Icon, LoadError, Skeleton, toast } from './ui';
 import { Stale } from './stale';
+import { can } from './App';
+import { placeOf, placeText } from './calFree';
 
 export const STATUS: Record<string, { label: string; tone: '' | 'clay' | 'sage' | 'amber' | 'rose' | 'sky' }> = {
   booked: { label: 'Booked', tone: '' }, confirmed: { label: 'Confirmed', tone: 'sage' },
@@ -81,7 +83,7 @@ export function AppointmentDrawer({ id, cfg, canWrite, onClose, onArrive }: { id
               <div className="text-xs text-muted">{a.patient.noWhatsapp ? 'The patient asked for no WhatsApp, so none goes. Tell the patient yourself.' : a.patient.phone ? 'The patient gets a cancellation WhatsApp.' : 'No phone: no WhatsApp goes. Tell the patient yourself.'}</div>
             </div>
           )}
-          {mode === 'move' && <MovePicker appt={a} onPick={(sessionId) => update.mutate({ sessionId })} onClose={() => setMode(null)} busy={update.isPending} />}
+          {mode === 'move' && <MovePicker appt={a} onPick={(sessionId, overbook) => update.mutate({ sessionId, overbook })} onClose={() => setMode(null)} busy={update.isPending} />}
 
           <div>
             <div className="mb-2 text-xs font-bold uppercase tracking-wider text-muted">Messages</div>
@@ -103,11 +105,11 @@ export function AppointmentDrawer({ id, cfg, canWrite, onClose, onArrive }: { id
 }
 
 /** Pick a new time: a date, then that doctor's times with room (not the ones already over today). Tapping a time asks first; nothing moves until "Move". */
-function MovePicker({ appt, onPick, onClose, busy }: { appt: any; onPick: (sessionId: string) => void; onClose: () => void; busy: boolean }) {
+function MovePicker({ appt, onPick, onClose, busy }: { appt: any; onPick: (sessionId: string, overbook: boolean) => void; onClose: () => void; busy: boolean }) {
   const [day, setDay] = useState(appt.window.day >= today() ? appt.window.day : today());
   const [sel, setSel] = useState<any>(null);
   const ws = useQuery({ queryKey: ['sessions', day, appt.window.practitionerId ?? ''], queryFn: () => get(`/sessions?day=${day}${appt.window.practitionerId ? `&practitionerId=${appt.window.practitionerId}` : ''}`) });
-  const places = appt.service?.places ?? 1;
+  const places = appt.service?.places ?? 1; const canExtra = can(useMe().data?.perms, 'appointment.overbook'); const placeAt = (w: any) => placeOf(w.free, canExtra, places);
   const now = new Intl.DateTimeFormat('en-GB', { timeZone: 'Asia/Kolkata', hour: '2-digit', minute: '2-digit', hour12: false }).format(new Date());
   const opts = (ws.data ?? []).filter((w: any) => w.id !== appt.sessionId && (day > today() || w.endTime > now));
   const first = appt.patient.fullName.split(' ')[0];
@@ -116,12 +118,13 @@ function MovePicker({ appt, onPick, onClose, busy }: { appt: any; onPick: (sessi
       <div className="flex items-center gap-2"><label className="label !mb-0" htmlFor="mv-day">Move to</label><DateInput id="mv-day" className="input !w-auto" min={today()} value={day} onChange={(e) => { if (e.target.value) { setDay(e.target.value); setSel(null); } }} /></div>
       {ws.isLoading ? <Skeleton rows={2} /> : ws.isError && !ws.data ? <LoadError what="the free times" onRetry={() => ws.refetch()} /> : opts.length === 0 ? <div className="text-sm text-muted">No time free for this doctor on that day.</div> : (
         <div className="grid grid-cols-3 gap-2">{opts.map((w: any) => (
-          <button key={w.id} disabled={busy || w.free < places} aria-pressed={sel?.id === w.id} onClick={() => setSel(w)} className={`tap rounded-xl border px-2 py-2 text-sm font-semibold ${w.free < places ? 'border-transparent text-muted line-through' : sel?.id === w.id ? 'border-ink bg-surface ring-1 ring-ink' : 'border-line bg-surface hover:border-ink'}`}>{fmtTime(w.startTime)}<div className="text-xs font-normal text-muted">{w.free} free</div></button>
+          <button key={w.id} disabled={busy || placeAt(w) === 'full'} aria-pressed={sel?.id === w.id} onClick={() => setSel(w)} className={`tap rounded-xl border px-2 py-2 text-sm font-semibold ${placeAt(w) === 'full' ? 'cursor-not-allowed border-transparent text-muted opacity-60' : sel?.id === w.id ? 'border-ink bg-surface ring-1 ring-ink' : 'border-line bg-surface hover:border-ink'}`}>{fmtTime(w.startTime)}<div className={`text-xs font-normal ${placeAt(w) === 'extra' ? 'text-amber' : 'text-muted'}`}>{placeText(placeAt(w), w.free)}</div></button>
         ))}</div>
       )}
       {sel && <div className="rounded-xl bg-paper px-3 py-2.5 text-sm anim-fade-in" role="status">
         Move {first} to <b>{dayLabel(day)}, {fmtTime(sel.startTime)}</b>{appt.patient.noWhatsapp ? '? The patient asked for no WhatsApp, so tell the patient yourself.' : appt.patient.phone ? ` and send ${pron(appt.patient.sex)} a WhatsApp?` : '? No phone: no WhatsApp goes, so tell the patient yourself.'}
-        <div className="mt-2 flex gap-2"><button className="btn btn-primary btn-sm" disabled={busy} onClick={() => onPick(sel.id)}>Move</button><button className="btn btn-ghost btn-sm" onClick={() => setSel(null)}>Cancel</button></div>
+        {placeAt(sel) === 'extra' && <div className="mt-1 text-amber">All places are taken. You can add one extra patient to this hour.</div>}
+        <div className="mt-2 flex gap-2"><button className="btn btn-primary btn-sm" disabled={busy} onClick={() => onPick(sel.id, placeAt(sel) === 'extra')}>{placeAt(sel) === 'extra' ? 'Move as extra' : 'Move'}</button><button className="btn btn-ghost btn-sm" onClick={() => setSel(null)}>Cancel</button></div>
       </div>}
       {!sel && <button className="btn btn-ghost btn-sm" onClick={onClose}>Back</button>}
     </div>

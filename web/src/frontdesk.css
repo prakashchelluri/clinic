@@ -106,9 +106,7 @@
 .fd-ht { display: flex; flex-direction: column; align-items: flex-end; justify-content: center; padding: 3px 10px; font-size: 12px; line-height: 15px; font-weight: 500; color: var(--color-muted); border-top: 1px solid var(--color-line-2); white-space: nowrap; }
 .fd-ht.past { color: var(--color-muted); }
 .fd-ht small { font-size: 11.5px; font-weight: 700; color: var(--color-rose); }
-.fd-htfull { color: var(--color-rose); }
 .fd-hcount { font-size: 11.5px; font-weight: 500; color: var(--color-muted); }
-.fd-htfree { font-style: normal; font-size: 11.5px; font-weight: 600; color: var(--color-sage); }
 /* the hour it is now: a red line across the grid, as on any calendar */
 .fd-ht.now, .fd-hc.now { border-top: 2px solid var(--color-rose); }
 
@@ -215,6 +213,8 @@ html[data-theme="dark"] { --fd-proc: #2DD4BF; }
 .fd-hchips > .fd-k-cancelled { background: var(--color-surface); }
 .fd-free { color: color-mix(in srgb, var(--color-muted) 55%, transparent); gap: 4px; }
 .fd-free .fd-bk { display: none; }
+.fd-free.extra, .fd-free.extra .fd-left { color: var(--color-amber); }
+.fd-full { grid-column: 1 / -1; padding: 5px 8px; border-bottom: 1px solid var(--color-line); text-align: center; font-size: 12px; font-weight: 500; line-height: 16px; color: var(--color-muted); background: var(--color-surface-2); }
 .fd-free .fd-left { font-size: 12px; color: var(--color-muted); }
 .fd-free:hover .fd-left, .fd-free:focus-visible .fd-left { color: inherit; }
 .fd-free:hover, .fd-free:focus-visible { color: var(--color-clay); }

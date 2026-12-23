@@ -1,8 +1,10 @@
 import { DateInput, Select } from '../controls';
 import { useEffect, useRef, useState } from 'react';
 import { useQuery, useMutation } from '@tanstack/react-query';
-import { get, post, patch, today, uuid, ApiError, errText, useConfig } from '../api';
-import { fmtTime, Drawer, Avatar, Chip, Empty, Icon, LoadError, Skeleton, toast, NumInput, ask } from '../ui';
+import { get, post, patch, qc, today, uuid, ApiError, errText, useConfig, useMe } from '../api';
+import { can } from '../App';
+import { placeOf, placeText } from '../calFree';
+import { fmtTime, Drawer, Avatar, Chip, Empty, Icon, LoadError, Skeleton, toast, NumInput } from '../ui';
 import { FlagChips } from '../flags';
 import { normPhone, searchText, looksLikePhone } from '../phone';
 import { told } from '../apptDrawer';
@@ -37,7 +39,7 @@ export function NewBooking({ cfg, me, initialPatient, initialDay, initialDoc, on
     })();
     return () => { off = true; };
   }, [doc]);
-  const [win, setWin] = useState<any>(null);
+  const [win, setWin] = useState<any>(null); const canExtra = can(me?.perms, 'appointment.overbook');
   const ws = useQuery({ queryKey: ['sessions', day, doc], queryFn: () => get(`/sessions?day=${day}${doc ? `&practitionerId=${doc}` : ''}`), enabled: !!day });
   const now = new Intl.DateTimeFormat('en-GB', { timeZone: 'Asia/Kolkata', hour: '2-digit', minute: '2-digit', hour12: false }).format(new Date());
   // Only hours still to come, and none where the doctor is away (leave, day off, gone early).
@@ -60,11 +62,11 @@ export function NewBooking({ cfg, me, initialPatient, initialDay, initialDoc, on
         {ws.isError && !ws.data ? <LoadError what="the free times" onRetry={() => ws.refetch()} /> : ws.isLoading ? <Skeleton rows={2} /> : windows.length === 0 ? <Empty icon="calendar" title="No time free this day" hint="Try the next day, or another doctor." /> : (
           <div role="radiogroup" aria-label="Time" className="grid grid-cols-3 gap-2 sm:grid-cols-4">
             {windows.map((w) => {
-              const tone = w.free <= 0 ? 'rose' : w.free <= 2 ? 'amber' : 'sage';
+              const place = placeOf(w.free, canExtra); const tone = place === 'full' ? 'rose' : place === 'extra' || w.free <= 2 ? 'amber' : 'sage';
               return (
-                <button key={w.id} role="radio" aria-checked={win?.id === w.id} onClick={() => setWin(w)} className={`tap rounded-2xl border px-2 py-2.5 text-left transition-shadow ${win?.id === w.id ? 'border-ink bg-surface ring-1 ring-ink' : 'border-line bg-surface hover:bg-surface-2'} ${w.effectiveCapacity === 0 ? 'opacity-50' : ''}`}>
+                <button key={w.id} role="radio" aria-checked={win?.id === w.id} disabled={place === 'full'} onClick={() => setWin(w)} className={`tap rounded-2xl border px-2 py-2.5 text-left transition-shadow ${win?.id === w.id ? 'border-ink bg-surface ring-1 ring-ink' : 'border-line bg-surface hover:bg-surface-2'} ${place === 'full' ? 'cursor-not-allowed opacity-50' : ''}`}>
                   <div className="font-semibold">{fmtTime(w.startTime)}</div>
-                  <Chip tone={tone as any} className="mt-1 !text-xs">{w.free > 0 ? `${w.free} free` : 'full'}</Chip>
+                  <Chip tone={tone as any} className="mt-1 !text-xs">{placeText(place, w.free)}</Chip>
                   {(w.procedures ?? []).map((p: any) => <div key={p.startTime} className="mt-1 text-xs text-muted">Procedure {fmtTime(p.startTime)}–{fmtTime(p.endTime)}</div>)}
                 </button>
               );
@@ -126,11 +128,17 @@ export function OnNumber({ list, newOk, onPick, onNew }: { list: any[]; newOk: b
   );
 }
 
-export function BookForm({ session, arriveEarly, onDone, initialPatient, noCheck }: { session: any; arriveEarly: number; onDone: () => void; initialPatient?: { id: string; name: string }; noCheck?: boolean }) {
-  const cfg = useConfig().data;
+export function BookForm({ session: opened, arriveEarly, onDone, initialPatient, noCheck, onHour }: { /** the hour as it was when tapped */ session: any; /** open another hour of the same day from here (screens without their own list of times) */ onHour?: (w: any) => void; arriveEarly: number; onDone: () => void; initialPatient?: { id: string; name: string }; noCheck?: boolean }) {
+  const cfg = useConfig().data; const canExtra = can(useMe().data?.perms, 'appointment.overbook');
+  // the hour as it is now: a place taken at the other desk shows here before anyone types
+  const hours = useQuery({ queryKey: ['sessions', opened.day, opened.practitionerId ?? ''], queryFn: () => get(`/sessions?day=${opened.day}${opened.practitionerId ? `&practitionerId=${opened.practitionerId}` : ''}`), refetchInterval: 15000 });
+  const session = { ...opened, ...(hours.data ?? []).find((w: any) => w.id === opened.id) };
   const services: any[] = (cfg?.services ?? []).filter((s: any) => !s.practitionerIds?.length || !session.practitionerId || s.practitionerIds.includes(session.practitionerId));
   const [q, setQ] = useState(''); const [patientId, setPatientId] = useState<string | undefined>(initialPatient?.id); const [name, setName] = useState(initialPatient?.name ?? ''); const [phone, setPhone] = useState(''); const [note, setNote] = useState('');
   const [serviceId, setServiceId] = useState<string>(''); const svcId = serviceId || services[0]?.id || '';
+  const need: number = services.find((s) => s.id === svcId)?.places ?? 1; const place = placeOf(session.free, canExtra, need); const seats = session.effectiveCapacity as number;
+  const nowHM = new Intl.DateTimeFormat('en-GB', { timeZone: 'Asia/Kolkata', hour: '2-digit', minute: '2-digit', hour12: false }).format(new Date());
+  const others: any[] = (hours.data ?? []).filter((w: any) => w.id !== opened.id && w.free >= need && (w.day > today() || w.endTime > nowHM));
   const [repeat, setRepeat] = useState(false); const [everyWeeks, setEveryWeeks] = useState(2); const [count, setCount] = useState<number | string>(4);
   const [notify, setNotify] = useState(true);
   const [newOk, setNewOk] = useState(false); // "Someone new": chosen on purpose, not by typing a name and pressing Book
@@ -155,41 +163,47 @@ export function BookForm({ session, arriveEarly, onDone, initialPatient, noCheck
   const [another, setAnother] = useState(false); // the patient has a visit on another day and the desk chose "Book another visit"
   // One key while this booking is unanswered: pressing again returns the first booking. Another person, time or visit type is a new key.
   const attempt = useRef({ sig: '', key: '' });
+  const fail = (e: any) => { setErr(e instanceof ApiError ? e.body : { code: e.message }); void qc.invalidateQueries({ queryKey: ['sessions'] }); }; // refused: the hour is read again, so the form shows how it stands now
   const keyFor = () => {
     const sig = JSON.stringify([session.id, patientId ?? [newName, newPhone], svcId, repeat && [everyWeeks, countN]]);
     if (attempt.current.sig !== sig) attempt.current = { sig, key: uuid() };
     return attempt.current.key;
   };
   const book = useMutation({
-    mutationFn: (opt: { overbook?: boolean; another?: boolean }) => post('/appointments', { sessionId: session.id, patientId, newPatient: patientId ? undefined : { fullName: newName, phone: newPhone || undefined }, serviceId: svcId || undefined, note: note.trim() || undefined,
-      repeat: repeat ? { everyWeeks, count: countN } : undefined, notify, overbook: !!opt.overbook, another: !!(opt.another ?? another), idempotencyKey: keyFor() }),
+    mutationFn: (opt: { another?: boolean }) => post('/appointments', { sessionId: session.id, patientId, newPatient: patientId ? undefined : { fullName: newName, phone: newPhone || undefined }, serviceId: svcId || undefined, note: note.trim() || undefined,
+      repeat: repeat ? { everyWeeks, count: countN } : undefined, notify, overbook: place === 'extra', another: !!(opt.another ?? another), idempotencyKey: keyFor() }),
     onSuccess: (r: any) => {
       attempt.current = { sig: '', key: '' };
       const extra = r.series ? ` · ${r.series.created.length} repeat${r.series.created.length === 1 ? '' : 's'} booked${r.series.skipped.length ? `, ${r.series.skipped.length} not booked (${r.series.skipped.map((s: any) => dayLabel(s.day)).join(', ')})` : ''}` : '';
       toast(`Booked ${fmtTime(r.window.startTime)}–${fmtTime(r.window.endTime)} · arrive by ${fmtTime(minus(r.window.startTime, r.arriveEarlyMinutes))}${extra}${r.reusedPatient ? ' · on the existing profile' : ''}. ${told(r.whatsapp)}`);
       setErr(null); setQ(''); setName(''); setPhone(''); setNote(''); setPatientId(undefined); setRepeat(false); setNewOk(false); setAnother(false); onDone();
     },
-    onError: (e: any) => setErr(e instanceof ApiError ? e.body : { code: e.message }),
+    onError: fail,
   });
-  const addAnyway = async () => { if (await ask({ title: 'This time is full', body: `Add ${newName || 'this patient'} as one extra? Only one extra is allowed in an hour; it goes over the places set for ${fmtTime(session.startTime)}.`, confirmLabel: 'Add anyway' })) book.mutate({ overbook: true }); };
   // The patient already has a visit: move that one to this time instead of booking (also the way out when it is on this same day)
   const moveHere = useMutation({
-    mutationFn: () => patch(`/appointments/${err.id}`, { sessionId: session.id }),
+    mutationFn: () => patch(`/appointments/${err.id}`, { sessionId: session.id, overbook: place === 'extra' }),
     onSuccess: () => { toast(`Moved ${name || 'the visit'} to ${dayLabel(session.day)}, ${fmtTime(session.startTime)}–${fmtTime(session.endTime)}.`); setErr(null); setAnother(false); onDone(); },
-    onError: (e: any) => setErr(e instanceof ApiError ? e.body : { code: e.message }),
+    onError: fail,
   });
   const hasVisit = err?.code === 'ALREADY_BOOKED' || err?.code === 'BOOKED_THAT_DAY';
   const arriveBy = minus(session.startTime, arriveEarly);
   return (
     <div className="space-y-3">
-      <div className="flex items-baseline gap-2"><div className="serif text-xl">Book {fmtTime(session.startTime)}–{fmtTime(session.endTime)}</div><Chip tone="clay">{session.free} free</Chip></div>
-      {!noCheck && <ProcedureCheck day={session.day} procedures={cfg?.procedures ?? []} docs={cfg?.practitioners ?? []} />}
-      <div className="text-xs text-muted bg-paper rounded-xl p-3 flex gap-2"><Icon name="phone" className="h-4 w-4 shrink-0 text-clay" /><span>Tell the caller: <b className="text-ink">arrive by {fmtTime(arriveBy)}</b>, the wait can be 30–45 minutes. No exact time is promised.</span></div>
-      {services.length > 0 && (
+      <div className="flex items-baseline gap-2"><div className="serif text-xl">Book {fmtTime(session.startTime)}–{fmtTime(session.endTime)}</div><Chip tone={place === 'free' ? 'clay' : place === 'extra' ? 'amber' : 'rose'}>{place === 'extra' ? 'Full · 1 extra left' : placeText(place, session.free)}</Chip></div>
+      {place === 'extra' && <div className="rounded-xl bg-amber-soft px-3 py-2.5 text-sm text-amber" role="status"><b>{session.free <= 0 ? `All ${seats} places are taken.` : 'Not enough places left for this visit type.'}</b> You can add one extra patient to this hour.</div>}
+      {place === 'full' && <div className="space-y-2 rounded-xl bg-rose-soft px-3 py-2.5 text-sm text-rose" role="alert">
+        <div><b>This hour is full.</b> {need > 1 && session.free + (canExtra ? 1 : 0) > 0 ? `This visit type needs ${need} places.` : session.free < 0 ? `All ${seats} places and the one extra are taken.` : `All ${seats} places are taken.`} Pick another time.</div>
+        {onHour && (others.length ? <div className="flex flex-wrap gap-1.5">{others.map((w) => <button key={w.id} type="button" className="toggle-opt !py-1" onClick={() => { setErr(null); onHour(w); }}>{fmtTime(w.startTime)} · {w.free} free</button>)}</div> : !hours.isLoading && <div>No other free time this day.</div>)}
+      </div>}
+      {!noCheck && place !== 'full' && <ProcedureCheck day={session.day} procedures={cfg?.procedures ?? []} docs={cfg?.practitioners ?? []} />}
+      {place !== 'full' && <div className="text-xs text-muted bg-paper rounded-xl p-3 flex gap-2"><Icon name="phone" className="h-4 w-4 shrink-0 text-clay" /><span>Tell the caller: <b className="text-ink">arrive by {fmtTime(arriveBy)}</b>, the wait can be 30–45 minutes. No exact time is promised.</span></div>}
+      {services.length > 0 && (place !== 'full' || need > 1) && (
         <div role="radiogroup" aria-label="Visit type" className="flex flex-wrap gap-1.5">
           {services.map((s) => <button key={s.id} type="button" role="radio" aria-checked={svcId === s.id} onClick={() => setServiceId(s.id)} className={`toggle-opt inline-flex items-center gap-1.5 ${svcId === s.id ? 'on' : ''}`}><i className="h-2.5 w-2.5 rounded" style={{ background: s.color }} />{s.name}</button>)}
         </div>
       )}
+      {place !== 'full' && <>
       <div className="relative"><Icon name="search" className="h-4 w-4 absolute left-3.5 top-1/2 -translate-y-1/2 text-muted" /><input autoFocus aria-label="Phone number or name" className="input !pl-10" maxLength={60} placeholder="Phone number or name" value={q} onChange={(e) => { setQ(e.target.value); setPatientId(undefined); setNewOk(false); setErr(null); setAnother(false); }} /></div>
       {searchErr && <div className="rounded-xl bg-rose-soft px-3 py-2 text-sm text-rose" role="alert">{SEARCH_FAILED}</div>}
       {!patientId && qn.length >= 3 && !searchErr && hits.length > 0 && <div className="card-flat overflow-hidden max-h-44 overflow-y-auto anim-fade-up">{hits.length > 0 && <div className="px-4 pb-1 pt-2 text-xs font-semibold text-muted">Existing patients ({hits.length})</div>}{hits.map((p: any) => <button key={p.id} className="row w-full text-left" onClick={() => pickP(p)}><Avatar name={p.fullName} size="h-7 w-7 text-xs" /><span className="flex-1 text-sm">{whoLine(p)} <FlagChips flags={p.flags} /> <span className="text-muted text-xs">{[p.phone, p.patientNo].filter(Boolean).join(' · ')}</span></span><Icon name="chevR" className="text-muted h-4 w-4" /></button>)}
@@ -210,14 +224,13 @@ export function BookForm({ session, arriveEarly, onDone, initialPatient, noCheck
         <label className="flex items-center gap-2"><input type="checkbox" checked={notify} onChange={(e) => setNotify(e.target.checked)} />Send confirmation</label>
       </div>
       {repeatBad && <div className="text-xs text-rose -mt-1">Repeat between 2 and 26 visits.</div>}
-      {err && <div className="text-xs text-rose anim-fade-in">{err.code === 'WINDOW_FULL' ? <>This time is full{err.extraTaken ? ', and its one extra place is taken' : ''}. Free times: {err.alternatives.map((a: any) => `${fmtTime(a.startTime)} (${a.free})`).join(', ') || 'none today'}.</> : errText({ body: err })}</div>}
+      {err && <div className="text-xs text-rose anim-fade-in">{err.code === 'WINDOW_FULL' ? 'Someone just took that place. Nothing was booked: check the hour above and try again.' : errText({ body: err })}</div>}
       <div className="modal-foot">
-        {err?.code === 'WINDOW_FULL' && !err.extraTaken && <button className="btn anim-fade-in" onClick={addAnyway}>Add one extra (over the limit)</button>}
         {hasVisit && err?.id && <button className="btn anim-fade-in" disabled={moveHere.isPending} onClick={() => moveHere.mutate()}><Icon name="calendar" />Move that visit to this time</button>}
         {err?.code === 'ALREADY_BOOKED'
           ? <button className="btn btn-primary anim-fade-in" disabled={book.isPending} onClick={() => { setAnother(true); book.mutate({ another: true }); }}><Icon name="plus" />Book another visit</button>
-          : <button className="btn btn-primary" disabled={book.isPending || err?.code === 'BOOKED_THAT_DAY' || (!patientId && (newName.length < 2 || needChoice || searchErr || checking)) || phoneBad || phoneMissing || repeatBad} onClick={() => book.mutate({})}><Icon name="check" />{needChoice ? 'Pick a patient or register new' : 'Book'}</button>}
-      </div>
+          : <button className="btn btn-primary" disabled={book.isPending || err?.code === 'BOOKED_THAT_DAY' || (!patientId && (newName.length < 2 || needChoice || searchErr || checking)) || phoneBad || phoneMissing || repeatBad} onClick={() => book.mutate({})}><Icon name="check" />{needChoice ? 'Pick a patient or register new' : place === 'extra' ? 'Book as extra' : 'Book'}</button>}
+      </div></>}
     </div>
   );
 }

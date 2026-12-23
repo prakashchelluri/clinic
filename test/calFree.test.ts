@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { freeCount, spanLabel } from '../web/src/calFree.js';
+import { freeCount, placeOf, spanLabel } from '../web/src/calFree.js';
 
 const m = (t: string) => Number(t.slice(0, 2)) * 60 + Number(t.slice(3, 5));
 const win = (s: string, e: string, free: number, extra: object = {}) => ({ startTime: s, endTime: e, free, ...extra });
@@ -18,4 +18,9 @@ test('hour labels cross noon correctly', () => {
   assert.equal(spanLabel(m('11:00'), m('12:00')), '11 am–12 pm');
   assert.equal(spanLabel(m('12:00'), m('13:00')), '12–1 pm');
   assert.equal(spanLabel(m('13:30'), m('14:30')), '1:30–2:30 pm');
+});
+
+test('an hour: free places, then one extra for staff allowed to add it, then full', () => {
+  assert.equal(placeOf(1, true), 'free'); assert.equal(placeOf(0, true), 'extra'); assert.equal(placeOf(0, false), 'full'); assert.equal(placeOf(-1, true), 'full');
+  assert.equal(placeOf(1, true, 2), 'extra'); assert.equal(placeOf(0, true, 2), 'full'); // a visit type that takes two places
 });
