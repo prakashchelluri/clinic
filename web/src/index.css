@@ -431,29 +431,47 @@ select.cell-in { appearance: none; padding-right: 26px; background-image: url("d
 .cell-in:disabled { color: var(--color-muted); }
 .cell-in option { background: var(--color-surface); color: var(--color-ink); } /* a select in a cell: its list stays readable in dark */
 
-/* ---------- The dark side menu (v61 · Pro): the same tokens, re-pointed inside it, so every rule above just works ---------- */
-.side-dark { --color-ink: #FAFAFA; --color-ink-2: #D4D4D8; --color-muted: #8B8B94; --color-line: #232328; --color-line-2: #2E2E34;
+/* ---------- The dark side menu (refined, Dec 2026): the same tokens, re-pointed inside it, so every rule above just works ---------- */
+.side-dark { --color-ink: #FAFAFA; --color-ink-2: #D4D4D8; --color-muted: #92929D; --color-line: #26262C; --color-line-2: #2E2E34;
   --color-paper: #0F0F12; --color-paper-2: #1C1C21; --color-surface: #16161A; --color-surface-2: #1C1C21; --color-field: #16161A;
   --color-clay-soft: #26262C; --color-clay-ink: #FFFFFF; --color-clay-line: #33333A;
   --ring: inset 0 0 0 1px #2E2E34; background: var(--color-sidebar); color: var(--color-ink-2); color-scheme: dark; }
 html[data-theme="dark"] .side-dark { --color-paper: #09090B; --color-surface: #121215; }
-.side-dark .nav-item { color: #A1A1AA; }
-.side-dark .nav-item:hover { background: #1C1C21; color: #FAFAFA; }
-.side-dark .nav-item.active { background: #26262C; color: #FFFFFF; box-shadow: inset 0 0 0 1px #303037; }
+.side-dark { box-shadow: inset -1px 0 0 var(--color-line); }
+.side-head { display: flex; align-items: center; gap: 0; height: 64px; margin: 0 -5px 6px -2px; flex-shrink: 0; }
+.side-brand { display: flex; flex: 1; align-items: center; gap: 9px; min-width: 0; line-height: 1.35; }
+.side-logo { display: grid; place-items: center; width: 34px; height: 34px; flex-shrink: 0; border-radius: 9px; background: #F4F4F6; } /* light, so the dark blue cube shows */
+.side-logo img { width: 24px; height: 24px; object-fit: contain; }
+.side-fold { display: grid; place-items: center; width: 28px; height: 32px; flex-shrink: 0; border-radius: 7px; color: var(--color-muted); }
+.side-dark .nav-item { gap: 11px; border-radius: 8px; color: #C9C9D1; }
+.side-dark .nav-item svg { color: var(--color-muted); }
+.side-dark .nav-item:hover, .side-fold:hover, .side-me:hover { background: #1C1C21; color: #FAFAFA; }
+.side-dark .nav-item.active { background: #26262E; color: #FFFFFF; }
 .side-dark .nav-item.active svg { color: #A5B4FC; }
-.side-dark .nav-badge { background: #26262C; color: #D4D4D8; }
-.side-dark .nav-badge.warn { background: #3A2A08; color: #FBBF24; }
-.side-dark .nav-item.active .nav-badge { background: var(--color-clay); color: #fff; }
-.side-group { padding: 14px 10px 4px; font-size: 11.5px; font-weight: 500; color: #6B6B74; letter-spacing: .01em; }
+/* a count is a plain number; an amber dot only when it needs doing today */
+.side-dark .nav-badge, .side-dark .nav-item.active .nav-badge { min-width: 0; padding: 0; background: none; color: #A9A9B4; font-size: 12.5px; font-weight: 600; }
+.side-dark .nav-badge.warn, .side-dark .nav-item.active .nav-badge.warn { color: #FBBF24; }
+.side-dark .nav-badge.warn::before { content: ""; display: inline-block; width: 6px; height: 6px; margin-right: 6px; border-radius: 50%; background: currentColor; vertical-align: 1.5px; }
+.side-group { padding: 16px 10px 5px; font-size: 11.5px; font-weight: 500; color: #92929D; }
+.side-foot { margin-top: 6px; padding-top: 8px; border-top: 1px solid var(--color-line); }
+.side-me { display: flex; align-items: center; gap: 10px; width: 100%; padding: 6px; border-radius: 9px; text-align: left; line-height: 1.35; }
+.side-me > .rounded-full { background: #4F46E5; color: #fff; box-shadow: none !important; }
+.side-menu { position: fixed; inset: auto auto 66px 12px; width: 216px; margin: 0; color: var(--color-ink); box-shadow: 0 0 0 1px var(--color-line-2), 0 12px 32px rgb(0 0 0 / .45); }
+.side-menu svg { color: var(--color-muted); }
 
 /* the slim menu on an open record: icons only, the name in a tooltip, groups as thin lines */
 .side-slim { padding-left: 12px; padding-right: 12px; }
 .side-slim .side-text, .side-slim .nav-item > span.flex-1 { display: none; }
 .side-slim .nav-item { position: relative; justify-content: center; width: 40px; padding: 0; margin: 0 auto; min-height: 40px; }
-.side-slim .nav-badge { position: absolute; top: 1px; right: -4px; min-width: 16px; padding: 0 3px; font-size: 10px; line-height: 16px; }
+.side-dark.side-slim .nav-item .nav-badge { position: absolute; background: #33333C; top: 1px; right: -4px; min-width: 16px; padding: 0 3px; font-size: 10px; line-height: 16px; }
+.side-slim .nav-badge.warn { background: #3A2A08 !important; }
+.side-slim .nav-badge.warn::before { display: none !important; }
 .side-slim .side-group { height: 1px; padding: 0; margin: 8px 6px; font-size: 0; background: #232328; }
-.side-slim .side-foot { flex-direction: column; padding-left: 0; padding-right: 0; gap: 6px; }
-.side-slim > a:first-child { justify-content: center; padding: 0; }
+.side-slim .side-head { flex-direction: column; height: auto; margin: 0 0 8px; padding-top: 11px; gap: 6px; }
+.side-slim .side-brand { flex: none; }
+.side-slim .side-fold { width: 40px; }
+.side-slim .side-me { justify-content: center; padding: 4px 0; }
+.side-slim .side-menu { inset: auto auto 10px 68px; }
 
 /* a laptop-height screen: the whole menu fits, so no entry hides below the fold */
 @media (min-width: 768px) and (max-height: 800px) and (pointer: fine) {

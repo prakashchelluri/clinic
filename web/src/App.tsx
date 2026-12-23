@@ -1,4 +1,4 @@
-import { Component, Suspense, useEffect, useState, type ReactNode } from 'react';
+import { Component, Suspense, useEffect, useId, useState, type ReactNode } from 'react';
 import { Link, Navigate, Outlet, useLocation, useNavigate, useSearchParams } from 'react-router';
 import { useQuery } from '@tanstack/react-query';
 import { useMe, useConfig, post, get, patch, qc, ApiError, clearOfflineCache } from './api';
@@ -36,14 +36,14 @@ export const NAV: NavItem[] = [
   { to: '/tests', label: 'Test reports', icon: 'tubes', show: (c) => c('worklist.read') || c('encounter.complete') },
   { to: '/pharmacy', label: 'Pharmacy', icon: 'pill', show: (c) => c('pharmacy.read') },
   { to: '/inventory', label: 'Inventory', icon: 'box', show: (c) => c('stock.read') },
-  { to: '/clinic', label: 'Clinic', icon: 'home', show: (c) => c('finance.read') },
-  { to: '/billing', label: 'Billing', icon: 'rupee', show: (c) => c('fees.invoices') && (c('payment.record') || c('finance.read')) },
+  { to: '/clinic', label: 'Clinic', icon: 'clinic', show: (c) => c('finance.read') },
+  { to: '/billing', label: 'Billing', icon: 'bill', show: (c) => c('fees.invoices') && (c('payment.record') || c('finance.read')) },
   { to: '/accounts', label: 'Accounts', icon: 'wallet', show: (c) => c('finance.read') },
   { to: '/reports', label: 'Reports', icon: 'chart', show: (c) => c('report.read') || c('report.daily') || c('finance.read') },
   { to: '/expenses', label: 'Expenses', icon: 'wallet', show: (c) => c('expense.read') && !c('finance.read') }, // the owner has them in Accounts › Spending
   { to: '/settings', label: 'Settings', icon: 'gear', show: (c) => c('config.write') || c('appointment.write') }, // the desk gets Doctors' hours only
-  { to: '/audit', label: 'Audit log', icon: 'lock', show: (c) => c('user.write') },
-  { to: '/platform', label: 'Clinics', icon: 'home', show: (c) => c('platform.read') },
+  { to: '/audit', label: 'Audit log', icon: 'history', show: (c) => c('user.write') },
+  { to: '/platform', label: 'Clinics', icon: 'clinic', show: (c) => c('platform.read') },
 ];
 
 /** Where each role lands: the page that answers their first question of the day. An owner who sees patients lands on Today. */
@@ -77,12 +77,13 @@ const roleLabel = (r: string) => ROLE_LABEL[r] ?? r.replace(/_/g, ' ');
 /** Group headings in the side menu, before the first page of each group. */
 const GROUP: Record<string, string> = { '/worklist': 'Care', '/pharmacy': 'Stock', '/clinic': 'Business', '/settings': 'Admin' };
 
-/** The side menu (v61 · Pro): dark, every allowed page by name, counts as small badges, quiet group headings.
+/** The side menu: refined dark. The clinic on top, every allowed page by name with plain counts, and you at the foot (Help, password, sign out in one menu).
  *  The same menu on desktop (fixed) and on phones (the drawer). */
 // tables, lists and calendars fill wide screens; forms, settings, help and records keep the readable width
 const WIDE = /^\/(dashboard|patients|worklist|calls|tests|pharmacy|inventory|clinic|billing|accounts|reports|expenses|audit|platform)\/?$/;
 
-function Sidebar({ items, active, clinic, me, roles, badges = {}, onSignOut, onNavigate, slim = false, theme, onTheme, onCollapse }: { /** shrink the menu to icons, or open it again (at its foot, not by the back button) */ onCollapse?: () => void; items: NavItem[]; active: NavItem | null; clinic: string; me: any; roles: string[]; badges?: Badges; onSignOut: () => void; onNavigate?: () => void; slim?: boolean; theme?: string; onTheme?: (e: React.MouseEvent) => void }) {
+function Sidebar({ items, active, clinic, me, roles, badges = {}, onSignOut, onNavigate, slim = false, theme, onTheme, onCollapse }: { /** shrink the menu to icons, or open it again (beside the clinic's name) */ onCollapse?: () => void; items: NavItem[]; active: NavItem | null; clinic: string; me: any; roles: string[]; badges?: Badges; onSignOut: () => void; onNavigate?: () => void; slim?: boolean; theme?: string; onTheme?: (e: React.MouseEvent) => void }) {
+  const meMenu = useId(); // the desktop menu and the phone drawer can both be on the page
   const link = (n: NavItem) => (
     <Link key={n.to} to={n.to} viewTransition onClick={onNavigate} aria-current={active?.to === n.to ? 'page' : undefined} title={slim ? n.label : undefined} className={`nav-item ${active?.to === n.to ? 'active' : ''}`}>
       <Icon name={n.icon} className="h-4 w-4 shrink-0" /><span className="flex-1 truncate">{n.label}</span>
@@ -91,24 +92,30 @@ function Sidebar({ items, active, clinic, me, roles, badges = {}, onSignOut, onN
   );
   return (
     <div className={`side-dark flex h-full flex-col px-3 pb-2 ${slim ? 'side-slim' : ''}`}>
-      <Link to="/" onClick={onNavigate} className={`flex shrink-0 items-center gap-2.5 px-1.5 ${slim ? 'h-[56px]' : 'h-[68px]'}`} title={clinic}>
-        <img src="/cubott.png" alt="" className="h-7 w-7 shrink-0 object-contain" />
-        <span className="side-text min-w-0 leading-tight"><span className="block truncate text-base font-semibold text-ink">Cubott OPD</span><span title={clinic} className="block line-clamp-2 break-words text-xs text-muted">{clinic}</span></span>
-      </Link>
+      <div className="side-head">
+        <Link to="/" onClick={onNavigate} className="side-brand" title={clinic}>
+          <span className="side-logo"><img src="/cubott.png" alt="" /></span>
+          <span className="side-text min-w-0"><span className="block truncate text-[13px] font-semibold text-ink">{clinic}</span>{clinic !== 'Cubott OPD' && <span className="block truncate text-xs text-muted">Cubott OPD</span>}</span>
+        </Link>
+        {onCollapse && <button type="button" onClick={onCollapse} className="side-fold" aria-label={slim ? 'Expand menu' : 'Collapse menu'} title={slim ? 'Expand menu' : 'Collapse menu'}>{slim ? <PanelLeftOpen className="h-4 w-4" /> : <PanelLeftClose className="h-4 w-4" />}</button>}
+      </div>
       <nav className="-mx-1 flex flex-1 flex-col gap-px overflow-y-auto px-1 no-scrollbar" aria-label="Sections">
         {items.map((n, i) => <span key={n.to} className="contents">{i > 0 && GROUP[n.to] && <span className="side-group" aria-hidden="true">{GROUP[n.to]}</span>}{link(n)}</span>)}
       </nav>
-      <div className={`mt-1.5 flex ${slim ? 'flex-col' : 'items-center gap-1'}`}>
-      <Link to="/help" onClick={onNavigate} title={slim ? 'Help' : undefined} className={`nav-item flex-1 ${active === null && location.pathname.startsWith('/help') ? 'active' : ''}`}><Icon name="help" className="h-4 w-4" /><span className="flex-1">Help</span></Link>
-      {onCollapse && <button type="button" onClick={onCollapse} className="nav-item !w-10 !justify-center !px-0" aria-label={slim ? 'Expand menu' : 'Collapse menu'} title={slim ? 'Expand menu' : 'Collapse menu'}>{slim ? <PanelLeftOpen className="h-4 w-4 shrink-0" /> : <PanelLeftClose className="h-4 w-4 shrink-0" />}</button>}
-      </div>
       {/* on a record the top bar steps aside, so its light / dark switch comes here */}
       {slim && onTheme && <button type="button" onClick={onTheme} className="nav-item" aria-label={theme === 'dark' ? 'Switch to light' : 'Switch to dark'} title={theme === 'dark' ? 'Light' : 'Dark'}><Icon name={theme === 'dark' ? 'spark' : 'moon'} className="h-4 w-4" /></button>}
-      <div className="side-foot mt-1.5 flex items-center gap-2.5 border-t border-line px-1 pt-2">
-        <span className="relative shrink-0"><Avatar name={me.name} size="h-8 w-8 text-xs" /><span role="img" aria-label="Signed in" title="Signed in" className="absolute -bottom-px -right-px h-2.5 w-2.5 rounded-full bg-sage" style={{ boxShadow: '0 0 0 2px var(--color-sidebar)' }} /></span>
-        <div className="side-text min-w-0 flex-1"><div title={me.name} className="line-clamp-2 break-words text-sm font-medium text-ink">{me.name}</div><div className="truncate text-xs text-muted">{roles.map(roleLabel).join(' · ')}</div></div>
-        <button type="button" onClick={openChangePassword} aria-label="Change my password" title="Change my password" className="side-text btn btn-ghost btn-icon text-muted hover:!bg-paper-2 hover:text-ink"><Icon name="lock" className="h-4 w-4" /></button>
-        <button onClick={onSignOut} aria-label="Sign out" title="Sign out" className="btn btn-ghost btn-icon text-muted hover:!bg-paper-2 hover:text-ink"><Icon name="logout" className="h-4 w-4" /></button>
+      <div className="side-foot">
+        <button type="button" className="side-me" popoverTarget={meMenu} aria-label={`${me.name}: help, password and sign out`} title={me.name}>
+          <Avatar name={me.name} size="h-8 w-8 text-xs" />
+          <span className="side-text min-w-0 flex-1"><span className="block truncate text-sm font-medium text-ink">{me.name}</span><span className="block truncate text-xs text-muted">{roles.map(roleLabel).join(' · ')}</span></span>
+          <Icon name="updown" className="side-text h-4 w-4 shrink-0 text-muted" />
+        </button>
+        {/* a native popover: Esc and a click outside close it */}
+        <div id={meMenu} popover="auto" className="menu side-menu" onClick={(e) => e.currentTarget.hidePopover()}>
+          <Link to="/help" onClick={onNavigate}><Icon name="help" className="h-4 w-4" />Help</Link>
+          <button type="button" onClick={openChangePassword}><Icon name="key" className="h-4 w-4" />Change my password</button>
+          <button type="button" onClick={onSignOut}><Icon name="logout" className="h-4 w-4" />Sign out</button>
+        </div>
       </div>
     </div>
   );
@@ -226,7 +233,7 @@ export function App() {
       <div className="app-orbs no-print" aria-hidden="true"><i /><i /><i /></div>
       {/* one top row across the whole screen: the Cubott logo over the menu, the clinic, where you are, and the few app actions.
           A page's search lives with its own table, not up here. */}
-      <aside className={`no-print fixed inset-y-0 left-0 z-30 hidden transition-[width] duration-200 md:block ${slimSide ? 'w-[64px]' : 'w-[232px]'}`} aria-label="Main">
+      <aside className={`no-print fixed inset-y-0 left-0 z-30 hidden transition-[width] duration-200 md:block ${slimSide ? 'w-[64px]' : 'w-[240px]'}`} aria-label="Main">
         <Sidebar {...side} slim={slimSide} onCollapse={record || onSettings ? undefined : toggleSide} theme={theme} onTheme={record ? (e) => revealTheme(e, theme === 'dark' ? 'light' : 'dark', toggleTheme) : undefined} />
       </aside>
       {drawer && (
@@ -235,7 +242,7 @@ export function App() {
         </div>
       )}
 
-      <div className={`transition-[padding] duration-200 ${slimSide ? 'md:pl-[64px]' : 'md:pl-[232px]'} ${fit ? 'md:flex md:h-full md:flex-col' : ''}`}>
+      <div className={`transition-[padding] duration-200 ${slimSide ? 'md:pl-[64px]' : 'md:pl-[240px]'} ${fit ? 'md:flex md:h-full md:flex-col' : ''}`}>
       <header className={`app-top no-print sticky top-0 z-30 flex h-[56px] items-center ${record ? 'md:hidden' : ''}`} style={{ boxShadow: 'inset 0 -1px 0 var(--color-line)' }}>
         <button className="btn btn-ghost btn-icon ml-2 md:hidden" aria-label="Open menu" onClick={() => setDrawer(true)}><Icon name="menu" /></button>
         <Link to="/" aria-label="Cubott OPD · home" title="Cubott OPD" className="flex h-full shrink-0 items-center justify-center px-2 md:hidden"><img src="/cubott.png" alt="Cubott" className="h-8 w-8 object-contain" /></Link>
@@ -258,7 +265,7 @@ export function App() {
             </div>); })()}
           <div className="relative md:hidden">
             <button onClick={() => setUserMenu((o) => !o)} aria-label="Account"><Avatar name={me.data.name} size="h-8 w-8 text-xs" /></button>
-            {userMenu && <div className="menu anim-menu" onMouseLeave={() => setUserMenu(false)}><div className="px-3 py-2"><div className="text-sm font-semibold">{me.data.name}</div><div className="text-xs text-muted">{roles.map(roleLabel).join(' · ')}</div></div><button onClick={() => { setUserMenu(false); openChangePassword(); }}><Icon name="lock" className="h-4 w-4" />Change my password</button><button onClick={signOut}><Icon name="logout" className="h-4 w-4" />Sign out</button></div>}
+            {userMenu && <div className="menu anim-menu" onMouseLeave={() => setUserMenu(false)}><div className="px-3 py-2"><div className="text-sm font-semibold">{me.data.name}</div><div className="text-xs text-muted">{roles.map(roleLabel).join(' · ')}</div></div><button onClick={() => { setUserMenu(false); openChangePassword(); }}><Icon name="key" className="h-4 w-4" />Change my password</button><button onClick={signOut}><Icon name="logout" className="h-4 w-4" />Sign out</button></div>}
           </div>
         </div>
       </header>
