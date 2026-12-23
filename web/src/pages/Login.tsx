@@ -8,6 +8,7 @@ import { useTheme } from '../App';
 const SHOW_DEMO = import.meta.env.DEV || import.meta.env.VITE_DEMO_LOGIN === '1';
 const DEMO = SHOW_DEMO ? [
   ['owner@demo.clinic', 'Owner and doctor', 'Everything, with finance'],
+  ['doctor2@demo.clinic', 'Doctor', 'Consultations and prescriptions'],
   ['reception@demo.clinic', 'Reception', 'Front desk and booking'],
   ['procedures@demo.clinic', 'Coordinator', 'Procedures and rooms'],
   ['assistant@demo.clinic', 'Junior doctor', 'Screening before the doctor'],

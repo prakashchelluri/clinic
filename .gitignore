@@ -6,3 +6,4 @@ data
 server.log
 
 .claude/worktrees/
+.env.local
