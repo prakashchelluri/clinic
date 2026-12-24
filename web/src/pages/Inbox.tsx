@@ -1,29 +1,39 @@
 import { useEffect, useRef, useState } from 'react';
 import { useMutation, useQuery } from '@tanstack/react-query';
-import { useNavigate, useOutletContext } from 'react-router';
+import { useNavigate, useOutletContext, useSearchParams } from 'react-router';
 import { get, post, qc, errText } from '../api';
 import { can } from '../App';
-import { Chip, Drawer, Icon, LoadError, PageHeader, fmtDate, fmtTime, toast } from '../ui';
+import { Chip, Drawer, Icon, LoadError, PageHeader, Tabs, fmtDate, fmtTime, toast } from '../ui';
 import { DataTable, type Col } from '../table';
 import { Stale } from '../stale';
+import { BroadcastDialog, SentMessages } from './Broadcast';
 
-type Tab = 'staff' | 'assistant' | 'closed' | 'all';
+type Tab = 'staff' | 'assistant' | 'closed' | 'all' | 'sent';
 const STATUS: Record<string, { label: string; tone: any }> = { staff: { label: 'Needs reply', tone: 'rose' }, assistant: { label: 'Assistant', tone: 'sage' }, closed: { label: 'Closed', tone: undefined } };
 const when = (at: string) => { const d = at.slice(0, 10); const today = new Date().toLocaleDateString('en-CA'); return d === today ? fmtTime(at) : `${fmtDate(d)}, ${fmtTime(at)}`; };
 const who = (c: any) => c.patients?.length ? c.patients.map((p: any) => p.fullName).join(', ') : 'New number';
 const refresh = () => { qc.invalidateQueries({ queryKey: ['chats'] }); qc.invalidateQueries({ queryKey: ['followups', 'menu'] }); };
 
-/** WhatsApp: the assistant answers patients; what it hands over waits here for the front desk. */
+/** WhatsApp: the assistant answers patients; what it hands over waits here for the front desk. Sent messages = what went out to many patients at once. */
 export function Inbox() {
   const { perms } = useOutletContext<any>();
-  const [tab, setTab] = useState<Tab>('staff');
+  // chats are for the desk, sent messages for whoever may message many patients; a role may have only one of the two
+  const canWrite = can(perms, 'appointment.write'); const canMsg = can(perms, 'message.broadcast');
+  const [sp, setSp] = useSearchParams(); const asked = sp.get('tab') as Tab | null;
+  const tab: Tab = !canWrite || (asked === 'sent' && canMsg) ? 'sent' : asked && ['assistant', 'closed', 'all'].includes(asked) ? asked : 'staff';
+  const setTab = (t: string) => setSp((p) => { const n = new URLSearchParams(p); n.set('tab', t); n.delete('p'); return n; }, { replace: true });
+  const [bulk, setBulk] = useState(false);
   const [open, setOpen] = useState<string | null>(null);
   const [testing, setTesting] = useState(false);
-  const q = useQuery({ queryKey: ['chats'], queryFn: () => get('/chats?status=all'), refetchInterval: 10000 });
+  const q = useQuery({ queryKey: ['chats'], queryFn: () => get('/chats?status=all'), refetchInterval: 10000, enabled: canWrite });
   const all: any[] = q.data?.chats ?? [];
   const rows = tab === 'all' ? all : all.filter((c) => c.status === tab);
-  const canWrite = can(perms, 'appointment.write');
   const n = (t: Tab) => (t === 'all' ? all : all.filter((c) => c.status === t)).length;
+
+  const tabs = [
+    ...(canWrite ? [{ value: 'staff', label: 'Needs reply', count: n('staff') }, { value: 'assistant', label: 'With assistant', count: n('assistant') }, { value: 'closed', label: 'Closed', count: n('closed') }, { value: 'all', label: 'All', count: n('all') }] : []),
+    ...(canMsg ? [{ value: 'sent', label: 'Sent messages' }] : []),
+  ];
 
   const columns: Col<any>[] = [
     { key: 'name', label: 'Patient', fixed: true, sort: (c) => who(c).toLowerCase(), csv: (c) => who(c), cell: (c) => <span className={c.unread ? 'font-semibold' : ''}>{who(c)}</span> },
@@ -33,6 +43,14 @@ export function Inbox() {
     { key: 'at', label: 'When', align: 'right', sort: (c) => c.lastAt, csv: (c) => c.lastAt, cell: (c) => <span className="whitespace-nowrap text-muted">{when(c.lastAt)}{c.unread > 0 && <b className="ml-2 rounded-full bg-clay px-1.5 text-xs text-white">{c.unread}</b>}</span> },
   ];
 
+  if (tab === 'sent') return (
+    <div>
+      <PageHeader title="WhatsApp"><button type="button" className="btn btn-primary" onClick={() => setBulk(true)}><Icon name="message" className="h-4 w-4" />Message patients</button></PageHeader>
+      <Tabs<string> top className="mb-3 overflow-x-auto overflow-y-hidden !flex-nowrap" value={tab} onChange={setTab} options={tabs} />
+      <SentMessages />
+      {bulk && <BroadcastDialog onClose={() => setBulk(false)} onSent={() => {}} />}
+    </div>
+  );
   return (
     <div>
       <PageHeader title="WhatsApp">{canWrite && <button type="button" className="btn btn-primary" onClick={() => setTesting(true)}><Icon name="message" className="h-4 w-4" />Test chat</button>}</PageHeader>
@@ -42,8 +60,7 @@ export function Inbox() {
       </div>}
       <DataTable
         id="chats" label="Chats" rows={rows} rowKey={(c) => c.id} columns={columns} exportName="whatsapp-chats"
-        tabs={[{ value: 'staff', label: 'Needs reply', count: n('staff') }, { value: 'assistant', label: 'With assistant', count: n('assistant') }, { value: 'closed', label: 'Closed', count: n('closed') }, { value: 'all', label: 'All', count: n('all') }]}
-        tab={tab} onTab={(v) => setTab(v as Tab)}
+        tabs={tabs} tab={tab} onTab={setTab}
         loading={q.isLoading} error={q.error} onRetry={() => q.refetch()} onRow={(c) => setOpen(c.id)} selected={open}
         empty={{ title: tab === 'staff' ? 'Nothing waiting' : 'No chats', hint: tab === 'staff' ? 'The assistant passes a chat here when a patient needs a person.' : undefined }}
         search={{ placeholder: 'Name or phone', text: (c) => [who(c), c.phone] }} sort={{ key: 'at', dir: -1 }}

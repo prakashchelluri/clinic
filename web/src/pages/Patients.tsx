@@ -5,7 +5,7 @@ import { useNavigate, useParams, useOutletContext, useSearchParams } from 'react
 import { get, post, patch, api, qc, ApiError, errText } from '../api';
 import { can } from '../App';
 import { BackButton, RecordHead, Drawer, Avatar, Chip, Empty, Icon, Modal, MoreMenu, PageHeader, Section, Skeleton, Tabs, fmtDate, money, toast, NumInput, usePageSearch, useAddFromNew, LoadError, SearchInput } from '../ui';
-import { BroadcastDialog, SentMessages, PatientMessages } from './Broadcast';
+import { BroadcastDialog, PatientMessages } from './Broadcast';
 import { EncounterDetail, UploadButton, VisitSwitch, joinList, useVisitView } from '../encounterDetail';
 import { PrintRx } from './PrintRx';
 import { openPrint } from '../printPreview';
@@ -34,16 +34,14 @@ export function Patients() {
   const list = useQuery({ queryKey: ['patients', 'table', listQs.toString()], queryFn: () => get(`/patients?${listQs}`), enabled: !id, refetchOnMount: 'always', placeholderData: (prev: any) => prev });
   const [showNew, setShowNew] = useState(false);
   const canMsg = can(perms, 'message.broadcast');
-  const [view, setView] = useState<'patients' | 'sent'>('patients'); const [bulk, setBulk] = useState(false);
+  const [bulk, setBulk] = useState(false);
   useAddFromNew((w) => { if (w === 'message' && canMsg) setBulk(true); });
   useEffect(() => { if (sp.get('new')) { setShowNew(true); setSp({}, { replace: true }); } }, [sp]);
   return (
     <div>
       {/* One record is a full page; the list is a full-width search. Nobody flips between patients the way they flip between mails. */}
-      {id ? null
-        : <><PageHeader title="Patients" />
-          {canMsg && <Tabs<'patients' | 'sent'> top className="mb-3" value={view} onChange={setView} options={[{ value: 'patients', label: 'Patients' }, { value: 'sent', label: 'Sent messages' }]} />}</>}
-      {id ? <Timeline key={id} id={id} /> : canMsg && view === 'sent' ? <SentMessages /> : (/* how many there are is at the foot of the list */
+      {!id && <PageHeader title="Patients" />}
+      {id ? <Timeline key={id} id={id} /> : (/* how many there are is at the foot of the list */
         <DataTable
           id="patients" label="Patients" exportName={`patients-${new Date().toISOString().slice(0, 10)}`} rows={list.data?.rows ?? []} rowKey={(p: any) => p.id}
           server={{ total: list.data?.total ?? 0 }} loading={list.isLoading} error={list.error} onRetry={() => list.refetch()} onRow={(p: any) => nav(`/patients/${p.id}`, { viewTransition: true })}
@@ -59,7 +57,7 @@ export function Patients() {
             { key: 'registered', label: 'Registered', sort: (p: any) => p.createdAt, csv: (p: any) => p.createdAt?.slice(0, 10), cell: (p: any) => <span className="whitespace-nowrap text-muted">{fmtDate(p.createdAt)}</span> },
           ]}
         />)}
-      {bulk && <BroadcastDialog onClose={() => setBulk(false)} onSent={() => setView('sent')} />}
+      {bulk && <BroadcastDialog onClose={() => setBulk(false)} onSent={() => nav('/whatsapp?tab=sent')} />}
       {showNew && <NewPatient onClose={(p) => { setShowNew(false); if (p) { qc.invalidateQueries({ queryKey: ['patients'] }); nav(`/patients/${p.id}`); } }} />}
     </div>
   );

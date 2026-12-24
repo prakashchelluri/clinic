@@ -66,7 +66,7 @@ export const PERMISSIONS: { key: string; group: string; label: string; hint: str
   { key: 'expense.read', group: 'Payments', label: 'See expenses', hint: 'Expenses page' },
   { key: 'expense.write', group: 'Payments', label: 'Add, edit and remove expenses', hint: '' },
   { key: 'finance.read', group: 'Payments', label: 'See clinic overview and finance', hint: 'Overview page' },
-  { key: 'message.broadcast', group: 'Patients', label: 'Send messages to many patients', hint: 'Patients page' },
+  { key: 'message.broadcast', group: 'Patients', label: 'Send messages to many patients', hint: 'Patients and WhatsApp pages' },
   { key: 'pharmacy.read', group: 'Pharmacy', label: 'See the pharmacy counter and bills', hint: 'Pharmacy page' },
   { key: 'pharmacy.bill', group: 'Pharmacy', label: 'Issue medicines and bill them', hint: 'Counter' },
   { key: 'pharmacy.return', group: 'Pharmacy', label: 'Take back items and refund', hint: 'Bills' },

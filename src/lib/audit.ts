@@ -122,6 +122,8 @@ const RULES: Rule[] = [
   ['POST', /^\/calendar\/day-change$/, 'change', (b) => `Changed a doctor's day · ${b.kind}${b.time ? ` ${to12(b.time)}` : ''}${b.minutes ? ` ${b.minutes} min` : ''}`],
   ['POST', /^\/calendar\/blocks$/, 'change', (b) => `Blocked time${b.note ? ` · ${b.note}` : ''}`],
   ['DELETE', /^\/calendar\/blocks\//, 'cancel', () => 'Removed a calendar change'],
+  ['POST', /^\/me\/photo$/, 'change', () => 'Changed their own photo'], ['DELETE', /^\/me\/photo$/, 'change', () => 'Removed their own photo'],
+  ['POST', /^\/admin\/people\/[^/]+\/photo$/, 'change', () => 'Changed a staff photo'], ['DELETE', /^\/admin\/people\/[^/]+\/photo$/, 'change', () => 'Removed a staff photo'],
   ['POST', /^\/documents$/, 'change', (b) => `Uploaded ${b.kind === 'photo' ? 'a photo' : 'a document'}`],
   ['DELETE', /^\/documents\//, 'cancel', () => 'Deleted a document'],
   ['POST', /^\/broadcasts/, 'print', () => 'Sent a message to a list of patients'],

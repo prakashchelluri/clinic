@@ -3,7 +3,7 @@ import { Link, Navigate, Outlet, useLocation, useNavigate, useSearchParams } fro
 import { useQuery } from '@tanstack/react-query';
 import { useMe, useConfig, post, get, patch, qc, ApiError, clearOfflineCache } from './api';
 import { useOffline } from './offline';
-import { Avatar, photoOf, Icon, NoAccess, ToastHost, useScrollLock, useOnline, PageSearchCtx, TopSlotCtx, RecordSlotCtx, Skeleton, revealTheme } from './ui';
+import { Avatar, photoOf, Icon, Modal, NoAccess, ToastHost, useScrollLock, useOnline, PageSearchCtx, TopSlotCtx, RecordSlotCtx, Skeleton, revealTheme } from './ui';
 import { PaidHost } from './paid';
 import { CommandPalette, createActions, type Action } from './palette';
 import { ScheduleProcedure } from './pages/Worklist';
@@ -15,6 +15,7 @@ import { refreshBookings } from './apptDrawer';
 import { PrintHost } from './printPreview';
 import { FirstPassword } from './firstPassword';
 import { ViewerHost } from './viewer';
+import { PhotoUpload } from './pictureUpload';
 import { ChangePasswordHost, openChangePassword } from './changePassword';
 import { ChevronDown, PanelLeftClose, PanelLeftOpen } from 'lucide-react';
 import { SideArt, TopArt } from './art';
@@ -33,7 +34,7 @@ export const NAV: NavItem[] = [
   { to: '/patients', label: 'Patients', icon: 'users', show: (c) => c('patient.read') },
   { to: '/worklist', label: 'Procedures', icon: 'syringe', show: (c) => c('worklist.read') },
   { to: '/calls', label: 'Follow-ups', icon: 'phone', show: (c) => c('worklist.read') },
-  { to: '/whatsapp', label: 'WhatsApp', icon: 'message', show: (c) => c('appointment.write') },
+  { to: '/whatsapp', label: 'WhatsApp', icon: 'message', show: (c) => c('appointment.write') || c('message.broadcast') },
   { to: '/tests', label: 'Test reports', icon: 'tubes', show: (c) => c('worklist.read') || c('encounter.complete') },
   { to: '/pharmacy', label: 'Pharmacy', icon: 'pill', show: (c) => c('pharmacy.read') },
   { to: '/inventory', label: 'Inventory', icon: 'box', show: (c) => c('stock.read') },
@@ -142,6 +143,7 @@ class PageError extends Component<{ children: ReactNode }, { err: boolean }> {
 export function App() {
   const me = useMe(); const cfg = useConfig(); const nav = useNavigate(); const loc = useLocation();
   const [palette, setPalette] = useState(false);
+  const [myPhoto, setMyPhoto] = useState(false);
   const [drawer, setDrawer] = useState(false);
   useScrollLock(drawer);
   const [params, setParams] = useSearchParams();
@@ -238,7 +240,7 @@ export function App() {
       <a href="#main" className="skip-link no-print" onClick={(e) => { e.preventDefault(); document.getElementById('main')?.focus(); }}>Skip to the page</a>
       <div className="app-orbs no-print" aria-hidden="true"><i /><i /><i /></div>
       {/* one top row across the whole screen: the logo over the menu, the page's name with its tabs and controls (or the open record's own
-          header), then find a patient, light or dark, help, and you. A page's search lives with its own table, not up here. */}
+          header), then find a patient, light or dark, and you (help is in that menu). A page's search lives with its own table, not up here. */}
       <header className={`app-top no-print ${slimSide ? 'is-slim' : ''}`}>
         <TopArt />
         <button type="button" className="btn btn-ghost btn-icon ml-2 shrink-0 md:!hidden" aria-label="Open menu" onClick={() => setDrawer(true)}><Icon name="menu" /></button>
@@ -251,8 +253,7 @@ export function App() {
           <div className="app-tools">
             {!platform && c('patient.read') && <button type="button" className="app-ic" onClick={() => setPalette(true)} aria-label="Find a patient" title="Find a patient (Ctrl K)"><Icon name="search" className="h-[18px] w-[18px]" /></button>}
             <button type="button" className="app-ic max-sm:!hidden" onClick={(e) => revealTheme(e, theme === 'dark' ? 'light' : 'dark', toggleTheme)} aria-label={theme === 'dark' ? 'Switch to light' : 'Switch to dark'} title={theme === 'dark' ? 'Light' : 'Dark'}><Icon name={theme === 'dark' ? 'spark' : 'moon'} className="h-[18px] w-[18px]" /></button>
-            <Link to={`/help?from=${encodeURIComponent(loc.pathname.split('/')[1] ?? '')}`} className="app-ic max-sm:!hidden" aria-label="Help: how the clinic runs" title="Help: how the clinic runs"><Icon name="help" className="h-[18px] w-[18px]" /></Link>
-            <button type="button" className="app-me" popoverTarget="me-menu" aria-label={`${me.data.name}: help, password and sign out`} title={me.data.name}>
+            <button type="button" className="app-me" popoverTarget="me-menu" aria-label={`${me.data.name}: help, photo, password and sign out`} title={me.data.name}>
               <span className="app-me-text"><b>{me.data.name}</b><small>{roles.map(roleLabel).join(' · ')}</small></span>
               <Avatar name={me.data.name} photo={photoOf(cfg.data, me.data.practitionerId, me.data.userId)} size="h-9 w-9 text-xs" />
             </button>
@@ -261,7 +262,8 @@ export function App() {
         {/* a native popover: Esc and a click outside close it */}
         <div id="me-menu" popover="auto" className="menu me-menu" onClick={(e) => e.currentTarget.hidePopover()}>
           <div className="px-2.5 pb-1.5 pt-2"><div className="text-sm font-semibold">{me.data.name}</div><div className="text-xs text-muted">{roles.map(roleLabel).join(' · ')}</div></div>
-          <Link to="/help"><Icon name="help" className="h-4 w-4" />Help</Link>
+          <Link to={`/help?from=${encodeURIComponent(loc.pathname.split('/')[1] ?? '')}`}><Icon name="help" className="h-4 w-4" />Help</Link>
+          {!platform && <button type="button" onClick={() => setMyPhoto(true)}><Icon name="user" className="h-4 w-4" />Change my photo</button>}
           <button type="button" onClick={openChangePassword}><Icon name="key" className="h-4 w-4" />Change my password</button>
           <button type="button" onClick={signOut}><Icon name="logout" className="h-4 w-4" />Sign out</button>
         </div>
@@ -285,6 +287,7 @@ export function App() {
       <PrintHost />
       <ViewerHost />
       <ChangePasswordHost />
+      {myPhoto && <Modal title="Change my photo" onClose={() => setMyPhoto(false)} width="max-w-sm"><PhotoUpload id="me" name={me.data.name} url={photoOf(cfg.data, me.data.practitionerId, me.data.userId)} /></Modal>}
       {params.get('sched') === '1' && c('worklist.write') && cfg.data && <ScheduleProcedure cfg={cfg.data} onClose={() => { const p = new URLSearchParams(params); p.delete('sched'); setParams(p, { replace: true }); }} />}
       {params.get('book') === '1' && c('appointment.write') && cfg.data && <NewBooking cfg={cfg.data} me={me.data} initialPatient={params.get('patient') ? { id: params.get('patient')!, name: params.get('pname') ?? 'this patient' } : undefined} initialDay={params.get('day') ?? undefined} initialDoc={params.get('doc') ?? undefined} onClose={closeBook} onDone={() => { refreshBookings(); const rec = params.get('rec'); if (rec) patch(`/worklist/${rec}`, { status: 'scheduled' }).then(() => qc.invalidateQueries({ queryKey: ['worklist'] }), () => {}); closeBook(); }} />}
       <CommandPalette open={palette} onClose={() => setPalette(false)} can={c} />

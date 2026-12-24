@@ -172,8 +172,25 @@ test('staff photo: only a signed-in person sees it, one per person, replaced and
   assert.equal((await photos())[doc.practitionerId], d2.body.photoUrl); assert.equal((await photos())[doc.id], undefined);
   assert.equal((await reception('GET', d1.body.photoUrl.slice(4))).status, 404);
   assert.equal((await reception('POST', `/admin/people/${desk.id}/photo`, { mime: 'image/png', dataBase64: png })).status, 403);
+  // anyone may change their own, and only their own
+  const mine = (await reception('GET', '/me')).body.userId;
+  const own = await reception('POST', '/me/photo', { mime: 'image/png', dataBase64: png, id: doc.id });
+  assert.equal(own.status, 200, JSON.stringify(own.body)); assert.equal((await photos())[mine], own.body.photoUrl); assert.equal((await photos())[doc.practitionerId], d2.body.photoUrl);
+  assert.equal((await reception('DELETE', '/me/photo')).status, 200); assert.equal((await photos())[mine], undefined); assert.equal((await photos())[doc.practitionerId], d2.body.photoUrl);
+  const again = await owner('POST', `/admin/people/${desk.id}/photo`, { mime: 'image/png', dataBase64: png }); assert.equal(again.status, 200);
   assert.equal((await owner('POST', '/admin/people/00000000-0000-4000-8000-000000000000/photo', { mime: 'image/png', dataBase64: png })).status, 404);
   assert.equal((await owner('PATCH', '/admin/clinic', { settings: { staffPhotos: { x: 'https://evil.example/x.png' } } })).body.code, 'UPLOAD_THE_PICTURE');
   assert.equal((await owner('DELETE', `/admin/people/${desk.id}/photo`)).status, 200);
   assert.equal((await photos())[desk.id], undefined); assert.equal((await reception('GET', see)).status, 404);
+  assert.equal((await app.inject({ method: 'POST', url: '/api/me/photo', payload: { mime: 'image/png', dataBase64: png } })).statusCode, 401);
+});
+
+test('editing a doctor does not move them: the calendar columns and colours go by this order', async () => {
+  const owner = await as('owner@demo.clinic');
+  const order = async () => [(await owner('GET', '/config')).body.practitioners, (await owner('GET', '/frontdesk')).body.doctors].map((l: any[]) => l.map((d) => d.id));
+  const before = await order(); assert.ok(before[0].length > 1 && before[1].length > 1);
+  for (const id of before[0]) {
+    const r = await owner('PATCH', `/admin/practitioners/${id}`, { qualification: 'MD' }); assert.equal(r.status, 200, JSON.stringify(r.body));
+    assert.deepEqual(await order(), before);
+  }
 });

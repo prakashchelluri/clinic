@@ -184,7 +184,7 @@ export function dayCloseRoutes(app: FastifyInstance) {
     const span = Math.round((Date.parse(to) - Date.parse(from)) / 86400000) + 1;
     if (span > 366) throw new HttpError(400, 'RANGE_TOO_LONG');
     const pFrom = addDays(from, -span); const pTo = addDays(from, -1);
-    const docs = await tx.select({ id: practitioner.id, name: practitioner.name }).from(practitioner).where(and(eq(practitioner.tenantId, t), eq(practitioner.active, true), eq(practitioner.kind, 'doctor')));
+    const docs = await tx.select({ id: practitioner.id, name: practitioner.name }).from(practitioner).where(and(eq(practitioner.tenantId, t), eq(practitioner.active, true), eq(practitioner.kind, 'doctor'))).orderBy(practitioner.createdAt, practitioner.id);
     // the owner may narrow to one doctor; anyone else with a doctor record is held to their own patients
     const doc: string | null = allMoney ? (docs.some((d) => d.id === q.doctor) ? q.doctor : null) : req.ctx.practitionerId ?? null;
     const byDoc = (col: any) => (doc ? eq(col, doc) : undefined);

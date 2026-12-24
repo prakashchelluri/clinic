@@ -10,14 +10,15 @@ async function squareJpg(f: File): Promise<string> {
 }
 
 /** A staff member's photo: the calendar's headings, the staff list and the top row show it. Without one they show the initials. */
-export function PhotoUpload({ id, name, url, onChanged }: { /** the doctor or the account; none until the person is saved */ id: string | null; name: string; url?: string; onChanged?: () => void }) {
+export function PhotoUpload({ id, name, url, onChanged }: { /** the doctor or the account, 'me' for your own; none until the person is saved */ id: string | null; name: string; url?: string; onChanged?: () => void }) {
   const done = () => { qc.invalidateQueries({ queryKey: ['config'] }); onChanged?.(); };
+  const to = id === 'me' ? '/me/photo' : `/admin/people/${id}/photo`;
   const up = useMutation({
-    mutationFn: async (f: File) => { if (!['image/png', 'image/jpeg'].includes(f.type)) throw new Error('TYPE'); return post(`/admin/people/${id}/photo`, { mime: 'image/jpeg', dataBase64: await squareJpg(f) }); },
+    mutationFn: async (f: File) => { if (!['image/png', 'image/jpeg'].includes(f.type)) throw new Error('TYPE'); return post(to, { mime: 'image/jpeg', dataBase64: await squareJpg(f) }); },
     onSuccess: () => { toast('Photo saved'); done(); },
     onError: (e: any) => toast(e?.message === 'TYPE' || e?.name === 'InvalidStateError' ? 'Use a JPG or PNG picture' : errText(e), 'err'),
   });
-  const rm = useMutation({ mutationFn: () => del(`/admin/people/${id}/photo`), onSuccess: () => { toast('Photo removed', 'info'); done(); }, onError: (e: any) => toast(errText(e), 'err') });
+  const rm = useMutation({ mutationFn: () => del(to), onSuccess: () => { toast('Photo removed', 'info'); done(); }, onError: (e: any) => toast(errText(e), 'err') });
   const askRemove = async () => { if (await ask({ title: 'Remove the photo?', body: 'The initials show in its place. You can add one again any time.', confirmLabel: 'Remove' })) rm.mutate(); };
   const busy = up.isPending || rm.isPending;
   return (

@@ -111,7 +111,7 @@ export function SentMessages() {
       <div className="card !py-3 !bg-amber-soft/60 text-sm"><b>Demo mode</b> <span className="text-muted">· messages are recorded but not sent until WhatsApp is connected</span></div>
       {list.isError && list.data && <Stale onRetry={() => list.refetch()} />}
       <Section>
-        {list.isError && !list.data ? <LoadError what="the sent messages" onRetry={() => list.refetch()} /> : list.isLoading ? <Skeleton rows={3} /> : rows.length === 0 ? <Empty title="No messages sent yet" hint="Use + → Message patients to write to a group of patients." /> : rows.map((b) => (
+        {list.isError && !list.data ? <LoadError what="the sent messages" onRetry={() => list.refetch()} /> : list.isLoading ? <Skeleton rows={3} /> : rows.length === 0 ? <Empty title="No messages sent yet" hint="Use Message patients to write to a group of patients." /> : rows.map((b) => (
           <button key={b.id} className="row w-full text-left" onClick={() => setOpen(b.id)}>
             <span className="w-28 shrink-0 text-xs text-muted">{when(b.createdAt)}</span>
             <span className="min-w-0 flex-1"><span className="block truncate font-medium">{b.title}</span><span className="block truncate text-xs text-muted">{b.body}</span><span className="block text-xs text-muted">{b.audienceLabel} · by {b.by ?? 'staff'}</span></span>

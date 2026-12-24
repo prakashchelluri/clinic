@@ -177,7 +177,7 @@ export function visitRoutes(app: FastifyInstance) {
     const recs = eids.length ? await tx.select({ r: recommendation, procedure: sql<string | null>`coalesce(${recommendation.procedureName}, ${procedureCatalog.name})` }).from(recommendation).leftJoin(procedureCatalog, eq(procedureCatalog.id, recommendation.procedureId)).where(and(eq(recommendation.tenantId, t), sql`${recommendation.encounterId} in ${eids}`)) : [];
     const charges = vids.length ? await tx.select().from(charge).where(and(eq(charge.tenantId, t), sql`${charge.visitId} in ${vids}`)) : [];
     const paid = vids.length ? await tx.select({ total: sql<number>`coalesce(sum(${payment.amountPaise}),0)::int` }).from(payment).innerJoin(charge, eq(charge.id, payment.chargeId)).where(and(eq(payment.tenantId, t), sql`${charge.visitId} in ${vids}`)).then((r) => r[0].total) : 0;
-    const docs = await tx.select({ id: practitioner.id, name: practitioner.name }).from(practitioner).where(eq(practitioner.tenantId, t));
+    const docs = await tx.select({ id: practitioner.id, name: practitioner.name }).from(practitioner).where(eq(practitioner.tenantId, t)).orderBy(practitioner.createdAt, practitioner.id);
     let rows: any[] = [
       ...vrows.map((x) => ({ key: x.v.id, date: x.v.day, time: x.completedAt ?? x.v.arrivedAt, kind: 'visit', outcome: x.v.status === 'left' ? 'left' : x.v.status === 'done' ? 'completed' : x.v.status, token: x.v.opNumber, patient: x.p, doctor: x.doctor, encounterId: x.encounterId,
         recommendations: recs.filter((r) => r.r.encounterId === x.encounterId).map((r) => ({ ...r.r, procedure: r.procedure })),
@@ -212,7 +212,7 @@ export function visitRoutes(app: FastifyInstance) {
     const partPaid = dueRows.length ? await tx.select({ id: payment.chargeId, n: sql<number>`coalesce(sum(${payment.amountPaise}),0)::int` }).from(payment).where(and(eq(payment.tenantId, t), inArray(payment.chargeId, dueRows.map((c) => c.id)))).groupBy(payment.chargeId) : [];
     const dues = dueRows.map((c) => ({ ...c, paidPaise: partPaid.find((p) => p.id === c.id)?.n ?? 0 }));
     const pays = vids.length ? await tx.select({ method: payment.method, total: sql<number>`sum(${payment.amountPaise})::int` }).from(payment).innerJoin(charge, eq(charge.id, payment.chargeId)).where(and(eq(payment.tenantId, t), sql`${charge.visitId} in ${vids}`)).groupBy(payment.method) : [];
-    const docs = await tx.select().from(practitioner).where(and(eq(practitioner.tenantId, t), eq(practitioner.active, true), eq(practitioner.kind, 'doctor')));
+    const docs = await tx.select().from(practitioner).where(and(eq(practitioner.tenantId, t), eq(practitioner.active, true), eq(practitioner.kind, 'doctor'))).orderBy(practitioner.createdAt, practitioner.id);
     const windows = await tx.select({ practitionerId: session.practitionerId, startTime: session.startTime, endTime: session.endTime }).from(session).where(and(eq(session.tenantId, t), eq(session.day, day))).orderBy(asc(session.startTime));
     // where each doctor is right now, read from what is already recorded (no button for them to press)
     const live = day === todayIn(req.ctx.timezone); const now = nowHHMM(req.ctx.timezone);

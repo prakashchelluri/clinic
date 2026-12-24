@@ -74,7 +74,7 @@ export function FrontDesk() {
   const [apptId, setApptId] = useState<string | null>(null); // a no-show opened from the schedule
   const [arriveKey, setArriveKey] = useState(0);
   const [arrive, setArrive] = useState<null | { patientId?: string; appointmentId?: string; name?: string; back?: boolean; reports?: { encounterId: string; tests: string; free: boolean; since: string } }>(null);
-  const [find] = usePageSearch('Search by name, phone or patient ID',tab !== 'history'); // filters every tab
+  const [find] = usePageSearch('Search by name, phone or patient ID', tab !== 'history' && !can(perms, 'visit.write')); // the doctor's lists; the desk finds a patient with the header's search
   const [collecting, setCollecting] = useState<any>(null); // the visit whose dues are being taken
   const [queueOpen, setQueueOpen] = useState(false); const [queueFind, setQueueFind] = useState('');
   const [moving, setMoving] = useState<any>(null); // the waiting visit whose doctor is being changed
@@ -220,7 +220,7 @@ export function FrontDesk() {
     F2: canDesk && { run: () => setArrive({}) },
     F4: can(perms, 'appointment.write') && { run: () => setSp({ book: '1' }) },
     // for the patient whose drawer is open (that one drawer is allowed); with nobody open, to the search to find them
-    F9: can(perms, 'payment.record') && { over: selV ? 1 : 0, run: () => { if (selV) setCollecting(selV); else document.querySelector<HTMLInputElement>('.fd [role="searchbox"]')?.focus(); } },
+    F9: can(perms, 'payment.record') && { over: selV ? 1 : 0, run: () => { if (selV) setCollecting(selV); else document.querySelector<HTMLElement>('header [aria-label="Find a patient"]')?.click(); } },
   });
   // One Action panel (v62): what the desk does next, in one card. Send in (one filled button: the first who can go in),
   // this hour's procedures, patients back with reports, tests and procedures advised, money to collect.
@@ -374,7 +374,6 @@ export function FrontDesk() {
                 kindOf={(v) => v.status === 'left' ? 'noshow' : v.status === 'in_consult' ? 'doctor' : v.status === 'intake' ? 'intake' : v.status === 'done' ? (!visitClosed(v) && (v.recommendations ?? []).some((r: any) => r.status === 'open') ? 'tests' : 'done') : 'waiting'}
                 list={view === 'table'} onVisit={(id, v) => { setPickV(id); setPastV(v); }} onOpenAppt={setApptId} onBook={can(perms, 'appointment.write') ? setBooking : undefined} canOverbook={can(perms, 'appointment.overbook')}
                 tools={<>{/* Calendar | List swaps only this section; the Action panel beside it stays */}
-                  <PageSearchBox placeholder="Search by name, phone or patient ID" className="fd-sch-find !h-8" />
                   <button type="button" className="btn btn-sm btn-icon !h-8 !w-8" aria-label="History: past days" title="History: past days, who came, who left, who did not come" onClick={() => setTab('history')}><Icon name="clock" className="h-4 w-4" /></button>
                   <span className="inline-flex overflow-hidden rounded-md border border-line-2" role="group" aria-label="Show as">
                     {([['schedule', 'calendar', 'Calendar'], ['table', 'list', 'List']] as const).map(([v, ic, l], i) => <button key={v} type="button" aria-pressed={view === v} aria-label={l} title={l} onClick={() => setView(v)} className={`grid h-8 w-8 place-items-center ${i ? 'border-l border-line-2' : ''} ${view === v ? 'bg-paper-2 text-ink' : 'text-muted hover:text-ink'}`}><Icon name={ic} className="h-4 w-4" /></button>)}

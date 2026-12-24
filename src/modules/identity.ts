@@ -71,7 +71,8 @@ export function identityRoutes(app: FastifyInstance) {
     const [ten, branches, practitioners, fees, forms, meds, procs, specs, rooms, services] = await Promise.all([
       tx.select().from(tenant).where(eq(tenant.id, t)).then((r) => r[0]),
       tx.select().from(branch).where(eq(branch.tenantId, t)),
-      tx.select().from(practitioner).where(and(eq(practitioner.tenantId, t), eq(practitioner.active, true))),
+      // oldest first: the calendar's columns and each doctor's colour go by this order, and without one an edit moves a doctor
+      tx.select().from(practitioner).where(and(eq(practitioner.tenantId, t), eq(practitioner.active, true))).orderBy(practitioner.createdAt, practitioner.id),
       tx.select().from(feeCategory).where(and(eq(feeCategory.tenantId, t), eq(feeCategory.active, true))),
       tx.select().from(formDefinition).where(and(eq(formDefinition.tenantId, t), eq(formDefinition.active, true))),
       tx.select().from(medicine).where(eq(medicine.tenantId, t)),

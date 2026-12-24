@@ -235,7 +235,7 @@ export function adminRoutes(app: FastifyInstance) {
     return `${originOf(req)}/api/public/brand/${req.ctx.tenantId}/${file}`;
   }
   const setSettings = async (tx: any, req: any, fn: (s: any) => any) => {
-    const cur = await tx.select().from(tenant).where(eq(tenant.id, req.ctx.tenantId)).then((r: any[]) => r[0]);
+    const cur = await tx.select().from(tenant).where(eq(tenant.id, req.ctx.tenantId)).for('update').then((r: any[]) => r[0]); // two people saving at once must not undo each other
     const settings = fn(structuredClone(cur.settings ?? {}));
     await tx.update(tenant).set({ settings }).where(eq(tenant.id, cur.id));
     return settings;
@@ -284,20 +284,23 @@ export function adminRoutes(app: FastifyInstance) {
     if (!u && !p) throw new HttpError(404, 'NOT_FOUND');
     return u ? [u.prac, u.id].filter(Boolean) : [p.id];
   };
+  const whose = (req: any): string => req.params.id ?? req.ctx.userId; // /me/photo has no id: always the person signed in
   const setPhoto = async (tx: any, req: any, url: string | null) => {
-    const ids = await personIds(tx, req.ctx.tenantId, (req.params as any).id);
+    const ids = await personIds(tx, req.ctx.tenantId, whose(req));
     await setSettings(tx, req, (s) => { const staffPhotos = { ...(s.staffPhotos ?? {}) }; ids.forEach((i) => delete staffPhotos[i]); if (url) staffPhotos[ids[0]] = url; return { ...s, staffPhotos }; });
     return { photoUrl: url };
   };
-  route(app, 'post', '/admin/people/:id/photo', 'config.write', async (req, tx) => {
-    const b = PicIn.parse(req.body); await personIds(tx, req.ctx.tenantId, (req.params as any).id);
+  for (const [base, perm] of [['/admin/people/:id', 'config.write'], ['/me', null]] as const) {
+  route(app, 'post', `${base}/photo`, perm, async (req, tx) => {
+    const b = PicIn.parse(req.body); await personIds(tx, req.ctx.tenantId, whose(req));
     const bytes = Buffer.from(b.dataBase64.replace(/^data:[^;]+;base64,/, ''), 'base64');
     if (bytes.length > 1024 * 1024) throw new HttpError(413, 'TOO_LARGE');
     const file = `${randomBytes(12).toString('hex')}.${PIC_EXT[b.mime]}`;
     await putFile(`${req.ctx.tenantId}/people/${file}`, bytes, b.mime);
     return setPhoto(tx, req, `/api/people/photo/${file}`);
   });
-  route(app, 'delete', '/admin/people/:id/photo', 'config.write', (req, tx) => setPhoto(tx, req, null));
+  route(app, 'delete', `${base}/photo`, perm, (req, tx) => setPhoto(tx, req, null));
+  }
   app.get('/people/photo/:file', async (req, reply) => {
     const { file } = req.params as any;
     if (!/^[0-9a-f]{24}\.(png|jpg)$/.test(file)) throw new HttpError(404, 'NOT_FOUND');
