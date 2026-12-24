@@ -1,10 +1,11 @@
 import { Select } from './controls';
 import { useState } from 'react';
-import { useMutation } from '@tanstack/react-query';
-import { post, ApiError, errText, useConfig } from './api';
+import { useMutation, useQuery } from '@tanstack/react-query';
+import { get, post, ApiError, errText, useConfig } from './api';
 import { Icon, Modal, toast, fmtTime } from './ui';
 import { clashLabel } from './procBoard';
-import { spanLabel } from './calFree';
+import { spanLabel, worksAt } from './calFree';
+import { pollEvery } from './live';
 import type { DragItem } from './procDrag';
 import './procweek.css';
 
@@ -26,6 +27,21 @@ export const procHours = (sittings: { startTime: string }[], docs: any[] = []) =
   return Array.from({ length: b - a + 1 }, (_, i) => a + i);
 };
 
+/** Who is in to do procedures, per day, in minutes: the doctors' open hours as the Calendar has them (the same request), and the technicians' own hours.
+ *  `work` is empty until it is loaded: the grid then says nothing about free hours. `whyShut` is why a session cannot be dropped on an hour: nobody is in, or its own doctor is not. */
+export function useWork(from: string, week: boolean, technicians: any[] = []) {
+  const q = useQuery({ queryKey: week ? ['calendar', 'range', from, 'all'] : ['calendar', from, 'all'], queryFn: () => get(week ? `/calendar/range?from=${from}&days=7` : `/calendar?day=${from}`), refetchInterval: pollEvery(30000) });
+  const days: any[] = !q.data ? [] : week ? q.data : [q.data];
+  const spans: Record<string, { id: string; at: [number, number] }[]> = Object.fromEntries(days.map((D) => [D.day, [
+    ...D.windows.filter((w: any) => !(w.effectiveCapacity === 0 && w.reductions?.length)).map((w: any) => [w.practitionerId, w.startTime, w.endTime]),
+    ...technicians.flatMap((p) => ((p.routine?.days?.[String(new Date(D.day + 'T00:00:00Z').getUTCDay())] ?? []) as [string, string][]).filter(([a, b]) => !D.blocks.some((x: any) => x.practitionerId === p.id && x.kind === 'leave' && x.startTime <= a && x.endTime >= b)).map(([a, b]) => [p.id, a, b])),
+  ].map(([id, a, b]: any) => ({ id, at: [toMin(a), toMin(b)] as [number, number] }))]));
+  const work: Record<string, [number, number][]> = Object.fromEntries(Object.entries(spans).map(([d, xs]) => [d, xs.map((x) => x.at)]));
+  const whyShut = (d: string, h: number, s?: any) => !work[d] ? '' : !worksAt(work[d], h) ? 'no doctor is working then'
+    : s?.practitionerId && !(technicians.some((p) => p.id === s.practitionerId && !p.routine)) && !worksAt(spans[d].filter((x) => x.id === s.practitionerId).map((x) => x.at), h) ? `${s.doctor ?? 'the doctor'} is not working then` : '';
+  return { work, whyShut, loading: q.isLoading };
+}
+
 /** Where a sitting stands, in one word or two. Week view says Approved where Today says whether the patient said yes. */
 export function sitStatus(s: any, week = false, doctor = false): { word: string; cls: string } {
   if (s.state === 'completed') return { word: 'Done', cls: 'done' };
@@ -34,7 +50,7 @@ export function sitStatus(s: any, week = false, doctor = false): { word: string;
   if (s.approval === 'draft') return { word: 'Not sent', cls: 'draft' };
   if (s.approval === 'sent') return { word: doctor ? (s.changed ? 'Changed · to approve' : 'To approve') : s.changed ? 'Changed · approval pending' : 'Approval pending', cls: 'sent amber' };
   if (s.approval === 'change') return { word: 'Change asked', cls: 'change' };
-  // approved: say so, and whether the patient has said yes (Today; Week plan just says Approved)
+  // approved: say so, and whether the patient has said yes (Day; Week just says Approved)
   if (week) return { word: 'Approved', cls: '' };
   return s.patientConfirmedAt ? { word: 'Approved · Confirmed', cls: '' } : { word: 'Approved · Not confirmed', cls: 'warn' };
 }

@@ -1,11 +1,11 @@
-import { DateInput } from '../controls';
+import { AwayNote, BreakBand, DateBar, DayHead } from '../calParts';
 import { useRef, useState, type DragEvent } from 'react';
 import { useQuery, useMutation } from '@tanstack/react-query';
 import { useNavigate, useOutletContext } from 'react-router';
 import { can } from '../App';
 import { ProcedureDrawer } from '../procDrawer';
 import { get, patch, qc, errText, ApiError } from '../api';
-import { photoOf, fmtTime, slotText, Floating, cap, DuoIcon, Icon, initials, InTopBar, LoadError, Segmented, Skeleton, TableScroll, Tabs, ask, toast } from '../ui';
+import { photoOf, fmtTime, slotText, Floating, cap, Icon, initials, InTopBar, LoadError, Segmented, Skeleton, TableScroll, Tabs, ask, toast } from '../ui';
 import { pollEvery } from '../live';
 import { Stale } from '../stale';
 import { told } from '../apptDrawer';
@@ -63,7 +63,7 @@ export function DaySchedule({ today, visitsToday, doctors, rooms, selectedId, ki
   const [roomAt, setRoomAt] = useState<{ at: { roomId: string; day: string; startTime: string; endTime: string }; booking?: any } | null>(null); // a room's hour or booking, in the side drawer
   const [procId, setProcId] = useState<string | null>(null); // a sitting opened from the calendar, in the side drawer
   const [day, setDay] = useState(today);
-  const [mode, setMode] = useState<'day' | 'week'>('day'); const week = mode === 'week'; const step = week ? 7 : 1;
+  const [mode, setMode] = useState<'day' | 'week'>('day'); const week = mode === 'week';
   const [shown, setShown] = useShown();
   const kindF = (shown.kind as unknown as 'all' | 'consult' | 'proc') || 'all'; // All / Consults / Procedures, kept on this computer
   const [keyF, setKeyF] = useState<Set<string>>(new Set()); // the key as a filter (this screen only)
@@ -101,11 +101,7 @@ export function DaySchedule({ today, visitsToday, doctors, rooms, selectedId, ki
   const hidden = docList.filter((c) => !c.on).length;
   const bar = (
     <div className="fd-sch-bar">
-      <button type="button" className="btn btn-icon !h-8 !w-8" aria-label={week ? 'Previous week' : 'Previous day'} onClick={() => setDay(shift(day, -step))}><Icon name="chevL" className="h-4 w-4" /></button>
-      <DateInput className="fd-sch-date" aria-label="Pick a day" value={day} onChange={(e) => e.target.value && setDay(e.target.value)}>{week ? `${dayName(from)} – ${dayName(shift(from, 6))}` : isToday ? `Today · ${dayName(day)}` : dayName(day)}</DateInput>
-      <button type="button" className="btn btn-icon !h-8 !w-8" aria-label={week ? 'Next week' : 'Next day'} onClick={() => setDay(shift(day, step))}><Icon name="chevR" className="h-4 w-4" /></button>
-      <Segmented<'day' | 'week'> size="sm" value={mode} onChange={(m) => { setMode(m); if (m === 'day') setDay(today); }} options={[{ value: 'day', label: 'Day' }, { value: 'week', label: 'Week' }]} />
-      {!week && !isToday && <button type="button" className="btn btn-sm" aria-label="Back to today" title="Back to today" onClick={() => setDay(today)}>Today</button>}
+      <DateBar day={day} week={week} nDays={range.data?.[6]?.windows.length ? 7 : 6} onDay={setDay} onWeek={(w) => setMode(w ? 'week' : 'day')} />
       {/* the doctors as pills: tap one to show or hide that doctor's column */}
       {docList.length > 0 && <div className="fd-sch-docs" role="group" aria-label="Doctors">{docList.map((c) => <button key={c.key} type="button" aria-pressed={c.on} title={c.on ? 'Shown · tap to hide' : 'Hidden · tap to show'} className={`toggle-opt !px-3 !py-1 ${c.on ? 'on' : ''}`} onClick={() => setShown(c.key, !c.on)}>{c.label}{c.status && <span className="ml-1.5 text-xs text-muted">· {c.status}</span>}</button>)}</div>}
       <span className="ml-auto" />
@@ -141,9 +137,11 @@ export function DaySchedule({ today, visitsToday, doctors, rooms, selectedId, ki
     {!list && keyRow}
     {procId && <ProcedureDrawer key={procId} id={procId} canAct={can(perms ?? [], 'worklist.write')} onClose={() => setProcId(null)} />}
     {roomAt && cfg && <RoomBooking key={roomAt.booking?.id ?? roomAt.at.roomId + roomAt.at.day + roomAt.at.startTime} cfg={cfg} at={roomAt.at} booking={roomAt.booking} onClose={() => setRoomAt(null)} />}</div>;
-  const days: any[] | undefined = week ? range.data : cal.data && [cal.data];
-  if (!days && source.isError) return sheet(<LoadError what="the calendar" onRetry={() => source.refetch()} />);
-  if (!days || (!week && !isToday && other.isLoading)) return sheet(<div className="p-4"><Skeleton rows={4} /></div>);
+  const got: any[] | undefined = week ? range.data : cal.data && [cal.data];
+  if (!got && source.isError) return sheet(<LoadError what="the calendar" onRetry={() => source.refetch()} />);
+  // while a day or week loads its headings are drawn already, from empty days: only the hours under them wait
+  const loading = !got || (!week && !isToday && other.isLoading);
+  const days: any[] = loading ? Array.from({ length: week ? 6 : 1 }, (_, i) => ({ day: week ? shift(from, i) : day, windows: [], blocks: [], procedures: [] })) : got!;
 
   const now = new Date(); const nowM = now.getHours() * 60 + now.getMinutes();
   const gone = (d: string, end: string) => d < today || (d === today && toMin(end) <= nowM);
@@ -161,7 +159,7 @@ export function DaySchedule({ today, visitsToday, doctors, rooms, selectedId, ki
     if (tabs.length > 1) docTabs = <Tabs className="fd-wtabs" value={wt.id} onChange={setWeekDoc}
       options={tabs.map((t) => ({ value: t.id, label: t.name, count: days.reduce((n: number, D: any) => n + (t.room ? D.procedures.filter((p: any) => p.roomId === t.id).length + roomBooks(D, t.id).length : D.windows.filter((w: any) => w.practitionerId === t.id).reduce((m: number, w: any) => m + w.allocated, 0)), 0) }))} />;
     cols = days.filter((D, i) => i < 6 || D.windows.length).map((D) => ({ key: D.day, day: D.day, room: !!wt?.room, doc: wt?.room ? undefined : wt?.id, tone: wt?.room ? undefined : toneOf(wt?.id), // Sunday only when someone works it
-      head: <button type="button" className="text-left" title="Open this day" onClick={() => { setDay(D.day); setMode('day'); }}><b>{new Date(D.day + 'T00:00:00').toLocaleDateString('en-IN', { weekday: 'short', day: 'numeric' })}</b>{D.day === today && <span> Today</span>}</button>,
+      head: <DayHead day={D.day} onOpen={() => { setDay(D.day); setMode('day'); }} />,
       ws: D.windows.filter((w: any) => wIds.has(w.practitionerId)), visits: D.day === today ? visitsToday.filter((v) => wIds.has(v.practitionerId)) : null,
       sits: D.procedures.filter((p: any) => wt?.room ? p.roomId === wt.id : procsInDoc && wIds.has(p.practitionerId)), books: wt?.room ? roomBooks(D, wt.id) : [] }));
   } else {
@@ -175,6 +173,11 @@ export function DaySchedule({ today, visitsToday, doctors, rooms, selectedId, ki
       ...(cfg?.technicians ?? []).map((t: any): Col => ({ key: t.id, av: face(t), day, head: <b>{t.name}</b>, tech: true, ws: [], visits: [], sits: procsInDoc ? procs.filter((p) => p.practitionerId === t.id && !inRoomCol.has(p.roomId ?? '__none')) : [] })).filter((c: Col) => c.sits.length), ...roomCols];
   }
   if (!cols.length) return sheet(<div className="py-10 text-center text-muted">Pick a doctor or room in Show to see the {week ? 'week' : 'day'}.</div>);
+
+  const heads = <><span className={`fd-hh ${week ? 'wk' : ''}`} />{cols.map((c) => { const open = !c.room && !week && c.ws.length > 0; const free = open ? freeCount(c.ws, (end) => gone(c.day, end)) : 0; const booked = open ? c.ws.reduce((n: number, w: any) => n + (w.allocated ?? 0), 0) + (c.sits ?? []).filter((x: any) => x.state !== 'cancelled').length : 0; return <div key={c.key} className={`fd-hh ${week ? `wk ${c.day === today ? 'today' : ''}` : 'fd-tone'}`} style={week ? undefined : c.tone}>{c.av && <i className="fd-av" aria-hidden>{c.av}</i>}<div>{c.head}{(open || (loading && !week && !c.room)) && <small className="fd-hcount">{open ? `${booked} booked · ${free} free` : '\u00a0'}</small>}</div></div>; })}</>;
+  const gridCls = `fd-hgrid ${week ? '' : cols.length > 1 ? 'docs' : 'solo'}`; const gridCols = { gridTemplateColumns: `88px repeat(${cols.length}, minmax(0, 1fr))` };
+  const under = (x: React.ReactNode) => sheet(<>{!list && <div className={gridCls} style={gridCols}>{heads}</div>}{x}</>);
+  if (loading) return under(<div className="p-4"><Skeleton rows={6} /></div>);
 
   // one row per booking hour (windows that start together share a row); sittings sit in the row their start falls in
   // a room column has the clinic's whole day: every doctor's booking hours that day, or 9 to 8 when nobody works it
@@ -193,7 +196,7 @@ export function DaySchedule({ today, visitsToday, doctors, rooms, selectedId, ki
     }
   }
   rows.sort((a, b) => a.start.localeCompare(b.start));
-  if (!rows.length) return sheet(<div className="py-10 text-center text-muted">Nothing booked {week ? 'this week' : 'on this day'}.</div>);
+  if (!rows.length) return under(<div className="py-10 text-center text-muted">Nothing booked {week ? 'this week' : 'on this day'}.</div>);
   const rowOf = (t: string) => rows.find((r) => t >= r.start && t < r.end) ?? [...rows].reverse().find((r) => r.start <= t) ?? rows[0];
 
   // a checked-in patient sits in their booking's hour; a walk-in in the hour they arrived
@@ -278,16 +281,16 @@ export function DaySchedule({ today, visitsToday, doctors, rooms, selectedId, ki
                   {placed.map(({ x, l, st, n }) => <div key={x.id} style={pos(st, n, l)}><Chip {...x} at={undefined} /></div>)}</div>; }
   // a stretch inside the day that no doctor works (2–4 pm between 1–2 and 4–5): a labelled row instead of a silent skip
   const brk = (i: number) => { const p = rows[i - 1]; if (!p || folded.has(p) || !cols.some((c) => !c.room) || toMin(rows[i].start) - toMin(p.end) < 30) return [];
-    return [<div key={`b${p.end}`} className="fd-break"><DuoIcon name="break" className="h-[22px] w-[22px]" />Break · {hourLabel(p.end, rows[i].start)}</div>]; };
+    return [<BreakBand key={`b${p.end}`} from={toMin(p.end)} to={toMin(rows[i].start)} />]; };
   // hours in a row with no doctor are one block, said once: when they are back, or that they are done. 0 = covered by the block above
   const awayRows = new Map(cols.map((c) => { const m = new Map<number, number>(); let top = -1; rows.forEach((r, i) => { if (folded.has(r)) return; if (!isAway(c, r)) { top = -1; return; } if (top < 0 || brk(i).length) { top = i; m.set(i, 1); } else { m.set(top, m.get(top)! + 1); m.set(i, 0); } }); return [c.key, m] as const; }));
   const awayCell = (c: Col, i: number) => { const n = awayRows.get(c.key)!.get(i)!; if (!n) return null; const r = rows[i];
     const why = c.ws.find((w) => w.startTime === r.start && shutW(w))?.reductions[0].note; const sub = why && why !== 'Away' ? why : awayText(workOf(c), toMin(r.start));
-    return <div key={c.key + r.start} className={`fd-hc fd-tone fd-away ${n > 1 ? 'tall' : ''} ${i === nowRow && c.day === today ? 'now' : ''}`} style={{ ...c.tone, gridRow: n > 1 ? `span ${n}` : undefined }}><div><DuoIcon name="away" className="" /><p><b>Unavailable</b>{sub && <small>{sub}</small>}</p></div></div>; };
+    return <div key={c.key + r.start} className={`fd-hc fd-tone fd-away ${n > 1 ? 'tall' : ''} ${i === nowRow && c.day === today ? 'now' : ''}`} style={{ ...c.tone, gridRow: n > 1 ? `span ${n}` : undefined }}><AwayNote sub={sub} /></div>; };
   return sheet(<>
       <div>
-        <div className="fd-hgrid" style={{ gridTemplateColumns: `88px repeat(${cols.length}, minmax(0, 1fr))` }}>
-          {(week || cols.length > 1) && <><span className="fd-hh" />{cols.map((c) => { const open = !c.room && !week && cols.length > 1 && c.ws.length > 0; const free = open ? freeCount(c.ws, (end) => gone(c.day, end)) : 0; const booked = open ? c.ws.reduce((n: number, w: any) => n + (w.allocated ?? 0), 0) + (c.sits ?? []).filter((x: any) => x.state !== 'cancelled').length : 0; return <div key={c.key} className={`fd-hh ${week ? (c.day === today ? 'today' : '') : 'fd-tone'}`} style={week ? undefined : c.tone}>{c.av && <i className="fd-av" aria-hidden>{c.av}</i>}<div>{c.head}{open && <small className="fd-hcount">{booked} booked · {free} free</small>}</div></div>; })}</>}
+        <div className={gridCls} style={gridCols}>
+          {heads}
           {calm && folded.size > 0 && <button type="button" className="fd-fold" style={{ gridColumn: '1 / -1' }} onClick={() => setShowPast(true)}><span>Earlier today · {pastSum}</span><span className="text-clay">Show earlier hours ({folded.size}) <Icon name="chevR" className="inline h-3.5 w-3.5" /></span></button>}
           {calm && showPast && <button type="button" className="fd-fold" style={{ gridColumn: '1 / -1' }} onClick={() => setShowPast(false)}><span>Earlier today · {pastSum}</span><span className="text-clay">Hide</span></button>}
           {rows.map((r, i) => folded.has(r) ? null : compact(i, r) ? [

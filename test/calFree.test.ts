@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { awayText, freeCount, placeOf, spanLabel } from '../web/src/calFree.js';
+import { awayText, freeCount, hourRows, placeOf, spanLabel } from '../web/src/calFree.js';
 
 const m = (t: string) => Number(t.slice(0, 2)) * 60 + Number(t.slice(3, 5));
 const win = (s: string, e: string, free: number, extra: object = {}) => ({ startTime: s, endTime: e, free, ...extra });
@@ -32,4 +32,15 @@ test('an hour with no doctor: a time only when the doctor comes back that day', 
   assert.equal(awayText([[m('10:00'), m('14:00')]], m('16:00')), ''); // the evening after a morning clinic
   assert.equal(awayText([[m('10:00'), m('14:00')], [m('15:00'), m('15:45')]], m('14:00')), 'Until 3 pm'); // a procedure brings the doctor back
   assert.equal(awayText([], m('10:00')), 'All day');
+});
+
+test('procedure hours: a break is one line, never free hours', () => {
+  const day: [number, number][] = [[m('10:00'), m('13:00')], [m('16:00'), m('18:00')]]; const hrs = [9, 10, 11, 12, 13, 14, 15, 16, 17, 18];
+  const h = (...xs: number[]) => xs.map((x) => ({ h: x })); const none = () => false;
+  assert.deepEqual(hourRows(hrs, [day], none), [...h(10, 11, 12), { from: m('13:00'), to: m('16:00') }, ...h(16, 17)]); // the closed hours at both ends go
+  assert.deepEqual(hourRows(hrs, [day, []], (x) => x === 14), [...h(10, 11, 12), { from: m('13:00'), to: m('14:00') }, { h: 14 }, { from: m('15:00'), to: m('16:00') }, ...h(16, 17)]); // a session booked in the break keeps its hour
+  assert.deepEqual(hourRows(hrs, [day, [[m('10:00'), m('18:00')]]], none), h(10, 11, 12, 13, 14, 15, 16, 17)); // someone works through it on another day
+  assert.deepEqual(hourRows(hrs, [day], (x) => x === 9), [...h(9, 10, 11, 12), { from: m('13:00'), to: m('16:00') }, ...h(16, 17)]);
+  assert.deepEqual(hourRows([12, 13, 14, 15], [[[m('12:00'), m('13:30')], [m('15:30'), m('16:00')]]], none), [...h(12, 13), { from: m('13:30'), to: m('15:30') }, { h: 15 }]);
+  assert.deepEqual(hourRows([10, 11], [[]], none), h(10, 11)); // nobody in all day
 });

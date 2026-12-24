@@ -1,43 +1,20 @@
-import { useRef, useState } from 'react';
+import { useState } from 'react';
 import { useMutation, useQuery } from '@tanstack/react-query';
 import { useOutletContext, useSearchParams } from 'react-router';
 import { get, patch, post, today, errText } from '../api';
 import { can } from '../App';
-import { Chip, Floating, Icon, LoadError, Modal, Skeleton, ask, toast } from '../ui';
-import { ScheduleModal } from './Worklist';
+import { AwayNote, BreakBand, DateBar, DayHead, mondayOf, rangeText } from '../calParts';
+import { awayText, hourRows, worksAt } from '../calFree';
+import { Chip, Icon, LoadError, Modal, Skeleton, ask, toast } from '../ui';
+import { ScheduleModal, toSendHint, type ToSend } from './Worklist';
 import { pollEvery } from '../live';
 import { Stale } from '../stale';
 import { ProcedureDrawer } from '../procDrawer';
 import { useBoxDrag, type DragItem } from '../procDrag';
 import { refreshProcedures } from './ProcToday';
-import { AssignDoctor, Block, Stub, addDay, fillsHour, hourLabel, inHour, lenText, longDay, movable, nowHHMM, placeOn, procHours, t12, toMin, dragItem } from '../procBlocks';
+import { AssignDoctor, Block, Stub, addDay, fillsHour, hourLabel, inHour, lenText, longDay, movable, nowHHMM, placeOn, procHours, t12, toMin, dragItem, useWork } from '../procBlocks';
 
-/** The Monday of a day's week. */
-export const mondayOf = (d: string) => addDay(d, -((new Date(d + 'T00:00:00Z').getUTCDay() + 6) % 7));
 const fmt = (d: string, o: Intl.DateTimeFormatOptions) => new Date(d + 'T00:00:00Z').toLocaleDateString('en-IN', { ...o, timeZone: 'UTC' });
-/** "16 – 21 Nov 2026": Monday to Saturday, or to Sunday when the clinic works it that week. */
-const rangeText = (mon: string, n = 6) => { const last = addDay(mon, n - 1);
-  return mon.slice(5, 7) === last.slice(5, 7) ? `${Number(mon.slice(8))}–${fmt(last, { day: 'numeric', month: 'short', year: 'numeric' })}` : `${fmt(mon, { day: 'numeric', month: 'short' })} – ${fmt(last, { day: 'numeric', month: 'short', year: 'numeric' })}`; };
-
-/** The month in the week picker: one row per week, Monday first; a row picks that week. */
-function MiniCal({ mon, onPick }: { mon: string; onPick: (m: string) => void }) {
-  const [ym, setYm] = useState(mon.slice(0, 7));
-  const first = `${ym}-01`; const t = today();
-  const weeks: string[] = []; for (let m = mondayOf(first); m.slice(0, 7) <= ym; m = addDay(m, 7)) weeks.push(m);
-  const shift = (n: number) => { const d = new Date(first + 'T00:00:00Z'); d.setUTCMonth(d.getUTCMonth() + n); setYm(d.toISOString().slice(0, 7)); };
-  return (
-    <div className="pw-cal">
-      <div className="mb-2 flex items-center gap-1.5"><b className="flex-1 pl-1 text-base">{fmt(first, { month: 'long', year: 'numeric' })}</b>
-        <button type="button" className="btn btn-icon !h-8 !w-8" aria-label="Previous month" onClick={() => shift(-1)}><Icon name="chevL" className="h-4 w-4" /></button>
-        <button type="button" className="btn btn-icon !h-8 !w-8" aria-label="Next month" onClick={() => shift(1)}><Icon name="chevR" className="h-4 w-4" /></button></div>
-      <div className="row head" aria-hidden="true">{['Mo', 'Tu', 'We', 'Th', 'Fr', 'Sa', 'Su'].map((d) => <span key={d}>{d}</span>)}</div>
-      {weeks.map((w) => (
-        <button key={w} type="button" className={`row ${w === mon ? 'on' : ''}`} aria-label={`Week of ${fmt(w, { day: 'numeric', month: 'long' })}`} onClick={() => onPick(w)}>
-          {Array.from({ length: 7 }, (_, i) => addDay(w, i)).map((d) => <span key={d} className={d === t ? 'today' : d.slice(0, 7) !== ym ? 'out' : ''}>{Number(d.slice(8))}</span>)}
-        </button>))}
-    </div>
-  );
-}
 
 /**
  * The coordinator's week (v72), as a calendar by the hour: every sitting reception booked (tentative until approved), opening on next week.
@@ -45,14 +22,16 @@ function MiniCal({ mon, onPick }: { mon: string; onPick: (m: string) => void }) 
  * the doctors in one go; a sitting the doctor sends back stays booked with their note until it is moved. No unscheduled list:
  * sittings are always booked on a date, and courses not yet booked are on Calls.
  */
-export function ProcWeek() {
+export function ProcWeek({ toSend }: { toSend: ToSend }) {
   const { perms, cfg } = useOutletContext<any>();
   const [sp, setSp] = useSearchParams();
   const t = today();
   const mon = mondayOf(sp.get('week') ?? addDay(t, 7)); // next week unless one is picked
   const setMon = (m: string) => setSp((p) => { p.set('tab', 'week'); p.set('week', m); return p; }, { replace: true });
+  const openDay = (d: string) => setSp((p) => { p.set('tab', 'today'); p.set('day', d); return p; }, { replace: true });
+  // Day keeps the week on screen: the day looked at last when it is in it, else today, else Monday
+  const toDay = () => openDay([sp.get('day'), t].find((d) => d && mondayOf(d) === mon) ?? mon);
   const canWrite = can(perms, 'worklist.write');
-  const [calOpen, setCalOpen] = useState(false); const rangeBtn = useRef<HTMLButtonElement>(null);
   const [openId, setOpenId] = useState<string | null>(null); const [moving, setMoving] = useState<any>(null); const [assigning, setAssigning] = useState<any>(null);
   const [tap, setTap] = useState<DragItem | null>(null); const [review, setReview] = useState(false);
   const [landed, setLanded] = useState<string | null>(null);
@@ -71,25 +50,32 @@ export function ProcWeek() {
   const days = Array.from({ length: sundayOn ? 7 : 6 }, (_, i) => addDay(mon, i));
   const procMin = (id: string) => cfg?.procedures?.find((p: any) => p.id === id)?.typicalMinutes ?? 30;
   const away = (s: any, d: string) => (wk.data?.away ?? []).some((a: any) => a.practitionerId === s.practitionerId && a.day === d);
-  const awayDays = new Set((wk.data?.away ?? []).map((a: any) => `${a.day}`));
+  /** Whose leave falls on a day, for its heading */
+  const awayNames = (d: string) => docs.filter((p: any) => (wk.data?.away ?? []).some((a: any) => a.day === d && a.practitionerId === p.id)).map((p: any) => p.name).join(', ');
   const now = nowHHMM(); const nowMin = toMin(now);
   const pastCell = (d: string, h: number) => d < t || (d === t && (h + 1) * 60 <= nowMin);
-  const hours = procHours(all, docs);
+  const { work, whyShut, loading } = useWork(mon, true, cfg?.technicians); // no days until loaded
+  const shut = (d: string, h: number) => !!work[d] && !worksAt(work[d], h);
+  const range = procHours(all, docs);
+  const rows = work[mon] ? hourRows(range, days.map((d) => work[d] ?? []), (h) => all.some((s) => toMin(s.startTime) < h * 60 + 60 && toMin(s.endTime) > h * 60)) : range.map((h) => ({ h }));
+  const hours = rows.map((r) => ('h' in r ? r.h : -1)); // -1: a break line; the place in this list is the grid row
+  const lastHour = Math.max(...hours);
   // a session longer than an hour is one block over all its hours, unless something else is booked in those hours that day (then a "till" strip marks them)
   const spanOf = (s: any) => {
-    const sh = Number(s.startTime.slice(0, 2)), eh = Math.min(Math.ceil(toMin(s.endTime) / 60) - 1, hours[hours.length - 1]);
+    const sh = Number(s.startTime.slice(0, 2)), eh = Math.min(Math.ceil(toMin(s.endTime) / 60) - 1, lastHour);
     return eh > sh && !all.some((x) => x.id !== s.id && x.day === s.day && toMin(x.startTime) < (eh + 1) * 60 && toMin(x.endTime) > sh * 60) ? eh - sh + 1 : 1;
   };
 
   const findSit = (id: string) => all.find((s) => s.id === id);
   const check = (item: DragItem, key: string) => {
     const s = findSit(item.id);
+    if (key === 'BREAK') return 'no doctor is working then';
     if (!key.startsWith('W|')) return 'nowhere';
     const [, d, hs] = key.split('|'); const h = Number(hs);
     if (s && s.day === d && Number(s.startTime.slice(0, 2)) === h) return 'same';
     if (pastCell(d, h)) return 'that hour is past';
-    if (s && away(s, d)) return `${s.doctor ?? 'the doctor'} is away`;
-    return '';
+    if (s && away(s, d)) return `${s.doctor ?? 'the doctor'} is unavailable that day`;
+    return whyShut(d, h, s);
   };
   const dropOn = async (item: DragItem, key: string) => {
     setTap(null);
@@ -135,48 +121,47 @@ export function ProcWeek() {
 
       <div>
         <section className="fd-sheet fd-sch overflow-hidden">
-          <div className="flex flex-wrap items-center gap-2 px-4 py-2.5">
-            <button type="button" className="btn btn-icon !h-8 !w-8" aria-label="Previous week" onClick={() => setMon(addDay(mon, -7))}><Icon name="chevL" className="h-4 w-4" /></button>
-            <button ref={rangeBtn} type="button" className="pw-range" aria-haspopup="dialog" aria-expanded={calOpen} onClick={() => setCalOpen(!calOpen)}>{mon === addDay(mondayOf(t), 7) ? 'Next week · ' : mon === mondayOf(t) ? 'This week · ' : ''}{rangeText(mon, days.length)}<Icon name="chevR" className="h-3.5 w-3.5 rotate-90 opacity-60" /></button>
-            <button type="button" className="btn btn-icon !h-8 !w-8" aria-label="Next week" onClick={() => setMon(addDay(mon, 7))}><Icon name="chevR" className="h-4 w-4" /></button>
-            {mon !== mondayOf(t) && <button type="button" className="btn btn-sm" onClick={() => setMon(mondayOf(t))}>This week</button>}
-            <Floating anchor={rangeBtn} open={calOpen} onClose={() => setCalOpen(false)} width={292} align="left"><MiniCal mon={mon} onPick={(m) => { setMon(m); setCalOpen(false); }} /></Floating>
+          <div className="pw-bar">
+            <DateBar day={mon} week nDays={days.length} onDay={(d) => setMon(mondayOf(d))} onWeek={(w) => !w && toDay()} count={toSend?.n} hint={toSendHint(toSend)} />
             <span className="ml-auto flex flex-wrap items-center gap-1.5" aria-label="Where this week stands">
+              {q.data && !all.length && <span className="text-sm text-muted">Nothing booked this week</span>}
               {n('draft') > 0 && <Chip tone="clay">{`Not sent ${n('draft')}`}</Chip>}
               {n('sent') > 0 && <Chip tone="amber">{`Approval pending ${n('sent')}`}</Chip>}
               {n('change') > 0 && <Chip tone="rose">{`Sent back ${n('change')}`}</Chip>}
               {n('approved') > 0 && <Chip tone="sage">{`${n('approved')} approved`}</Chip>}
               {byPlan > 0 && <Chip>{`Booked by the plan ${byPlan}`}</Chip>}
             </span>
-            {canWrite && <button type="button" className="btn btn-primary" disabled={!sendable.length} title={sendWhy || undefined} onClick={() => setReview(true)}><Icon name="check" />{sendable.length ? `Send ${sendable.length} for doctor approval` : 'Send for doctor approval'}</button>}
-            {canWrite && sendWhy && <span className="w-full text-right text-xs text-muted">{sendWhy}{wk.data?.sent ? '. New bookings stay as ‘Not sent’ until you send them. Rescheduled sessions go to the doctor immediately.' : ''}</span>}
+            {canWrite && <button type="button" className="btn btn-primary" disabled={!sendable.length} title={sendWhy ? `${sendWhy}${wk.data?.sent ? '. New bookings stay as ‘Not sent’ until you send them. Rescheduled sessions go to the doctor immediately.' : ''}` : undefined} onClick={() => setReview(true)}><Icon name="check" />{sendable.length ? `Send ${sendable.length} for doctor approval` : 'Send for doctor approval'}</button>}
           </div>
           {[q, wk].some((x) => x.isError && x.data) && <Stale className="mx-4 mb-2" onRetry={() => { void q.refetch(); void wk.refetch(); }} />}
           {wk.isError && !wk.data && <LoadError what="who is away and whether the week was sent" className="!py-2" onRetry={() => wk.refetch()} />}
-          {q.isLoading ? <div className="p-4"><Skeleton rows={6} /></div> : q.isError && !q.data ? <LoadError what="the sessions" onRetry={() => q.refetch()} /> : (
+          {q.isError && !q.data ? <LoadError what="the sessions" onRetry={() => q.refetch()} /> : (
             <div className="overflow-x-auto">
               <div className="pw-week" style={{ gridTemplateColumns: `84px repeat(${days.length}, minmax(0, 1fr))` }}>
-                <span className="hd" style={{ borderLeft: 0, gridRow: 1, gridColumn: 1 }} />
-                {days.map((d, di) => <span key={d} style={{ gridRow: 1, gridColumn: di + 2 }} className={`hd ${d === t ? 'today' : ''}`}>{fmt(d, { weekday: 'short', day: 'numeric', month: 'short' })}
-                  <small className={awayDays.has(d) ? 'red' : ''}>{d === t ? 'today' : awayDays.has(d) ? `${docs.filter((p: any) => (wk.data?.away ?? []).some((a: any) => a.day === d && a.practitionerId === p.id)).map((p: any) => p.name).join(', ')} away` : ' '}</small></span>)}
-                {hours.map((h, hi) => [
+                <span className="fd-hh wk" style={{ borderLeft: 0, gridRow: 1, gridColumn: 1 }} />
+                {days.map((d, di) => <div key={d} style={{ gridRow: 1, gridColumn: di + 2 }} className={`fd-hh wk ${d === t ? 'today' : ''}`}><DayHead day={d} onOpen={() => openDay(d)} note={awayNames(d) && `${awayNames(d)} unavailable`} /></div>)}
+                {q.isLoading || loading ? <div className="p-4" style={{ gridColumn: '1 / -1' }}><Skeleton rows={6} /></div> : rows.map((r, hi) => { if ('from' in r) return <BreakBand key={`b${r.from}`} from={r.from} to={r.to} style={{ gridRow: hi + 2 }} data-cell="BREAK" className={lifted || tap ? 'pw-cant' : ''} />; const h = r.h; return [
                   <span key={`t${h}`} className="t" style={{ gridRow: hi + 2, gridColumn: 1 }}>{hourLabel(h)}</span>,
                   ...days.map((d, di) => {
                     const key = `W|${d}|${h}`; const list = all.filter((s) => s.day === d);
                     const here = inHour(list, h); const fill = fillsHour(list, h).filter((s) => spanOf(s) === 1); const why = drag.hoverWhy(key);
                     const covered = fillsHour(list, h).length > fill.length;
+                    // hours in a row with nobody in are one block, as on the Calendar; the hours under it are not drawn
+                    const none = (i: number) => { const x = hours[i]; return x >= 0 && shut(d, x) && !pastCell(d, x) && !inHour(list, x).length && !fillsHour(list, x).length; };
+                    if (none(hi)) { if (none(hi - 1)) return null; let n = 1; while (none(hi + n)) n++;
+                      return <div key={key} data-cell={key} style={{ gridRow: `${hi + 2} / span ${n}`, gridColumn: di + 2 }} className={`fd-hc fd-tone fd-away ${n > 1 ? 'tall' : ''} ${lifted || tap ? 'pw-cant' : ''}`}><AwayNote sub={awayText(work[d], h * 60)} /></div>; }
                     return (
-                      <div key={key} style={{ gridRow: hi + 2, gridColumn: di + 2 }} className={`c ${drag.cellCls(key) || (tap ? (tapOk(key) ? 'pw-can' : 'pw-cant') : pastCell(d, h) ? 'past' : awayDays.has(d) ? 'away' : '')}`} data-cell={key}>
+                      <div key={key} style={{ gridRow: hi + 2, gridColumn: di + 2 }} className={`c ${drag.cellCls(key) || (tap ? (tapOk(key) ? 'pw-can' : 'pw-cant') : pastCell(d, h) ? 'past' : '')}`} data-cell={key}>
                         {fill.map((s) => <Stub key={s.id} s={s} />)}
                         {here.filter((s) => spanOf(s) === 1).map((s) => blk(s))}
                         {why && why !== 'same' && <span className="pw-why">{why}</span>}
                         {lifted && drag.cellCls(key) === 'pw-hov-ok' && <span className="pw-drop">Drop here</span>}
                         {tap && tapOk(key) && <button type="button" className="pw-put" onClick={() => dropOn(tap, key)}>Free</button>}
-                        {!tap && !lifted && !here.length && !fill.length && !covered && !pastCell(d, h) && !awayDays.has(d) && <span className="pw-free">Free</span>}
+                        {!tap && !lifted && !here.length && !fill.length && !covered && !pastCell(d, h) && work[d] && <span className="pw-free">Free</span>}
                       </div>);
                   }),
-                ])}
-                {all.filter((s) => spanOf(s) > 1 && days.includes(s.day) && hours.includes(Number(s.startTime.slice(0, 2)))).map((s) => <div key={s.id} className="pw-long" style={{ gridRow: `${hours.indexOf(Number(s.startTime.slice(0, 2))) + 2} / span ${spanOf(s)}`, gridColumn: days.indexOf(s.day) + 2 }}>{blk(s, '!h-full')}</div>)}
+                ]; })}
+                {!loading && all.filter((s) => spanOf(s) > 1 && days.includes(s.day) && hours.includes(Number(s.startTime.slice(0, 2)))).map((s) => <div key={s.id} className="pw-long" style={{ gridRow: `${hours.indexOf(Number(s.startTime.slice(0, 2))) + 2} / span ${spanOf(s)}`, gridColumn: days.indexOf(s.day) + 2 }}>{blk(s, '!h-full')}</div>)}
               </div>
             </div>)}
         </section>

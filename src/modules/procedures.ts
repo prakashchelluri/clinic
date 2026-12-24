@@ -103,7 +103,7 @@ export async function approvalFor(tx: Tx, ctx: Ctx, practitionerId: string | nul
   const set = (approval: 'approved' | 'sent' | 'draft', changed: boolean) => ({ approval, approvalNote: null, approvedBy: approval === 'approved' ? ctx.name : null, approvedAt: approval === 'approved' ? now : null, changed, bookedBy: ctx.userId });
   if (!practitionerId) return set('draft', false);
   if (practitionerId === ctx.practitionerId) return set('approved', false);
-  if (notSent) return set('draft', false); // new, or never sent: waits to be sent (Today or Week plan), even in a week already sent
+  if (notSent) return set('draft', false); // new, or never sent: waits to be sent (Day or Week), even in a week already sent
   const wk = weekOf(day);
   const sent = await tx.select({ id: procedureWeek.id }).from(procedureWeek).where(and(eq(procedureWeek.tenantId, ctx.tenantId), eq(procedureWeek.weekStart, wk))).then((r) => r[0]);
   return sent ? set('sent', true) : set('draft', false);
@@ -497,7 +497,7 @@ export function procedureRoutes(app: FastifyInstance) {
     return { start, sent: rows.length };
   });
 
-  /** Send chosen drafts to their doctors now (from Today's sessions), without sending the rest of the week. */
+  /** Send chosen drafts to their doctors now (from Sessions, Day), without sending the rest of the week. */
   route(app, 'post', '/procedure-sessions/send', 'worklist.write', async (req, tx) => {
     const { ids } = z.object({ ids: z.array(z.string().uuid()).min(1).max(200) }).parse(req.body); const t = req.ctx.tenantId;
     const rows = await tx.update(procedureSession).set({ approval: 'sent' })

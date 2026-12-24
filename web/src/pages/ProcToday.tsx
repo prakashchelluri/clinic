@@ -1,29 +1,32 @@
-import { DateInput } from '../controls';
+import { AwayNote, BreakBand, DateBar, mondayOf } from '../calParts';
+import { awayText, hourRows, worksAt } from '../calFree';
 import { useState } from 'react';
 import { useMutation, useQuery } from '@tanstack/react-query';
 import { useOutletContext, useSearchParams } from 'react-router';
 import { get, patch, post, qc, today, errText } from '../api';
 import { can } from '../App';
-import { fmtTime, Empty, Icon, LoadError, Skeleton, ask, toast } from '../ui';
-import { ScheduleModal } from './Worklist';
+import { fmtTime, Empty, LoadError, Skeleton, ask, toast } from '../ui';
+import { ScheduleModal, toSendHint, type ToSend } from './Worklist';
 import { pollEvery } from '../live';
 import { Stale } from '../stale';
 import { ProcedureDrawer, owingToast } from '../procDrawer';
 import { useBoxDrag } from '../procDrag';
-import { AssignDoctor, Block, Stub, addDay, dragItem, fillsHour, hourLabel, inHour, longDay, movable, nowHHMM, placeOn, procHours, t12 } from '../procBlocks';
+import { AssignDoctor, Block, Stub, addDay, dragItem, fillsHour, hourLabel, inHour, movable, nowHHMM, placeOn, procHours, t12, useWork } from '../procBlocks';
 
 export const refreshProcedures = () => ['psessions', 'pcounts', 'calendar', 'worklist', 'psessions-upcoming', 'procedure-session', 'pweek', 'followups'].forEach((k) => qc.invalidateQueries({ queryKey: [k] }));
 
 /**
- * Today's sittings by the hour: each block says who, what, which doctor and which room. A block opens the procedure drawer
+ * A day's sittings by the hour, today first: each block says who, what, which doctor and which room. A block opens the procedure drawer
  * (Start, Mark done, the patient's yes, change doctor, reschedule); dragging a block to another hour moves it there.
  */
-export function ProcToday() {
+export function ProcToday({ toSend }: { toSend: ToSend }) {
   const { perms, cfg } = useOutletContext<any>();
   const [sp, setSp] = useSearchParams();
   const t = today();
   const day = sp.get('day') ?? t;
   const setDay = (d: string) => setSp((p) => { p.set('tab', 'today'); p.set('day', d); return p; }, { replace: true });
+  // Week from today is for planning: the week with sessions to send, else the next one. From any other day it is that day's week.
+  const toWeek = () => setSp((p) => { p.set('tab', 'week'); p.set('week', day !== t ? mondayOf(day) : toSend?.week ?? mondayOf(addDay(t, 7))); return p; }, { replace: true });
   const [openId, setOpenId] = useState<string | null>(null);
   const [moving, setMoving] = useState<any>(null); const [assigning, setAssigning] = useState<any>(null);
   const [landed, setLanded] = useState<string | null>(null);
@@ -39,7 +42,9 @@ export function ProcToday() {
   const docs = (cfg?.practitioners ?? []).filter((p: any) => p.active !== false);
   const now = nowHHMM(); const nowH = day === t ? Number(now.slice(0, 2)) : -1;
   const past = (h: number) => day < t || (day === t && (h + 1) * 60 <= Number(now.slice(0, 2)) * 60 + Number(now.slice(3, 5)));
-  const hours = procHours(all, docs);
+  const { work: byDay, whyShut, loading } = useWork(day, false, cfg?.technicians); const work = byDay[day]; // undefined until loaded
+  const rows = work ? hourRows(procHours(all, docs), [work], (h) => inHour(all, h).length + fillsHour(all, h).length > 0) : procHours(all, docs).map((h) => ({ h }));
+  const shut = (h: number) => !!work && !worksAt(work, h);
   const live = all.filter((s) => ['confirmed', 'in_progress'].includes(s.state));
   const drafts = live.filter((s) => s.state === 'confirmed' && s.approval === 'draft' && s.practitionerId);
   const notYes = live.filter((s) => s.state === 'confirmed' && s.approval === 'approved' && !s.patientConfirmedAt).length;
@@ -48,7 +53,7 @@ export function ProcToday() {
     const s = all.find((x) => x.id === item.id); const h = Number(key.slice(2));
     if (!s || !key.startsWith('T|')) return 'nowhere';
     if (Number(s.startTime.slice(0, 2)) === h) return 'same';
-    return past(h) ? 'that hour is past' : '';
+    return past(h) ? 'that hour is past' : whyShut(day, h, s);
   }, async (item, key) => {
     const r = await placeOn({ sittingId: item.id, day, hour: Number(key.slice(2)) });
     if (r) { refreshProcedures(); setLanded(item.id); setTimeout(() => setLanded(null), 700); toast(`${item.title} moved to ${t12(r.startTime)}${r.approval === 'approved' ? '' : ': the doctor sees the change'}`); }
@@ -66,19 +71,20 @@ export function ProcToday() {
   </> : canWrite && s.state === 'missed' ? act('Reschedule', () => { setOpenId(null); setMoving(s); }, true) : null;
 
   return (
-    <div className="fd-sheet fd-sch overflow-hidden anim-fade-up">
-      <div className="flex flex-wrap items-center gap-2 px-4 py-2.5">
-        <button type="button" className="btn btn-icon !h-8 !w-8" aria-label="Previous day" onClick={() => setDay(addDay(day, -1))}><Icon name="chevL" className="h-4 w-4" /></button>
-        <DateInput className="fd-sch-date" aria-label="Pick a day" value={day} onChange={(e) => e.target.value && setDay(e.target.value)}>{day === t ? `Today · ${longDay(day)}` : day === addDay(t, 1) ? `Tomorrow · ${longDay(day)}` : longDay(day)}</DateInput>
-        <button type="button" className="btn btn-icon !h-8 !w-8" aria-label="Next day" onClick={() => setDay(addDay(day, 1))}><Icon name="chevR" className="h-4 w-4" /></button>
-        {day !== t && <button type="button" className="btn btn-sm" onClick={() => setDay(t)}>Today</button>}
-        <span className="ml-auto text-sm text-muted">{live.length ? `${live.length} session${live.length === 1 ? '' : 's'}${notYes ? ` · ${notYes} not confirmed` : ''}` : ''}</span>
+    <div className="fd-sheet fd-sch overflow-hidden">
+      <div className="pw-bar">
+        <DateBar day={day} week={false} onDay={setDay} onWeek={(w) => w && toWeek()} count={toSend?.n} hint={toSendHint(toSend)} />
+        <span className="ml-auto" />
         {canWrite && drafts.length > 0 && <button type="button" className="btn btn-sm btn-primary" disabled={send.isPending} onClick={() => send.mutate(drafts.map((s) => s.id))}>{`Send ${drafts.length} for approval`}</button>}
       </div>
+      {/* the same strip the week's days sit in, so Day and Week start at the same place */}
+      <div className="fd-hh wk"><b>{q.isLoading ? '\u00a0' : live.length ? `${live.length} session${live.length === 1 ? '' : 's'}` : 'No sessions booked'}</b>{notYes > 0 && <span>{notYes} not confirmed</span>}</div>
       {q.isError && !!q.data && <Stale className="mx-4 my-2" onRetry={() => q.refetch()} />}
-      {q.isLoading ? <div className="p-4"><Skeleton rows={4} /></div> : q.isError && !q.data ? <LoadError what="the sessions" onRetry={() => q.refetch()} />
-        : !all.length ? <div className="border-t border-line"><Empty title={day === t ? 'No sessions today' : 'No sessions this day'} hint="Plan sessions in the Week plan tab." /></div> : (
-        hours.map((h) => {
+      {q.isLoading || loading ? <div className="p-4"><Skeleton rows={4} /></div> : q.isError && !q.data ? <LoadError what="the sessions" onRetry={() => q.refetch()} />
+        : !all.length ? <div><Empty title={day === t ? 'No sessions today' : 'No sessions this day'} hint="Open Week to plan sessions." /></div> : (
+        rows.map((r) => {
+          if ('from' in r) return <BreakBand key={`b${r.from}`} from={r.from} to={r.to} data-cell={`T|${Math.ceil(r.from / 60)}`} className={drag.liftedId ? 'pw-cant' : ''} />;
+          const h = r.h;
           const key = `T|${h}`; const here = inHour(all, h); const fill = fillsHour(all, h);
           const why = drag.hoverWhy(key);
           return (
@@ -88,7 +94,7 @@ export function ProcToday() {
                 {fill.map((s) => <Stub key={s.id} s={s} />)}
                 {here.map((s) => <Block key={s.id} s={s} cls={`${openId === s.id ? 'sel' : ''} ${drag.liftedId === s.id ? 'lifted' : ''} ${landed === s.id ? 'landed' : ''}`}
                   onDown={canWrite && movable(s, t) ? (e) => drag.start(e, dragItem(s)) : undefined} onClick={() => { if (!drag.wasDrag()) setOpenId(s.id); }} />)}
-                {!here.length && !fill.length && !drag.liftedId && <span className="pw-free">Free</span>}
+                {!here.length && !fill.length && !drag.liftedId && work && !past(h) && (shut(h) ? <span className="fd-tone fd-away self-center"><AwayNote sub={awayText(work, h * 60)} /></span> : <span className="pw-free">Free</span>)}
                 {why && why !== 'same' && <span className="pw-why self-center">{why}</span>}
                 {drag.liftedId && !why && drag.cellCls(key) === 'pw-hov-ok' && <span className="pw-drop self-center">Drop here</span>}
               </div>

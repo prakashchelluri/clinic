@@ -1,4 +1,4 @@
-/* Procedures for the coordinator (Today, Week) and the doctor's review: blocks by the hour, the week grid, the lifted box. */
+/* Procedures for the coordinator (Day, Week) and the doctor's review: blocks by the hour, the week grid, the lifted box. */
 
 /* a sitting block: time and status, patient, procedure, doctor and room */
 .pw-blk { display: flex; flex-direction: column; gap: 2px; width: 236px; max-width: 100%; padding: 9px 11px; border-radius: 4px; text-align: left; box-sizing: border-box;
@@ -27,10 +27,13 @@
 .pw-blk.landed { animation: pw-land .5s cubic-bezier(.2, .8, .2, 1); }
 .pw-stub { font-size: 11.5px; font-weight: 600; color: var(--color-muted); padding: 4px 8px; border-radius: 8px; background: var(--color-surface-2); border-left: 3px solid var(--color-line-2); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 
-/* Today: one row per hour */
+/* the date bar: one height, whatever its buttons */
+.pw-bar { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; min-height: 56px; padding: 8px 16px; }
+
+/* Day: one row per hour */
 .pw-row { display: grid; grid-template-columns: 84px minmax(0, 1fr); border-top: 1px solid var(--color-line); }
 .pw-row.now { border-top: 2px solid var(--color-rose); }
-.pw-row .t { padding: 12px 10px; font-size: 12px; font-weight: 500; color: var(--color-muted); text-align: right; }
+.pw-row .t { white-space: nowrap; padding: 12px 10px; font-size: 12px; font-weight: 500; color: var(--color-muted); text-align: right; }
 .pw-row.past .t { color: var(--color-muted); }
 .pw-row .t small { display: block; font-size: 11.5px; font-weight: 700; color: var(--color-rose); margin-top: 2px; }
 .pw-slots { display: flex; flex-wrap: wrap; align-items: flex-start; gap: 10px; min-height: 44px; padding: 10px 12px; border-left: 1px solid var(--color-line); transition: background-color .15s, box-shadow .15s, opacity .15s; }
@@ -38,14 +41,9 @@
 
 /* Week: hours down, days across */
 .pw-week { display: grid; grid-template-columns: 84px repeat(6, minmax(0, 1fr)); min-width: 900px; }
-.pw-week .hd { position: sticky; top: 0; z-index: 1; padding: 9px 8px; font-size: 13px; font-weight: 700; background: var(--color-surface); border-left: 1px solid var(--color-line); }
-.pw-week .hd small { display: block; font-size: 11.5px; font-weight: 600; color: var(--color-muted); }
-.pw-week .hd small.red { color: var(--color-rose); }
-.pw-week .hd.today { color: var(--color-clay); }
 .pw-week .t { white-space: nowrap; padding: 12px 10px; font-size: 12px; font-weight: 500; color: var(--color-muted); text-align: right; border-top: 1px solid var(--color-line); }
 .pw-week .c { min-height: 44px; padding: 8px; display: flex; flex-direction: column; gap: 8px; min-width: 0; border-left: 1px solid var(--color-line); border-top: 1px solid var(--color-line); transition: background-color .15s, box-shadow .15s, opacity .15s; }
 .pw-week .c.past { background: var(--color-surface-2); }
-.pw-week .c.away { background: repeating-linear-gradient(135deg, var(--color-surface-2) 0 6px, var(--color-paper-2) 6px 12px); }
 /* the same box as Today's sittings, only as wide as the day */
 .pw-week .pw-blk { width: 100%; }
 .pw-week .pw-blk b, .pw-week .pw-blk span { white-space: normal; overflow-wrap: anywhere; } /* full details, wrapped, never cut with … */
@@ -53,6 +51,9 @@
 .pw-long > .pw-blk { pointer-events: auto; }
 .pw-week .pw-blk .top { flex-wrap: wrap; column-gap: 6px; row-gap: 0; }
 .pw-week .pw-free { align-self: flex-start; padding: 2px 4px; }
+
+
+@media (max-width: 1023.98px) { .pw-week .fd-break { justify-content: flex-start; padding-left: 96px; } } /* the week scrolls sideways there: keep the label in view */
 
 /* the lifted box and the cells it passes over */
 .pw-can { background: color-mix(in srgb, var(--color-clay) 7%, transparent) !important; box-shadow: inset 0 0 0 1.5px color-mix(in srgb, var(--color-clay) 35%, transparent); }
@@ -76,10 +77,7 @@
 .pw-pend-can { outline: 2px dashed var(--color-clay-line); outline-offset: -6px; }
 .pw-pend-hov { outline: 2.5px solid var(--color-clay); outline-offset: -6px; background: var(--color-clay-soft) !important; }
 
-/* the week header: the range opens a month to pick any week */
-/* the week header: the same date button as Today's sittings; it opens a month to pick any week */
-.pw-range { display: inline-flex; align-items: center; gap: 6px; height: 32px; padding: 0 12px; border-radius: 999px; font-size: 14px; font-weight: 700; color: var(--color-ink); white-space: nowrap; }
-.pw-range:hover { background: var(--color-surface-2); }
+/* the week picker (calParts.tsx): a month, one row per week */
 .pw-cal { width: 292px; padding: 12px; }
 .pw-cal .row { display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); width: 100%; padding: 2px 0; border-radius: 10px; font-size: 13px; font-weight: 600; color: var(--color-ink-2); }
 .pw-cal button.row:hover { background: var(--color-surface-2); }

@@ -13,20 +13,24 @@ import { performersOf } from '../procBlocks';
 import { Drawer, Chip, Icon, LoadError, PageHeader, SearchInput, Skeleton, Tabs, fmtDate, fmtTime, toast } from '../ui';
 
 type View = 'today' | 'week' | 'courses';
-/** Procedures: today's sittings by the hour, the week the coordinator plans and sends to the doctors, and every course on one board. */
+/** Sessions still to send for approval, and the first week that has them. */
+export type ToSend = { n: number; week: string | null } | undefined;
+export const toSendHint = (x: ToSend) => (x?.n ? `${x.n} session${x.n === 1 ? '' : 's'} waiting to be sent for approval` : undefined);
+/** Procedures: Sessions (a day by the hour, or the week the coordinator plans and sends to the doctors) and Treatment plans, every course on one board. */
 export function Worklist() {
-  const [sp, setSp] = useSearchParams(); const { perms } = useOutletContext<any>();
-  // the Week plan tab counts the sessions still to send for the doctor's approval (the desk and the coordinator)
-  const mc = useQuery({ queryKey: ['followups', 'menu'], queryFn: () => get('/followups/menu-counts'), enabled: can(perms, 'worklist.write'), refetchInterval: pollEvery(30000) });
+  const [sp, setSp] = useSearchParams(); const { perms } = useOutletContext<any>(); const canSend = can(perms, 'worklist.write');
+  // the Week button counts the sessions still to send for the doctor's approval (the desk and the coordinator)
+  const mc = useQuery({ queryKey: ['followups', 'menu'], queryFn: () => get('/followups/menu-counts'), enabled: canSend, refetchInterval: pollEvery(30000) });
   const tab = sp.get('tab');
   // older links: schedule = today, plans = week (Pending schedules), board = courses
   const view: View = tab === 'week' || tab === 'plans' ? 'week' : tab === 'courses' || tab === 'board' ? 'courses' : 'today';
+  const toSend = canSend ? mc.data?.toSend : undefined;
   const setView = (v: View) => setSp((p) => { p.set('tab', v); return p; }, { replace: true });
   return (
     <div>
       <PageHeader title="Procedures" />
-      <Tabs<View> top className="mb-3" value={view} onChange={setView} options={[{ value: 'today', label: "Today's sessions" }, { value: 'week', label: 'Week plan', count: mc.data?.toSend?.n || undefined, hint: mc.data?.toSend?.n ? `${mc.data.toSend.n} session${mc.data.toSend.n === 1 ? '' : 's'} waiting to be sent for approval` : undefined }, { value: 'courses', label: 'Treatment plans' }]} />
-      {view === 'today' ? <ProcToday /> : view === 'week' ? <ProcWeek /> : <CourseList />}
+      <Tabs<View> top className="mb-3" value={view === 'week' ? 'today' : view} onChange={setView} options={[{ value: 'today', label: 'Sessions' }, { value: 'courses', label: 'Treatment plans' }]} />
+      {view === 'today' ? <ProcToday toSend={toSend} /> : view === 'week' ? <ProcWeek toSend={toSend} /> : <CourseList />}
     </div>
   );
 }

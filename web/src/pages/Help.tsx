@@ -166,9 +166,9 @@ function Reception() {
       <>A discount is given on that screen, never on the price (see Taking a payment).</>,
     ]}</Steps>
     <Tip>If the patient stops, <b>Cancel</b> the procedure on the patient&rsquo;s Procedures. The sessions not done come off the bill, and money paid for them is kept as the patient&rsquo;s advance. <Btn>Refund</Btn> on Bills &amp; payments gives it back.</Tip>
-    <P>The <b>Procedures</b> page has three tabs. <b>Today&rsquo;s sessions</b> shows today by the hour. <b>Week plan</b> shows a week of sessions by the hour, with their status. <b>Treatment plans</b> lists every plan and where it stands.</P>
-    <P>Every session has a doctor, and the doctor approves every session. A session the doctor books for themselves is approved at once. Any other booking is <b>Not sent</b>. The Procedures menu, the Week plan tab and the desk&rsquo;s Action panel show how many are waiting. Each week, open <b>Week plan</b>, check the week and press <Btn>Send for doctor approval</Btn>. This holds for the current week too: a booking in it waits as <b>Not sent</b> until the week is sent. Each doctor sees only their own sessions under <b>Needs your attention</b> and can approve, move or send them back with a note. The patient gets the reminder only after approval. Once a week has been sent, a new booking in it still waits as <b>Not sent</b> and the button shows again to send it; moving a session or changing its doctor goes to the doctor straight away.</P>
-    <P>To put a second doctor on a session as supervisor, open the session on the Week plan and use <Btn>Change doctor</Btn> then <b>Supervised by</b>.</P>
+    <P>The <b>Procedures</b> page has two tabs. <b>Sessions</b> shows a day by the hour; switch to <b>Week</b> to see a week, with the status of every session. Hours with no doctor show as a break or as <b>Unavailable</b>. <b>Treatment plans</b> lists every plan and where it stands.</P>
+    <P>Every session has a doctor, and the doctor approves every session. A session the doctor books for themselves is approved at once. Any other booking is <b>Not sent</b>. The Procedures menu, the <b>Week</b> button and the desk&rsquo;s Action panel show how many are waiting. Each week, open <b>Sessions</b>, switch to <b>Week</b>, check the week and press <Btn>Send for doctor approval</Btn>. This holds for the current week too: a booking in it waits as <b>Not sent</b> until the week is sent. Each doctor sees only their own sessions under <b>Needs your attention</b> and can approve, move or send them back with a note. The patient gets the reminder only after approval. Once a week has been sent, a new booking in it still waits as <b>Not sent</b> and the button shows again to send it; moving a session or changing its doctor goes to the doctor straight away.</P>
+    <P>To put a second doctor on a session as supervisor, open the session in the week and use <Btn>Change doctor</Btn> then <b>Supervised by</b>.</P>
 
     <H2 id="payments">Bills &amp; payments</H2>
     <P>Payments belong to the patient, not to a procedure. The patient&rsquo;s Bills &amp; payments tab shows Billed, Discount, Refunded, Paid and Due; tap one to see only those invoices. Treatments not invoiced yet come next, then the invoices. Every row adds up: billed, less discount and refunds, is what was paid and what is due. Money held as advance and money given back are listed below. The buttons:</P>
@@ -302,7 +302,7 @@ const FAQ: [string, string][] = [
   ['I do not see a button the guide mentions', 'Buttons only show to roles that may use them. Ask the owner to check your role under Settings, Roles and access.'],
 ];
 
-/** Plain-words guide to how the clinic runs, one place, reachable from any page with the ? button. */
+/** Plain-words guide to how the clinic runs, one place, reachable from any page in the menu under your name. */
 export function Help() {
   const { perms } = useOutletContext<any>(); const nav = useNavigate(); const [sp] = useSearchParams();
   const from = (sp.get('from') ?? '').split('/')[0]; const ctx = CONTEXT[from];
@@ -323,7 +323,7 @@ export function Help() {
         {guide === 'reception' && <Reception />}{guide === 'doctor' && <Doctor />}{guide === 'junior' && <Junior />}{guide === 'pharmacy' && <Pharmacy />}{guide === 'owner' && <Owner />}
         <H2 id="faq">If something looks wrong</H2>
         <div className="my-3 space-y-2">{FAQ.map(([q, a]) => <details key={q} className="rounded-2xl border border-line bg-surface/70 px-4 py-3"><summary className="cursor-pointer text-sm font-semibold">{q}</summary><p className="mt-2 text-sm leading-relaxed text-ink-2">{a}</p></details>)}</div>
-        <div className="mt-8 text-xs text-muted">Still stuck? Tell the owner exactly what you tapped and what the screen said. <Chip>Tip</Chip> Press the ? button at the top of any page to come back here.</div>
+        <div className="mt-8 text-xs text-muted">Still stuck? Tell the owner exactly what you tapped and what the screen said. <Chip>Tip</Chip> Open the menu under your name, top right on any page, and tap Help to come back here.</div>
       </article>
     </div>
   );

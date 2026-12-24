@@ -87,10 +87,12 @@
 /* one line at laptop width: the search and the day notes give way first, then the doctor pills move into Filter */
 .fd-sch-bar { display: flex; flex-wrap: nowrap; align-items: center; gap: 6px; padding: 8px 12px; border-bottom: 1px solid var(--color-line); container-type: inline-size; }
 .fd-sch-bar > * { flex-shrink: 0; }
-.fd-sch-bar > .fd-sch-find { flex: 0 1 180px; min-width: 90px; }
 .fd-sch-bar > .chip { display: block; min-width: 0; flex-shrink: 1; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .fd-sch-bar > .fd-sch-docs { display: flex; flex: 0 1 auto; min-width: 0; overflow-x: auto; align-items: center; gap: 6px; white-space: nowrap; }
 @container (max-width: 1059.98px) { .fd-sch-bar > .fd-sch-docs { display: none; } .fd-sch-date { padding: 0 4px; } }
+.fd-step { display: inline-flex; align-items: center; gap: 6px; }
+.fd-step + .seg { flex-wrap: nowrap; }
+.fd-step .fd-sch-date { width: 172px; padding: 0; justify-content: center; } /* room for the longest range (28 Sept – 3 Oct 2026), so the arrows stay put */
 @media (max-width: 767.98px) { .fd-sch-bar { flex-wrap: wrap; } }
 /* in the top bar (1366 px and wider) it takes the free middle: no band of its own */
 .top-start:has(> .fd-sch-bar) { display: flex; flex: 1 1 0; align-items: center; }
@@ -117,11 +119,20 @@ html[data-theme="dark"] { --fd-proc: #2DD4BF; }
 .fd-hh:empty { border-left: 0; }
 .fd-hh { border-bottom: 1px solid var(--color-line-2); background: var(--color-surface-2); }
 .fd-hh.fd-tone { background: var(--m); }
-.fd-hh.today { background: var(--color-clay); } .fd-hh.today :is(b, span) { color: #fff; }
+.fd-hh.today { background: var(--color-clay); } .fd-hh.today :is(b, span, small) { color: #fff; }
 .fd-hh > div { min-width: 0; }
 .fd-hh b { font-weight: 600; }
 .fd-hh.fd-tone b { color: var(--k); }
 .fd-hh span { font-size: 12px; color: var(--color-muted); }
+/* the headings keep one height: a week's day names 40px; Day's doctors as tall as the week's doctor tabs and day names together; one column alone, 40px */
+.fd-hh.wk { height: 40px; padding: 0 12px; }
+.fd-hgrid.docs > .fd-hh { min-height: 79px; }
+.fd-hgrid.solo > .fd-hh { height: 40px; padding: 0 12px; }
+.fd-hgrid.solo > .fd-hh > div { display: flex; align-items: baseline; gap: 8px; }
+.fd-hgrid.solo > .fd-hh .fd-av { width: 28px; height: 28px; font-size: 11px; }
+.fd-dname { display: flex; align-items: baseline; gap: 6px; max-width: 100%; white-space: nowrap; text-align: left; }
+@media (max-width: 767.98px) { .fd-hgrid > .fd-hh.wk { padding: 0 2px; justify-content: center; } .fd-hgrid .fd-dname { white-space: normal; text-align: center; } } /* Mon over 28 */
+.fd-dname .fd-hcount { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
 .fd-hcount { display: block; font-size: 12px; font-weight: 500; color: var(--color-muted); }
 .fd-av { display: grid; place-items: center; flex: none; width: 40px; height: 40px; border-radius: 999px; background: var(--d); color: #fff; box-shadow: 0 0 0 1px var(--l); font-size: 12.5px; font-weight: 600; font-style: normal; }
 
@@ -142,6 +153,7 @@ html[data-theme="dark"] { --fd-proc: #2DD4BF; }
 .fd-away.tall > div { position: sticky; top: calc(var(--top-h) + 20px); bottom: 20px; flex-direction: column; gap: 4px; text-align: center; } /* a stretch taller than the screen keeps its message in view */
 .fd-away.tall svg { width: 42px; height: 42px; }
 @container (max-width: 150px) { .fd-away > div { gap: 6px; font-size: 12px; line-height: 16px; } .fd-away svg { width: 20px; height: 20px; } .fd-away.tall svg { width: 34px; height: 34px; } .fd-away:not(.tall) small { display: none; } }
+@container (max-width: 80px) { .fd-free .fd-left { display: none; } .fd-away p { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); } } /* a phone's week: the picture alone, the words still read out */
 .fd-hc.drop { box-shadow: inset 0 0 0 2px var(--e); background: var(--s); }
 .fd-hcap { padding: 6px 10px; font-size: 12px; font-weight: 500; color: var(--color-muted); }
 /* up to four patients side by side (the -1px lets the outer lines fall on the hour's own); a narrow column (week, many doctors) falls back to fewer */
@@ -210,6 +222,7 @@ button.fd-hc:hover .fd-later { background: var(--m); filter: none; }
 
 /* the calendar sheet is a plain white table, not glass */
 .fd-sch { background: var(--color-surface); -webkit-backdrop-filter: none; backdrop-filter: none; border-radius: 16px; box-shadow: none; border: 1px solid var(--color-line-2); }
+.fd-wtabs { column-gap: 48px; } .fd-wtabs .tab-count { position: absolute; left: calc(100% + 6px); } /* the count sits in the gap: a week with none keeps the tabs where they are */
 .fd-wtabs { padding: 0 14px; border-bottom: 1px solid var(--color-line); }
 
 /* the key says what each icon means, and is a filter: tap an entry to show only those patients */
