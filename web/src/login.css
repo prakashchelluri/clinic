@@ -1,0 +1,39 @@
+/* Sign in: the white card is the brightest thing on the page, by day and by night, in the light and the dark theme. Everything else stays behind it. */
+.lg { position: relative; min-height: max(620px, 100dvh); overflow: hidden; display: flex; flex-direction: column; color: #fff; color-scheme: light; background: #1D4C93; }
+.lg[data-sky=evening] { background: #1B2758; } .lg[data-sky=night] { background: #071430; }
+.lg-scene { position: absolute; inset: 0; width: 100%; height: 100%; pointer-events: none; }
+.lg-ripples { will-change: transform; } .lg-ripples rect { animation: lg-ripple 6s ease-in-out infinite; transform-box: fill-box; transform-origin: center; }
+@keyframes lg-ripple { 50% { transform: scaleX(.55); } }
+.lg-top { position: relative; display: flex; justify-content: space-between; align-items: center; padding: 28px 40px 0; }
+.lg-brand { display: flex; align-items: center; gap: 12px; font-size: 18px; font-weight: 650; letter-spacing: -.02em; }
+.lg-brand img { width: 40px; height: 40px; padding: 5px; border-radius: 12px; background: #fff; object-fit: contain; }
+.lg-now { font-size: 15px; font-weight: 500; font-variant-numeric: tabular-nums; }
+.lg-card { position: relative; width: min(428px, calc(100% - 32px)); margin: clamp(12px, 5.5vh, 56px) auto 24px; padding: 30px 32px 24px; border-radius: 28px; background: #fff; color: #0C2550; box-shadow: 0 0 0 8px rgb(255 255 255 / .16), 0 0 140px 30px rgb(255 255 255 / .45), 0 40px 80px -24px rgb(4 14 38 / .6); }
+.lg[data-sky=evening] .lg-card, .lg[data-sky=night] .lg-card { box-shadow: 0 0 0 8px rgb(255 255 255 / .16), 0 0 140px 30px rgb(160 190 255 / .3), 0 40px 80px -24px rgb(4 14 38 / .6); }
+.lg-card h1 { margin: 0 0 20px; font-size: 28px; line-height: 1.2; font-weight: 650; letter-spacing: -.03em; text-align: center; color: inherit; }
+.lg-card label { display: block; margin-bottom: 6px; font-size: 14px; font-weight: 600; }
+.lg-in { position: relative; margin-bottom: 14px; }
+.lg-in input { display: block; width: 100%; height: 50px; padding: 0 16px; border: 1.5px solid #C3CEE0; border-radius: 14px; background: #F6F9FE; color: #0C2550; font-size: 16px; font-weight: 500; outline: 0; }
+.lg-in input::placeholder { color: #5F6F8C; opacity: 1; }
+/* the empty email box looks ready even before the browser window itself is active, when :focus does not show yet */
+.lg-in input:focus, .lg-card:not(:has(:focus)) #login-email:placeholder-shown { border-color: #1F6AD0; background: #fff; box-shadow: 0 0 0 4px rgb(31 106 208 / .18); }
+.lg-in input[aria-invalid=true]:not(:focus) { border-color: #C2314B; }
+.lg-in input#login-password { padding-right: 52px; } .lg-in input::-ms-reveal { display: none; }
+.lg-eye { position: absolute; right: 4px; bottom: 3px; width: 44px; height: 44px; display: grid; place-items: center; border-radius: 12px; color: #44536F; }
+.lg-eye:hover, .lg-eye[aria-pressed=true] { color: #1F6AD0; } .lg-eye svg { width: 20px; height: 20px; }
+.lg-go { width: 100%; height: 54px; margin-top: 4px; display: flex; align-items: center; justify-content: center; gap: 8px; border-radius: 15px; background: #0C2550; color: #fff; font-size: 17px; font-weight: 600; transition: background .15s; }
+.lg-go:hover:not(:disabled) { background: #1A3F7F; } .lg-go:disabled { background: #44536F; cursor: default; } .lg-go svg { width: 18px; height: 18px; }
+.lg-forgot { margin: 14px 0 0; font-size: 13.5px; text-wrap: balance; text-align: center; color: #44536F; }
+.lg-note { margin-bottom: 16px; padding: 12px 14px; border-radius: 14px; background: #EDF3FC; font-size: 14px; line-height: 1.45; }
+.lg-note.is-stop { background: #FFF1D6; } .lg-note b { display: block; margin-bottom: 2px; font-size: 15px; } .lg-note small { display: block; margin-top: 6px; font-size: 13px; overflow-wrap: anywhere; }
+.lg-err { margin: 0 0 12px; font-size: 14px; font-weight: 550; color: #B3223D; }
+.lg-clinics button { display: flex; width: 100%; min-height: 44px; align-items: center; justify-content: space-between; gap: 8px; margin-top: 8px; padding: 8px 14px; border: 1px solid #C3CEE0; border-radius: 12px; background: #fff; font-weight: 600; text-align: left; }
+.lg-clinics button:hover { border-color: #1F6AD0; } .lg-clinics svg { width: 16px; height: 16px; flex: none; }
+.lg :focus-visible { outline: 3px solid #1F6AD0; outline-offset: 2px; } .lg-in input:focus-visible { outline: 0; }
+.lg-demo { position: relative; margin: auto auto 24px; padding: 0 16px; display: flex; flex-wrap: wrap; gap: 6px; align-items: center; justify-content: center; font-size: 13px; font-weight: 500; }
+.lg-demo button { border: 1px solid rgb(255 255 255 / .28); border-radius: 99px; padding: 6px 12px; font-weight: 550; background: rgb(6 18 48 / .62); }
+.lg-demo button:hover { background: rgb(6 18 48 / .85); } .lg-demo :focus-visible { outline-color: #fff; }
+@media (max-width: 700px) {
+  .lg { min-height: max(740px, 100dvh); } .lg-scene { height: 108%; } .lg-top { padding: 20px 18px 0; } .lg-brand { font-size: 16px; } .lg-brand img { width: 36px; height: 36px; } .lg-now { font-size: 14px; } .lg-now span { display: none; }
+  .lg-card { margin-top: 22px; padding: 24px 20px 20px; border-radius: 24px; } .lg-card h1 { font-size: 25px; margin-bottom: 16px; } .lg-demo { margin-bottom: 18px; } }
+@media (prefers-reduced-motion: reduce) { .lg-ripples rect { animation: none; } }

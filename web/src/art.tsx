@@ -35,13 +35,3 @@ export const EmptyArt = () => (
     <path transform="translate(82 34) scale(.55)" d="M0-11C5-4 8 0 8 4A8 8 0 0 1-8 4C-8 0-5-4 0-11Z" fill="var(--art-4)" />
   </svg>
 );
-/** Behind the sign-in story. */
-export const LoginArt = () => (
-  <svg className="pointer-events-none absolute inset-0 h-full w-full" viewBox="0 0 910 900" preserveAspectRatio="xMidYMax slice" aria-hidden="true">
-    <path d="M0 690C160 620 330 740 520 680S800 590 910 628V900H0Z" fill="var(--art-2)" />
-    <Aloe x={812} y={880} k={2.7} tones={['var(--art-4)', 'var(--art-3)', 'var(--art-5)']} />
-    <Aloe x={70} y={900} k={1.7} tones={['var(--art-3)', 'var(--art-2)', 'var(--art-4)']} />
-    <path d="M0 790C190 730 350 830 540 786S820 730 910 752V900H0Z" fill="var(--art-3)" fillOpacity={0.9} />
-    <path d="M0 852C200 812 380 880 580 850S830 822 910 832V900H0Z" fill="var(--art-4)" fillOpacity={0.9} />
-  </svg>
-);
