@@ -23,13 +23,8 @@
 .fd-ring.over { --fd-ring: var(--color-amber); }
 
 /* Send in: the arrow walks through the door; the row lifts and leaves toward the stages */
-.fd-door { position: relative; display: inline-block; width: 14px; height: 14px; overflow: hidden; }
-.fd-door svg { transition: transform .35s var(--ease); }
-.fd-send:hover .fd-door svg, .fd-send:focus-visible .fd-door svg { transform: translateX(3px); }
 .fd-leaving { animation: fd-leave .5s cubic-bezier(.4, 0, .2, 1) forwards; pointer-events: none; }
-.fd-leaving .fd-door svg { animation: fd-walk .35s var(--ease) forwards; }
 @keyframes fd-leave { 0% { transform: none; } 30% { transform: translateY(-4px) scale(1.01); box-shadow: 0 18px 40px -20px rgba(16, 32, 24, .4); } 100% { transform: translate(40px, -60px) scale(.6); opacity: 0; } }
-@keyframes fd-walk { to { transform: translateX(16px); opacity: 0; } }
 
 /* arranged: one tick before the row leaves */
 .fd-tick { display: flex; align-items: center; gap: 10px; color: var(--color-clay); font-weight: 700; animation: fd-tick 1.8s cubic-bezier(.34, 1.56, .64, 1) both; }

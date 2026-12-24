@@ -10,14 +10,14 @@ import { openPrint } from '../printPreview';
 import { ScheduleModal } from './Worklist';
 import { can } from '../App';
 import { FlagChips, FlagPick, NO_FLAGS, flagBody, flagDraftBad } from '../flags';
-import { CourseDialog } from '../courses';
+import { CourseDialog, printQuote } from '../courses';
 import { Drawer, PageSearchBox, Avatar, Chip, Floating, fmtTime, Icon, Modal, Segmented, MoneyInput, MoreMenu, Skeleton, LoadError, SearchInput, cleanMoney, money, toast, fmtDate, toPaise, ask, Empty, Filter, usePageSearch } from '../ui';
 import { useTemplates, norm } from '../templates';
 import { chime, makeOnceWatcher } from '../chime';
-import { JourneyPanel, StageStrip } from './frontDeskJourney';
+import { DRow, JourneyPanel, StageStrip, waitText } from './frontDeskJourney';
 import { DaySchedule } from './frontDeskSchedule';
 import { ProcedureDrawer } from '../procDrawer';
-import { PostConsultation } from './deskPost';
+import { BarHead, BarRow, PostConsultation, ReportsPatient, ReportsPendingList } from './deskPost';
 import { addDay as addDaysIso } from '../procBlocks';
 import { DataTable, filterValue, type Col, type FilterDef } from '../table';
 import { BookForm, SEARCH_FAILED } from './Booking';
@@ -77,6 +77,7 @@ export function FrontDesk() {
   const [find] = usePageSearch('Search by name, phone or patient ID', tab !== 'history' && !can(perms, 'visit.write')); // the doctor's lists; the desk finds a patient with the header's search
   const [collecting, setCollecting] = useState<any>(null); // the visit whose dues are being taken
   const [queueOpen, setQueueOpen] = useState(false); const [queueFind, setQueueFind] = useState('');
+  const [reportsList, setReportsList] = useState(false); const [reportsPick, setReportsPick] = useState<string | null>(null); // the action bar's Reports pending list, and the patient opened from it
   const [moving, setMoving] = useState<any>(null); // the waiting visit whose doctor is being changed
   const [slot, setSlot] = useState<HTMLElement | null>(null);
   const [sp, setSp] = useSearchParams();
@@ -152,11 +153,9 @@ export function FrontDesk() {
   // every consultation still open for tests and not in today's line, one row each, results already in first: the desk checks them
   // in when they come, whether or not a report is uploaded (paper reports in hand count)
   const reportsIn = Object.values(reportsOpen.filter((o) => o.held && !visitsAll.some((v) => v.details?.reportsEncounterId === o.encounterId && ['waiting', 'intake', 'screened', 'in_consult'].includes(v.status))).reduce<Record<string, any[]>>((m: any, o: any) => { (m[o.encounterId] ??= []).push(o); return m; }, {}))
-    .map((xs: any) => ({ ...xs[0], tests: xs.flatMap((o: any) => o.tests) })).sort((a: any, b: any) => Number(b.tests.some((t: any) => t.receivedAt)) - Number(a.tests.some((t: any) => t.receivedAt)));
+    .map((xs: any) => ({ ...xs[0], tests: xs.flatMap((o: any) => o.tests.map((t: any) => ({ ...t, orderKey: o.key }))) })).sort((a: any, b: any) => Number(b.tests.some((t: any) => t.receivedAt)) - Number(a.tests.some((t: any) => t.receivedAt)));
   const reportsLate = reportsOpen.filter((o) => o.state === 'pending' && o.late?.length);
   const idle = [...intake.map((v) => ({ v, label: 'With junior' })), ...waiting.filter((v) => v.status === 'waiting' && screening === 'required').map((v) => ({ v, label: 'For screening' })), ...inConsult.map((v) => ({ v, label: `With doctor${v.details?.calledAt ? ` ${minsSince(v.details.calledAt)} min` : ''}` }))];
-  /** 8 min, 1 h 20 m: how long someone has waited */
-  const waitText = (m: number) => (m < 60 ? `${m} min` : `${Math.floor(m / 60)} h ${m % 60} m`);
   const nowCount =sendable.length + checkout.length + reportsIn.filter((o: any) => o.tests.some((t: any) => t.receivedAt)).length + reportsLate.length + late.length + withDue.length;
   const selV = canDesk && tab !== 'history' ? visitsAll.find((v) => v.id === pickV) ?? (pastV?.id === pickV ? pastV : null) : null; // the journey drawer opens on a tap, never by itself
   const longest = waiting.length ? Math.max(...waiting.map((v) => minsSince(v.arrivedAt))) : 0;
@@ -227,7 +226,6 @@ export function FrontDesk() {
   const many = (d?.doctors ?? []).length > 1;
   const procsNow = ((calq.data?.procedures ?? []) as any[]).filter((p) => p.state === 'in_progress' || (p.state === 'confirmed' && Math.abs(toMin(p.startTime) - nowMin()) <= 60))
     .filter((p) => !f || norm(p.patient ?? '').includes(norm(f))).sort((x, y) => x.startTime.localeCompare(y.startTime));
-  const head = (t: string, n?: number) => <div className="border-t border-line px-4 pb-1.5 pt-3 text-xs font-semibold text-muted first:border-t-0">{t}{n ? ` · ${n}` : ''}</div>;
   // procedure sessions the desk still has to send for the doctor's approval (the same count as the Procedures menu badge)
   const mc = useQuery({ queryKey: ['followups', 'menu'], queryFn: () => get('/followups/menu-counts'), enabled: can(perms, 'worklist.write'), refetchInterval: pollEvery(30000) });
   const reportsFailed = reportsQ.isError && !reportsQ.data ? () => void reportsQ.refetch() : undefined;
@@ -260,31 +258,47 @@ export function FrontDesk() {
   const checkInReports = (o: any) => reportsBack({ patientId: o.patient.id, name: o.patient.fullName, reports: { encounterId: o.encounterId, tests: o.tests.map((t: any) => t.name).join(', '), free: Math.floor((Date.now() - new Date(o.orderedAt).getTime()) / 86400000) <= freeDays, since: o.orderedAt } });
   const dueBeforeConsult = withDue.filter((v) => v.status !== 'done');
   const taskCount = procsNow.length + reportsArrived.length + dueBeforeConsult.length + (toSend.n > 0 ? 1 : 0);
-  const task = (key: string, title: string, note: string, action: React.ReactNode) => (
-    <div key={key} className="flex items-center gap-2 border-t border-line px-3 py-2.5"><span className="min-w-0 flex-1"><span className="block text-base font-medium">{title}</span><span className="block text-xs text-muted">{note}</span></span>{action}</div>);
+  const pickedO = reportsPick ? reportsIn.find((o: any) => o.encounterId === reportsPick) : undefined;
   const nextUp = waiting.filter((v) => nextIds.has(v.id));
+  // who goes in next, one block per doctor: the only button kept in the bar, because every patient needs it
+  const nextBlock = (v: any) => { const s = canSend(v); const full = roomFull(v); const mins = minsSince(v.arrivedAt); const o = orderOf(v);
+    const inside = inConsult.filter((x) => (x.practitionerId ?? '') === (v.practitionerId ?? '')); return (
+      <div key={v.id} className="border-t border-clay-line px-4 pb-3.5 pt-2.5">
+        <div className="flex justify-between gap-2 text-xs"><span className="min-w-0 truncate font-semibold">{v.doctor ?? 'No doctor picked'}</span><span className="shrink-0 text-ink-2">{inside.length === 0 ? 'Room free' : inside.length === 1 ? `With doctor: ${inside[0].opNumber}` : `${inside.length} with doctor`}</span></div>
+        <div className="mt-2 flex items-center gap-2.5">
+          <button type="button" className="flex min-w-0 flex-1 items-center gap-2.5 text-left" title="Open the patient" onClick={() => setPickV(v.id)}>
+            <span className="min-w-14 shrink-0 rounded-md bg-surface px-1.5 py-2 text-center text-xs font-bold">{v.opNumber}</span>
+            <span className="min-w-0"><span className="block truncate text-base font-bold">{v.patient.fullName}</span><span className={`block text-xs ${full || mins >= 30 ? 'font-semibold text-amber' : 'text-ink-2'}`}>{full ? 'Room full' : `Waiting ${waitText(mins)}`}</span>
+              {o && <span className="block text-xs text-ink-2">Back with reports, {o.got} of {o.tests.length} in</span>}</span>
+          </button>
+          <button type="button" className="btn btn-primary shrink-0 !min-h-11" disabled={!s.ok} title={s.why} onClick={() => void sendIn(v)}>Send in</button>
+        </div>
+      </div>); };
   const waitingPanel = (
-    <aside className="flex flex-col gap-4">
+    <aside aria-label="Action bar" className="flex flex-col gap-3">
+      <section className="overflow-hidden rounded-2xl border border-clay-line bg-clay-soft">
+        <div className="flex items-center justify-between px-4 py-2.5"><h2 className="text-base font-bold">Send in</h2>
+          {waiting.length > 0 && <button type="button" className="inline-flex min-h-8 items-center gap-1 text-sm font-semibold text-clay hover:underline" onClick={() => { setQueueFind(''); setQueueOpen(true); }}>Queue · {waiting.length}<Icon name="chevR" className="h-4 w-4" /></button>}</div>
+        {nextUp.length === 0 && <div className="px-4 pb-3 text-sm text-ink-2">{waiting.length === 0 ? (f ? 'No waiting patients match the search' : 'No patients waiting') : 'Nobody is ready to go in'}</div>}
+        {nextUp.map(nextBlock)}
+      </section>
       <section className="fd-sheet overflow-hidden">
-        {head('Send in')}
-        {nextUp.length === 0 && <div className="px-4 pb-3 text-sm text-muted">{waiting.length === 0 ? (f ? 'No waiting patients match the search.' : 'No patients waiting') : 'Nobody is ready to go in'}</div>}
-        {nextUp.map((v) => waitingRow(v))}
-        {waiting.length > 0 && <button type="button" className="flex w-full items-center justify-between border-t border-line px-4 py-2.5 text-left text-sm font-semibold hover:bg-surface-2" onClick={() => { setQueueFind(''); setQueueOpen(true); }}><span>View queue · {waiting.length}</span><Icon name="chevR" className="h-4 w-4 text-muted" /></button>}
-        <PostConsultation visits={toComplete} reports={reportsAway} canPay={can(perms, 'payment.record')} dueOf={dueOf} busy={backIn.isPending} reportsFailed={reportsFailed}
-          onCollect={(v, tests) => setCollecting({ ...v, tickTests: tests })} onOpen={setPickV} onCheckIn={checkInReports} />
-        <div className="border-t-[6px] border-paper-2">{head('Tasks', taskCount)}</div>
+        <PostConsultation visits={toComplete} onOpen={setPickV} />
+        {reportsFailed ? <LoadError what="the reports" className="border-t border-line !py-3" onRetry={reportsFailed} />
+          : reportsAway.length > 0 && <button type="button" className="flex min-h-11 w-full items-center justify-between border-t border-line bg-surface-2 px-4 text-left text-base font-semibold hover:underline" onClick={() => setReportsList(true)}><span>Reports pending</span><span className="inline-flex items-center gap-1 text-sm font-medium text-muted">{reportsAway.length}<Icon name="chevR" className="h-4 w-4" /></span></button>}
+      </section>
+      <section className="fd-sheet overflow-hidden">
+        <BarHead title="Tasks" count={taskCount} />
         {tasksFailed.length > 0 && <LoadError what="all the tasks" className="!py-2" onRetry={() => tasksFailed.forEach((x) => void x.refetch())} />}
         {taskCount === 0 && tasksFailed.length === 0 && <div className="px-4 pb-3 text-sm text-muted">No tasks</div>}
-        {procsNow.map((p) => task(p.id, `${p.patient} · ${p.procedure}`, [p.startTime, p.room].filter(Boolean).join(' · '),
-          p.state === 'in_progress' ? <Chip>in progress</Chip> : <button type="button" className="btn btn-sm shrink-0" title="Open the session: consent, then start" onClick={() => setProcOpen(p.id)}>Start</button>))}
-        {reportsArrived.map((o: any) => task(o.encounterId, `${o.patient.fullName} · report came in`, 'Patient has not arrived',
-          <button type="button" className="btn btn-sm shrink-0" disabled={backIn.isPending} onClick={() => checkInReports(o)}>Check in</button>))}
-        {dueBeforeConsult.map((v) => task(v.id, v.patient.fullName, `Token ${v.opNumber} · payment due`,
-          <button type="button" className="btn btn-sm shrink-0" onClick={() => setCollecting(v)}>Collect {money(dueOf(v))}</button>))}
-        {toSend.n > 0 && toSend.week && task('send', `${toSend.n} session${toSend.n === 1 ? '' : 's'} to send for approval`, weekName(toSend.week),
-          <button type="button" className="btn btn-sm shrink-0" onClick={() => nav(`/worklist?tab=week&week=${toSend.week}`)}>Send</button>)}
+        {procsNow.map((p) => <BarRow key={p.id} title={p.patient} note={[p.state === 'in_progress' ? 'In progress' : fmtTime(p.startTime), p.procedure].filter(Boolean).join(' · ')} onClick={() => setProcOpen(p.id)} />)}
+        {reportsArrived.map((o: any) => <BarRow key={o.encounterId} title={o.patient.fullName} note="Report came in, not arrived" onClick={() => setReportsPick(o.encounterId)} />)}
+        {dueBeforeConsult.map((v) => <BarRow key={v.id} title={v.patient.fullName} note={`Token ${v.opNumber} · ${money(dueOf(v))} due`} onClick={() => setPickV(v.id)} />)}
+        {toSend.n > 0 && toSend.week && <BarRow title={`${toSend.n} session${toSend.n === 1 ? '' : 's'} to send for approval`} note={weekName(toSend.week)} onClick={() => nav(`/worklist?tab=week&week=${toSend.week}`)} />}
       </section>
-      {queueOpen && <Drawer title={`Waiting · ${waiting.length}`} subtitle="In queue order" onClose={() => setQueueOpen(false)} width="max-w-md">
+      {reportsList && <ReportsPendingList orders={reportsAway} onClose={() => setReportsList(false)} onOpen={(id) => { setReportsList(false); setReportsPick(id); }} />}
+      {pickedO && <ReportsPatient key={pickedO.encounterId} order={pickedO} busy={backIn.isPending} onCheckIn={() => { setReportsPick(null); checkInReports(pickedO); }} onClose={() => setReportsPick(null)} />}
+      {queueOpen && <Drawer title={`Queue · ${waiting.length}`} subtitle="In order" onClose={() => setQueueOpen(false)} width="max-w-md">
         <SearchInput className="mb-3 w-full" placeholder="Token, name or phone" value={queueFind} onChange={setQueueFind} />
         {queueRows.length === 0 ? <div className="py-4 text-center text-sm text-muted">No waiting patient matches</div> : queueRows.map((v) => waitingRow(v, true))}
       </Drawer>}
@@ -397,7 +411,8 @@ export function FrontDesk() {
             <BookForm session={booking} onHour={setBooking} arriveEarly={cfg?.tenant?.settings?.scheduling?.arriveEarlyMinutes ?? 30} onDone={() => { qc.invalidateQueries({ queryKey: ['calendar'] }); refresh(); setBooking(null); }} /></Drawer>}
           {apptId && <AppointmentDrawer id={apptId} cfg={cfg} canWrite={can(perms, 'appointment.write')} onArrive={canDesk ? (a) => { setApptId(null); setArrive({ patientId: a.patient.id ?? a.patientId, appointmentId: a.id, name: a.patient.fullName }); } : undefined} onClose={() => { setApptId(null); qc.invalidateQueries({ queryKey: ['calendar'] }); refresh(); }} />}
           {selV && <JourneyPanel keyHint key={selV.id} v={selV} order={reportsOpen.find((o) => o.encounterId === selV.encounterId)} screening={screening} inLine={waiting.findIndex((x) => x.id === selV.id) + 1} canDesk={canDesk}
-              canSend={canSend} onSendIn={(id) => { const v = visitsAll.find((x) => x.id === id); if (v) void sendIn(v); }} onToJunior={(id) => { const v = visitsAll.find((x) => x.id === id); if (v) toJunior(v); }} onClose={() => setPickV('')}
+              canSend={canSend} onSendIn={(id) => { const v = visitsAll.find((x) => x.id === id); if (v) void sendIn(v); }} juniors={juniors} onToJunior={(id, j) => { const v = visitsAll.find((x) => x.id === id); if (v) toJunior(v, j); }} onClose={() => setPickV('')}
+              onChangeDoctor={(d?.doctors ?? []).length > 1 ? setMoving : undefined} onLeft={markLeft}
               arrangeSlot={(part) => <CheckoutList part={part} visits={[selV]} canDesk={canDesk} canForce={can(perms, 'config.write')} />} />}
         </div>)}
     </div>
@@ -783,7 +798,7 @@ function CheckoutList({ visits, canDesk, canForce, part }: { visits: any[]; canD
   const [sched, setSched] = useState<{ rec: any; patient: any } | null>(null); const [course, setCourse] = useState<{ rec: any; patient: any } | null>(null);
   const [billing, setBilling] = useState<any>(null); // the patient whose advised tests are being billed
   const [collect, setCollect] = useState<{ patient: any; billId?: string; recId?: string } | null>(null); const [invoice, setInvoice] = useState<{ patient: any; billId: string } | null>(null);
-  const { perms } = useOutletContext<any>(); const canPay = can(perms, 'payment.record');
+  const { perms, cfg } = useOutletContext<any>(); const canPay = can(perms, 'payment.record');
   // each advised procedure's money and sessions, once the price is agreed
   const pids = [...new Set<string>(visits.filter((v) => (v.recommendations ?? []).some((r: any) => r.kind === 'procedure')).map((v) => v.patient.id))];
   const courseQs = useQueries({ queries: pids.map((id) => ({ queryKey: ['courses', id], queryFn: () => get(`/courses?patientId=${id}`) })) });
@@ -795,6 +810,9 @@ function CheckoutList({ visits, canDesk, canForce, part }: { visits: any[]; canD
   const failedQs = [...courseQs, ...lines].filter((x) => x.isError && !x.data);
   const chargesOf = (id: string): any[] | undefined => (lines[tpids.indexOf(id)]?.data as any)?.charges;
   const paymentsOf = (id: string): any[] => (lines[tpids.indexOf(id)]?.data as any)?.payments ?? [];
+  const rids: string[] = part ? visits.flatMap((v) => (v.recommendations ?? []).filter((r: any) => r.kind === 'procedure' && r.status === 'open' && r.procedureId).map((r: any) => r.id)) : [];
+  const quoteQs = useQueries({ queries: rids.map((id) => ({ queryKey: ['quotes', id], queryFn: () => get(`/quotes?recommendationId=${id}`) })) });
+  const quoteOf = (id: string): any => ((quoteQs[rids.indexOf(id)]?.data as any[]) ?? [])[0];
   const upd = useMutation({ mutationFn: ({ id, ...b }: any) => patch(`/worklist/${id}`, b), onSuccess: plansRefresh, onError: (e) => toast(errText(e), 'err') });
   const act = (ids: string[], status: string, outcome: string, note?: string) => Promise.all(ids.map((id) => upd.mutateAsync({ id, status, contact: { outcome, note } })));
   const decline = async (ids: string[], what: string) => { const a = await ask({ title: `Mark ${what} as declined?`, body: 'It leaves the pending list and stays in the patient record.', confirmLabel: 'Mark declined', field: { label: 'Reason', maxLength: 200 } }); if (a) await act(ids, 'cancelled', 'Declined', a.value || undefined); };
@@ -821,24 +839,32 @@ function CheckoutList({ visits, canDesk, canForce, part }: { visits: any[]; canD
         const procs = recs.filter((r) => r.kind === 'procedure'); const fus = recs.filter((r) => r.kind === 'followup'); const tests = recs.filter((r) => r.kind === 'investigation');
         const when = (r: any) => r.nextSitting ? ` · ${r.nextSitting.day === today() ? 'today' : fmtDate(r.nextSitting.day)}, ${fmtTime(r.nextSitting.startTime)}` : '';
         const doneLabel = (r: any) => r.status === 'scheduled' ? (r.kind === 'procedure' ? `Scheduled${when(r)}` : 'Booked') : r.status === 'cancelled' ? 'Declined' : r.status === 'done' ? 'Done' : (r.contactLog?.[r.contactLog.length - 1]?.outcome ?? 'Handled');
-        const Item = ({ tag, tone, title, sub, rs, action, onAction, extra, note, more = [] }: { note?: React.ReactNode; tag: string; tone: 'sky' | 'clay' | 'amber'; title: string; sub?: React.ReactNode; rs: any[]; action?: string; onAction?: () => void; extra?: React.ReactNode; more?: { label: string; onClick: () => void }[] }) => {
+        const Item = ({ tag, tone, title, sub, rs, action, onAction, extra, note, more = [], declinable }: { declinable?: boolean; note?: React.ReactNode; tag: string; tone: 'sky' | 'clay' | 'amber'; title: string; sub?: React.ReactNode; rs: any[]; action?: string; onAction?: () => void; extra?: React.ReactNode; more?: { label: string; onClick: () => void }[] }) => {
           const pending = rs.filter((r) => r.status === 'open'); const ids = pending.map((r) => r.id); const call = tag !== 'tests';
+          const menu = [...more, ...(call ? [{ label: 'Not today · call in 3 days', onClick: () => later(pending, v.patient.id, 3) }, { label: 'Not today · call in a week', onClick: () => later(pending, v.patient.id, 7) }, { label: 'Not today · call in a month', onClick: () => later(pending, v.patient.id, 30) }] : [{ label: 'Explain later', onClick: () => later(pending, v.patient.id, 0) }]),
+            { label: 'Patient declined', danger: true, hidden: declinable, onClick: () => decline(ids, tag) }];
+          if (bare) return <><DRow title={title} note={pending.length ? sub : <>{doneLabel(rs[0])}{sub && <> · {sub}</>}</>}>
+            {canDesk && <>{extra}{action && (pending.length > 0 || action.startsWith('Collect')) && <button type="button" className="btn btn-sm" disabled={upd.isPending} onClick={onAction}>{action}</button>}
+              {declinable && <button type="button" className="btn btn-sm" onClick={() => decline(ids, tag)}>Declined</button>}{(pending.length > 0 || more.length > 0) && <MoreMenu items={pending.length ? menu : more} />}</>}
+          </DRow>{note}</>;
           return pending.length === 0
             ? <div className="flex flex-wrap items-center gap-2 rounded-2xl px-3 py-2 text-sm"><Chip>{rs[0]?.status === 'scheduled' ? 'booked' : 'done'}</Chip><span className="min-w-0 flex-1 text-muted">{title} · {doneLabel(rs[0])}{sub && <span className="block text-xs">{sub}</span>}</span>{canDesk && extra}{canDesk && action?.startsWith('Collect') && <button className="btn btn-sm btn-primary" onClick={onAction}>{action}</button>}{canDesk && more.length > 0 ? <MoreMenu items={more} /> : <Icon name="check" className="h-4 w-4 text-muted" />}{note}</div>
             : <div className="flex flex-wrap items-center gap-2 rounded-2xl bg-surface/70 px-3 py-2.5 text-sm"><Chip tone={tone}>{tag}</Chip><span className="min-w-0 grow basis-56"><b>{title}</b>{sub && <span className="text-muted"> · {sub}</span>}</span>
               {canDesk && <span className="ml-auto flex items-center gap-2">{extra}{action && <button className="btn btn-sm btn-primary" disabled={upd.isPending} onClick={onAction}>{action}</button>}
-                <MoreMenu items={[...more, ...(call ? [{ label: 'Not today · call in 3 days', onClick: () => later(pending, v.patient.id, 3) }, { label: 'Not today · call in a week', onClick: () => later(pending, v.patient.id, 7) }, { label: 'Not today · call in a month', onClick: () => later(pending, v.patient.id, 30) }] : [{ label: 'Explain later', onClick: () => later(pending, v.patient.id, 0) }]),
-                  { label: 'Patient declined', danger: true, onClick: () => decline(ids, tag) }]} /></span>}{note}</div>;
+                <MoreMenu items={menu} /></span>}{note}</div>;
         };
         return (
-          <div key={v.id} className={bare ? '' : 'card !p-4'}>
+          <div key={v.id} className={bare ? 'contents' : 'card !p-4'}>
             <div className={`flex flex-wrap items-center gap-2 ${bare ? 'hidden' : ''}`}><b className="text-lg">{v.patient.fullName}</b><FlagChips flags={v.patient.flags} /><span className="text-xs text-muted">{v.opNumber} · seen {v.completedAt ? hhmm(v.completedAt) : ''}{v.doctor ? ` by ${v.doctor}` : ''}{v.patient.phone ? ` · ${v.patient.phone}` : ''}</span><span className="ml-auto" />{open.length ? <Chip tone="amber">{open.length} open</Chip> : <Chip>ready to close</Chip>}</div>
-            <div className={`space-y-1.5 ${bare ? '' : 'mt-2.5'}`}>
+            <div className={bare ? 'contents' : 'mt-2.5 space-y-1.5'}>
               {show('procedures') && procs.map((r) => {
                 const c = courses.find((x) => x.recommendationId === r.id);
                 const open_ = () => r.procedureId ? setCourse({ rec: { ...r, patient: v.patient }, patient: v.patient }) : setSched({ rec: { ...r, patient: v.patient }, patient: v.patient });
                 const tag = /inject/i.test(r.procedure ?? '') ? 'Injection: procedure' : 'procedure';
                 const base = { key: r.id, tag, tone: 'sky' as const, title: r.procedure ?? 'Procedure', rs: [r] };
+                if (!c && bare && r.procedureId) { const q = quoteOf(r.id); const price = r.amountPaise || (cfg?.procedures?.find((p: any) => p.id === r.procedureId)?.pricePaise ?? 0) * (r.sittings ?? 1);
+                  return q?.state === 'open' ? <Item {...base} declinable sub={`Estimate ${q.number} · ${money(q.totalPaise)} · valid to ${fmtDate(q.validUntil)}`} action="Patient agreed" onAction={open_} more={[{ label: 'Print estimate', onClick: () => void printQuote(q.id) }]} />
+                    : <Item {...base} sub={[r.sittings ? `${r.sittings} session${r.sittings === 1 ? '' : 's'}` : null, price ? money(price) : null, q?.state === 'expired' ? 'estimate expired' : 'no estimate yet'].filter(Boolean).join(' · ')} action="Make estimate" onAction={open_} />; }
                 if (!c) return <Item {...base} sub={[r.sittings ? `${r.sittings} session${r.sittings === 1 ? '' : 's'} planned` : null, r.amountPaise ? `${money(r.amountPaise)} custom price` : null].filter(Boolean).join(' · ') || undefined} action={r.procedureId ? 'Plan' : 'Schedule'} onAction={open_} />;
                 const inv = c.invoices?.at(-1); const owing = c.duePaise + c.uninvoicedPaise;
                 const sub = <>
@@ -848,6 +874,10 @@ function CheckoutList({ visits, canDesk, canForce, part }: { visits: any[]; canD
                 const due = canPay && c.duePaise > 0 && inv ? () => setCollect({ patient: v.patient, billId: inv.id }) : null;
                 const treatment = [{ label: 'Open treatment', onClick: open_ }];
                 // nothing taken yet: collecting is the next step. Anything paid: booking is, with the rest one tap away.
+                const book = () => setSched({ rec: { ...r, patient: v.patient }, patient: v.patient });
+                // in the drawer nothing has to come first: booking and collecting are both on the line
+                if (bare) { const bill = canPay && !c.invoiced ? treatmentOf(r.id, courses)?.uninvoicedPaise ?? 0 : 0;
+                  return <Item {...base} sub={sub} action={`Book session ${c.doneSittings + 1}`} onAction={book} extra={bill > 0 && <button type="button" className="btn btn-sm" onClick={() => setCollect({ patient: v.patient, recId: r.id })}>Collect {money(bill)}</button>} more={treatment} />; }
                 if (due && !c.paidPaise) return <Item {...base} sub={sub} action={`Collect ${money(c.duePaise)}`} onAction={due} more={treatment} />;
                 const ask_ = treatmentOf(r.id, courses)?.uninvoicedPaise ?? 0; // a package: all its procedures, billed together
                 if (!c.invoiced) return canPay && ask_ > 0 ? <Item {...base} sub={sub} action={`Collect ${money(ask_)}`} onAction={() => setCollect({ patient: v.patient, recId: r.id })} more={treatment} /> : <Item {...base} sub={sub} action="Plan" onAction={open_} />;
@@ -862,16 +892,19 @@ function CheckoutList({ visits, canDesk, canForce, part }: { visits: any[]; canD
                 // what is still owed on an invoice already made for these tests (saved without money, or part paid)
                 const owed = (charges ?? []).filter((c) => c.status === 'due' && states.some((s) => s.status === 'billed' && (c.recommendationId ? c.recommendationId === s.orderId : c.testId ? c.testId === s.testId : c.description === `Test: ${s.key}`)))
                   .reduce((s, c) => s + c.amountPaise - (c.creditedPaise ?? 0) - paymentsOf(v.patient.id).filter((p) => p.chargeId === c.id).reduce((n, p) => n + p.amountPaise, 0), 0);
-                return <Item tag="tests" tone="clay" title={bare ? 'Explain to the patient' : tests.map((r) => r.notes).filter(Boolean).join(', ') || 'Tests'}
-                  sub={bare ? undefined : 'Explain to the patient'}
+                if (bare) return <Item tag="tests" tone="clay" title="Tests advised" sub={tests.map((r) => r.notes).filter(Boolean).join(', ')} note={canPay && charges ? <BlockedTests states={states} patientName={v.patient.fullName} /> : null} rs={tests} action="Print slip"
+                  onAction={() => { openPrint({ title: 'Prescription', rx: v.encounterId }); void act(tests.filter((r) => r.status === 'open').map((r) => r.id), 'contacted', 'Explained'); }} />;
+                return <Item tag="tests" tone="clay" title={tests.map((r) => r.notes).filter(Boolean).join(', ') || 'Tests'}
+                  sub="Explain to the patient"
                   note={canPay && charges ? <BlockedTests states={states} patientName={v.patient.fullName} /> : null}
                   extra={canPay && sum + owed > 0 ? <button type="button" className="btn btn-sm" onClick={() => setBilling(v.patient)}>Collect {money(sum + owed)}</button> : null} rs={tests} action="Explained" onAction={() => act(tests.filter((r) => r.status === 'open').map((r) => r.id), 'contacted', 'Explained').then(() => toast('Marked: tests explained', 'info'))} />;
               })()}
               {show('rest') && fus.map((r) => <Item key={r.id} tag="follow-up" tone="amber" title={r.dueOn ? `Review around ${fmtDate(r.dueOn)}` : 'Review'} rs={[r]} action="Book visit" onAction={() => nav(`?book=1&patient=${v.patient.id}&pname=${encodeURIComponent(v.patient.fullName)}&rec=${r.id}${r.dueOn ? `&day=${r.dueOn}` : ''}${v.practitionerId ? `&doc=${v.practitionerId}` : ''}`)} />)}
               {!bare && waitingRep && <div className="flex items-center gap-2 rounded-2xl bg-surface/70 px-3 py-2.5 text-sm"><Chip tone="amber">reports</Chip><span className="min-w-0 flex-1"><b>{got} of {tst.length} received</b><span className="text-muted"> · carries on in Awaiting reports, it does not hold up closing</span></span></div>}
             </div>
-            {show('rest') && canDesk && <div className="mt-3 flex flex-wrap items-center gap-2 border-t border-line/60 pt-3"><span className="text-xs text-muted">{open.length ? 'Close visit unlocks when nothing above is pending.' : 'Nothing pending.'}</span><span className="ml-auto" />
-              {v.encounterId && !bare && <button className="btn btn-sm" onClick={() => openPrint({ title: 'Prescription', rx: v.encounterId })}><Icon name="print" className="h-3.5 w-3.5" />Print Rx</button>}
+            {bare && show('rest') && canForce && open.length > 0 && <button type="button" className="self-start py-2 text-xs font-semibold text-muted hover:underline" onClick={() => closeWithReason(v.id)}>Close visit with a reason</button>}
+            {!bare && canDesk && <div className="mt-3 flex flex-wrap items-center gap-2 border-t border-line/60 pt-3"><span className="text-xs text-muted">{open.length ? 'Close visit unlocks when nothing above is pending.' : 'Nothing pending.'}</span><span className="ml-auto" />
+              {v.encounterId && <button className="btn btn-sm" onClick={() => openPrint({ title: 'Prescription', rx: v.encounterId })}><Icon name="print" className="h-3.5 w-3.5" />Print Rx</button>}
               {canForce && open.length > 0 && <button className="btn btn-sm" disabled={close.isPending} onClick={() => closeWithReason(v.id)}>Close with a reason</button>}
               <button className="btn btn-sm btn-primary" disabled={close.isPending || open.length > 0} onClick={() => close.mutate({ id: v.id })}><Icon name="check" className="h-3.5 w-3.5" />Close visit</button></div>}
           </div>);

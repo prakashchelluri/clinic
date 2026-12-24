@@ -3,8 +3,9 @@ import { useEffect, useState } from 'react';
 import { useMutation, useQuery } from '@tanstack/react-query';
 import { useNavigate } from 'react-router';
 import { get, patch, post, qc, errText, ApiError, today, dialable, useMe } from './api';
-import { PatientActions } from './pages/frontDeskJourney';
-import { fmtTime, fmtWhen, Chip, Drawer, Icon, LoadError, Skeleton, toast } from './ui';
+import { DRow, DrawerFoot } from './pages/frontDeskJourney';
+import { TakePayment } from './takePayment';
+import { money, fmtTime, fmtWhen, Chip, Drawer, Icon, LoadError, Skeleton, toast } from './ui';
 import { Stale } from './stale';
 import { can } from './App';
 import { placeOf, placeText } from './calFree';
@@ -42,6 +43,14 @@ export function AppointmentDrawer({ id, cfg, canWrite, onClose, onArrive }: { id
   const update = useMutation({ mutationFn: (b: any) => patch(`/appointments/${id}`, b), onSuccess: (r: any, b: any) => done(b.status === 'cancelled' ? `Cancelled${r.alsoCancelled ? ` with ${r.alsoCancelled} later visit${r.alsoCancelled === 1 ? '' : 's'}` : ''}. ${told(r.whatsapp)}` : b.status === 'confirmed' ? 'Marked confirmed' : b.status === 'no_show' ? 'Marked as no show' : b.sessionId ? `Moved. ${told(r.whatsapp)}` : 'Updated'), onError: fail });
   const remind = useMutation({ mutationFn: () => post(`/appointments/${id}/remind`), onSuccess: (r: any) => done(r?.whatsapp === 'queued' ? 'Reminder will go on WhatsApp' : r?.whatsapp === 'opted_out' ? 'Reminder not sent: the patient asked for no WhatsApp. Tell the patient yourself.' : `Reminder not sent. ${told(r?.whatsapp)}`), onError: fail });
   const a = q.data;
+  const [collecting, setCollecting] = useState(false);
+  const canPay = can(useMe().data?.perms, 'payment.record'); const pid = a?.patient.id;
+  const sug = useQuery({ queryKey: ['suggest', pid], queryFn: () => get(`/patients/${pid}/suggest-category`), enabled: !!pid && !!onArrive });
+  const tl = useQuery({ queryKey: ['timeline', pid], queryFn: () => get(`/patients/${pid}/timeline`), enabled: !!pid && canPay });
+  // the fee the check-in form will start with (its own fallback: the general visit)
+  const cats: any[] = cfg?.feeCategories ?? []; const code = (sug.data as any)?.suggested?.code ?? (cats.find((c) => c.code === 'GEN') ?? cats[0])?.code;
+  const fee: number = sug.data ? cats.find((c) => c.code === code)?.amountPaise ?? 0 : 0;
+  const owed: number = (tl.data as any)?.outstandingPaise ?? 0;
   const open = a && ['booked', 'confirmed'].includes(a.status);
   const arriveEarly = cfg?.tenant.settings.scheduling?.arriveEarlyMinutes ?? 35;
   const warnAt = cfg?.tenant.settings.booking?.noShowWarnAt ?? 2;
@@ -66,14 +75,6 @@ export function AppointmentDrawer({ id, cfg, canWrite, onClose, onArrive }: { id
             {a.cancelReason && a.status === 'cancelled' && <div className="mt-2 text-sm text-rose">Reason: {a.cancelReason}</div>}
           </div>
 
-          {onArrive && open && mode === null && a.window.day === today() && <button className="btn btn-primary justify-center" onClick={() => onArrive(a)}>Arrived · check in</button>}
-          {mode === null && <PatientActions patientId={a.patient.id} name={a.patient.fullName} more={!canWrite ? [] : open ? [
-            { label: 'Send reminder', icon: 'message', onClick: () => remind.mutate() },
-            { label: 'Move to another time', icon: 'calendar', onClick: () => setMode('move') },
-            ...(a.window.day <= today() ? [{ label: 'Mark no show', icon: 'user', gapBefore: true, onClick: () => update.mutate({ status: 'no_show' }) }] : []),
-            { label: 'Cancel booking', icon: 'x', danger: true, gapBefore: a.window.day > today(), onClick: () => setMode('cancel') },
-          ] : a.status === 'no_show' ? [{ label: 'Undo no show', icon: 'undo', onClick: () => update.mutate({ status: 'booked' }) }] : []} />}
-
           {mode === 'cancel' && (
             <div className="card space-y-3 anim-fade-up">
               <label className="label" htmlFor="cx-reason">Why is it cancelled? (optional)</label>
@@ -85,6 +86,11 @@ export function AppointmentDrawer({ id, cfg, canWrite, onClose, onArrive }: { id
           )}
           {mode === 'move' && <MovePicker appt={a} onPick={(sessionId, overbook) => update.mutate({ sessionId, overbook })} onClose={() => setMode(null)} busy={update.isPending} />}
 
+          {(onArrive && open && fee > 0 || owed > 0) && <div>
+            {onArrive && open && fee > 0 && <DRow title="Consultation fee" note={`${money(fee)} · collected at check-in`} />}
+            {owed > 0 && <DRow title="Balance from earlier" note={`${money(owed)} due`} tone="text-rose">{canPay && <button type="button" className="btn btn-sm" onClick={() => setCollecting(true)}>Collect {money(owed)}</button>}</DRow>}
+          </div>}
+
           <div>
             <div className="mb-2 text-xs font-bold uppercase tracking-wider text-muted">Messages</div>
             {a.messages.length === 0 ? <div className="text-sm text-muted">None yet.</div> : a.messages.map((m: any) => (
@@ -95,9 +101,15 @@ export function AppointmentDrawer({ id, cfg, canWrite, onClose, onArrive }: { id
             ))}
           </div>
 
-          <div className="mt-auto flex flex-wrap gap-2 border-t border-line pt-4">
-            <button className="btn btn-sm" onClick={() => { onClose(); nav(`/patients/${a.patient.id}`); }}><Icon name="eye" />View profile</button>
-          </div>
+          <DrawerFoot patientId={a.patient.id} name={a.patient.fullName} onProfile={() => { onClose(); nav(`/patients/${a.patient.id}`); }}
+            main={onArrive && open && mode === null && a.window.day === today() ? <button type="button" className="btn btn-primary w-full justify-center !min-h-[46px] !text-base" onClick={() => onArrive(a)}>{fee > 0 ? `Check in and collect ${money(fee)}` : 'Check in'}</button> : null}
+            more={!canWrite || mode !== null ? [] : open ? [
+              { label: 'Send reminder', onClick: () => remind.mutate() },
+              { label: 'Move to another time', onClick: () => setMode('move') },
+              { label: 'Mark no show', hidden: a.window.day > today(), onClick: () => update.mutate({ status: 'no_show' }) },
+              { label: 'Cancel booking', danger: true, onClick: () => setMode('cancel') },
+            ] : a.status === 'no_show' ? [{ label: 'Undo no show', onClick: () => update.mutate({ status: 'booked' }) }] : []} />
+          {collecting && <TakePayment patientId={a.patient.id} patientName={a.patient.fullName} onClose={() => setCollecting(false)} />}
         </>)}
       </div>
     </Drawer>

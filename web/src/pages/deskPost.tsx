@@ -1,82 +1,69 @@
-// The action bar's "Post-consultation" block: who still has something to finish before leaving (one next step each),
-// and, on a second tab, who is away waiting for reports.
+// The action bar's rows and lists. The bar says who needs the desk; what to do is in the patient's drawer, never repeated here.
 import { useState } from 'react';
-import { useQueries } from '@tanstack/react-query';
-import { useNavigate } from 'react-router';
-import { get, patch, qc, errText } from '../api';
-import { openPrint } from '../printPreview';
-import { orderedTests, blockedTests } from '../testPricing';
-import { useLabTests, useLabTestsError } from '../blockedTests';
-import { LoadError, Tabs, money, toast } from '../ui';
+import { useNavigate, useOutletContext } from 'react-router';
+import { can } from '../App';
+import { Chip, Drawer, Icon, SearchInput } from '../ui';
+import { DRow, DrawerFoot } from './frontDeskJourney';
+import { ReportDialog } from './TestReports';
 
-type Props = {
-  visits: any[]; reports: any[]; canPay: boolean;
-  dueOf: (v: any) => number;
-  onCollect: (v: any, tests: boolean) => void; onOpen: (id: string) => void; onCheckIn: (order: any) => void; busy: boolean; /** set when the reports list never loaded */ reportsFailed?: () => void;
-};
+/** How many names the bar shows before "Show more". */
+const SHOWN = 8;
 
-const openRecs = (v: any, kind: string): any[] => (v.recommendations ?? []).filter((r: any) => r.status === 'open' && r.kind === kind);
+export const BarHead = ({ title, count }: { title: string; count?: number }) => (
+  <div className="flex items-center justify-between px-4 py-3"><h2 className="text-base font-bold">{title}</h2>{!!count && <span className="text-sm text-muted tabular-nums">{count}</span>}</div>);
 
-export function PostConsultation({ visits, reports, canPay, dueOf, onCollect, onOpen, onCheckIn, busy, reportsFailed }: Props) {
-  const nav = useNavigate();
-  const [tab, setTab] = useState<'todo' | 'reports'>('todo');
-  const labTests = useLabTests(); const labRetry = useLabTestsError();
-  // the same queries the checkout drawer uses, so what is already billed is not asked for again
-  const ids = [...new Set<string>(visits.filter((v) => openRecs(v, 'investigation').length).map((v) => v.patient.id))];
-  const lines = useQueries({ queries: ids.map((id) => ({ queryKey: ['timeline', id], queryFn: () => get(`/patients/${id}/timeline`), enabled: canPay })) });
+/** One line of the bar: a name (and why, when the name alone does not say it). The whole line opens the drawer. */
+export function BarRow({ token, title, note, onClick }: { token?: string; title: string; note?: string; onClick: () => void }) {
+  return (
+    <button type="button" className="flex min-h-12 w-full items-center gap-2.5 border-t border-line px-4 py-2 text-left hover:bg-surface-2" onClick={onClick}>
+      {token && <span className="min-w-14 shrink-0 rounded-md bg-paper-2 px-1.5 py-1 text-center text-xs font-bold">{token}</span>}
+      <span className="min-w-0 flex-1"><span className="block truncate text-base font-semibold">{title}</span>{note && <span className="block truncate text-xs text-muted">{note}</span>}</span>
+      <Icon name="chevR" className="h-4 w-4 shrink-0 text-muted" />
+    </button>);
+}
 
-  const printSlip = async (v: any) => {
-    openPrint({ title: 'Prescription', rx: v.encounterId });
-    try {
-      await Promise.all(openRecs(v, 'investigation').map((r) => patch(`/worklist/${r.id}`, { status: 'contacted', contact: { outcome: 'Explained' } })));
-    } catch (e) { toast(errText(e), 'err'); }
-    qc.invalidateQueries({ queryKey: ['frontdesk'] });
-  };
-
-  /** The one thing to do next for this patient. */
-  const step = (v: any): { note: string; label: string; run?: () => void } => {
-    const tests = openRecs(v, 'investigation'); const procs = openRecs(v, 'procedure'); const review = openRecs(v, 'followup')[0];
-    const note = [tests.length && `Tests: ${tests.map((r) => r.notes).filter(Boolean).join(', ') || tests.length}`, procs.length && `Procedure: ${procs.map((r) => r.procedure ?? 'procedure').join(', ')}`, review && 'Review visit'].filter(Boolean).join(' · ') || 'Payment';
-    const line = lines[ids.indexOf(v.patient.id)]; const data = line?.data as any;
-    // without the bill or the price list, never offer the slip as if nothing were to be collected
-    if (canPay && tests.length && (!data || labRetry)) {
-      const bill = !data && line?.isError;
-      return bill || labRetry ? { note: `${note} · Couldn't load what is due`, label: 'Retry', run: () => { if (bill) void line.refetch(); labRetry?.(); } } : { note, label: 'Loading' };
-    }
-    const states = tests.length && canPay ? orderedTests(tests, { tests: labTests, charges: data.charges }) : [];
-    const testSum = states.reduce((n, s) => n + (s.status === 'ready' ? s.paise! : 0), 0);
-    const blocked = blockedTests(states);
-    const due = dueOf(v);
-    if (canPay && due + testSum > 0) return { note: blocked ? `${note} · ${blocked.text}` : note, label: `Collect ${money(due + testSum)}`, run: () => onCollect(v, testSum > 0) };
-    if (tests.length) return { note: blocked ? `${note} · ${blocked.text}` : note, label: 'Print test slip', run: () => void printSlip(v) };
-    if (procs.length) return { note, label: 'Book procedure', run: () => onOpen(v.id) };
-    if (review) return { note, label: 'Book review', run: () => nav(`?book=1&patient=${v.patient.id}&pname=${encodeURIComponent(v.patient.fullName)}&rec=${review.id}${review.dueOn ? `&day=${review.dueOn}` : ''}${v.practitionerId ? `&doc=${v.practitionerId}` : ''}`) };
-    return { note, label: 'Open', run: () => onOpen(v.id) };
-  };
-
+/** Who the doctor has finished with and still has something to do or pay, the longest wait first. */
+export function PostConsultation({ visits, onOpen }: { visits: any[]; onOpen: (id: string) => void }) {
+  const [all, setAll] = useState(false);
+  const rows = [...visits].sort((a, b) => (a.completedAt ?? a.arrivedAt).localeCompare(b.completedAt ?? b.arrivedAt));
   return (
     <>
-      <div className="border-t-[6px] border-paper-2 px-4 pt-2.5">
-        <div className="text-xs font-semibold text-muted">Post-consultation</div>
-        <Tabs<'todo' | 'reports'> value={tab} onChange={setTab} options={[{ value: 'todo', label: 'To complete', count: visits.length }, { value: 'reports', label: 'Reports pending', count: reports.length }]} />
+      <BarHead title="Post-consultation" count={rows.length} />
+      {rows.length === 0 && <div className="px-4 pb-3 text-sm text-muted">Nothing to complete</div>}
+      {(all ? rows : rows.slice(0, SHOWN)).map((v) => <BarRow key={v.id} token={v.opNumber} title={v.patient.fullName} onClick={() => onOpen(v.id)} />)}
+      {rows.length > SHOWN && <button type="button" className="w-full border-t border-line px-4 py-2.5 text-left text-sm font-semibold text-clay hover:bg-surface-2" onClick={() => setAll(!all)}>{all ? 'Show less' : `Show ${rows.length - SHOWN} more`}</button>}
+    </>);
+}
+
+const reportsIn = (o: any) => { const n = o.tests.filter((t: any) => t.receivedAt).length; return `${n} of ${o.tests.length} report${o.tests.length === 1 ? '' : 's'} in`; };
+
+/** Everyone away for test reports; a name opens their drawer. */
+export function ReportsPendingList({ orders, onOpen, onClose }: { orders: any[]; onOpen: (encounterId: string) => void; onClose: () => void }) {
+  const [find, setFind] = useState(''); const f = find.trim().toLowerCase();
+  const rows = orders.filter((o) => !f || [o.patient.fullName, o.patient.patientNo, o.patient.phone].some((x) => String(x ?? '').toLowerCase().includes(f)));
+  return (
+    <Drawer title={`Reports pending · ${orders.length}`} subtitle="Open a patient to check them in" onClose={onClose} width="max-w-md">
+      <SearchInput className="mb-3 w-full" placeholder="Name, patient number or phone" value={find} onChange={setFind} />
+      {rows.length === 0 ? <div className="py-4 text-center text-sm text-muted">{f ? 'No patient matches' : 'No reports pending'}</div>
+        : <div className="-mx-1">{rows.map((o) => <BarRow key={o.encounterId} title={o.patient.fullName} note={[o.patient.patientNo, reportsIn(o)].filter(Boolean).join(' · ')} onClick={() => onOpen(o.encounterId)} />)}</div>}
+    </Drawer>);
+}
+
+/** A patient who went for tests: each report (add it or see it), and Check in when they are back. */
+export function ReportsPatient({ order, busy, onCheckIn, onClose }: { order: any; busy: boolean; onCheckIn: () => void; onClose: () => void }) {
+  const nav = useNavigate(); const { perms } = useOutletContext<any>() ?? {};
+  const [upload, setUpload] = useState<string | null>(null);
+  const p = order.patient; const all = order.tests.every((t: any) => t.receivedAt);
+  return (
+    <Drawer title={p.fullName} subtitle={[p.patientNo, p.phone].filter(Boolean).join(' · ')} onClose={onClose} width="max-w-md">
+      <div className="flex flex-1 flex-col">
+        <div className="mb-3"><Chip tone={all ? 'sage' : 'amber'}>{reportsIn(order)}</Chip></div>
+        {order.tests.map((t: any) => <DRow key={t.id} title={t.name} note={t.receivedAt ? 'Report added' : 'Report not added yet'}>
+          {t.receivedAt ? <button type="button" className="btn btn-sm" onClick={() => nav(`/tests?open=${encodeURIComponent(t.orderKey ?? order.key)}`)}>View</button>
+            : can(perms ?? [], 'document.write') && <button type="button" className="btn btn-sm" onClick={() => setUpload(t.id)}>Upload</button>}</DRow>)}
+        <DrawerFoot patientId={p.id} name={p.fullName} onProfile={() => nav(`/patients/${p.id}`)}
+          main={<button type="button" className="btn btn-primary w-full justify-center !min-h-[46px] !text-base" disabled={busy} onClick={onCheckIn}>Check in</button>} />
+        {upload && <ReportDialog order={order} testId={upload} onClose={() => setUpload(null)} />}
       </div>
-      {tab === 'todo' ? (
-        visits.length === 0 ? <div className="px-4 py-3 text-sm text-muted">Nothing to complete</div> : visits.map((v) => { const s = step(v); return (
-          <div key={v.id} className="flex items-center gap-2 border-t border-line px-3 py-2.5">
-            <button type="button" className="flex min-w-0 flex-1 items-start gap-2.5 text-left" title="See all the steps" onClick={() => onOpen(v.id)}>
-              <span className="grid h-7 min-w-7 shrink-0 place-items-center rounded-md bg-paper-2 px-1.5 text-xs font-semibold">{v.opNumber}</span>
-              <span className="min-w-0"><span className="block text-base font-medium">{v.patient.fullName}</span><span className="block text-xs text-muted">{s.note}</span></span>
-            </button>
-            <button type="button" className="btn btn-sm shrink-0" disabled={!s.run} onClick={s.run}>{s.label}</button>
-          </div>); })
-      ) : (
-        reports.length === 0 ? reportsFailed ? <LoadError what="the reports" className="!py-3" onRetry={reportsFailed} /> : <div className="px-4 py-3 text-sm text-muted">No reports pending</div> : <div className="max-h-[360px] overflow-y-auto">{reports.map((o) => { const got = o.tests.filter((t: any) => t.receivedAt).length; return (
-          <div key={o.encounterId} className="flex items-center gap-2 border-t border-line px-3 py-2.5">
-            <span className="min-w-0 flex-1"><span className="block text-base font-medium">{o.patient.fullName}</span>
-              <span className="block text-xs text-muted">{[o.patient.patientNo, o.patient.phone && `••• ${String(o.patient.phone).slice(-4)}`, `${got} of ${o.tests.length} in`].filter(Boolean).join(' · ')}</span></span>
-            <button type="button" className="btn btn-sm shrink-0" disabled={busy} onClick={() => onCheckIn(o)}>Check in</button>
-          </div>); })}</div>
-      )}
-    </>
-  );
+    </Drawer>);
 }
