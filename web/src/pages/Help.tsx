@@ -10,8 +10,10 @@ const GUIDES: [Guide, string][] = [['reception', 'Reception'], ['doctor', 'Docto
 const CONTEXT: Record<string, { guide: Guide; anchor: string }> = {
   queue: { guide: 'reception', anchor: 'frontdesk' }, tests: { guide: 'reception', anchor: 'tests' }, patients: { guide: 'reception', anchor: 'patients' }, worklist: { guide: 'reception', anchor: 'procedures' },
   followups: { guide: 'reception', anchor: 'followups' }, reports: { guide: 'reception', anchor: 'endofday' }, calendar: { guide: 'reception', anchor: 'booking' }, bookings: { guide: 'reception', anchor: 'booking' },
-  today: { guide: 'doctor', anchor: 'doctor-day' }, encounter: { guide: 'doctor', anchor: 'doctor-day' }, pharmacy: { guide: 'pharmacy', anchor: 'pharmacy-day' }, settings: { guide: 'owner', anchor: 'owner-settings' }, dashboard: { guide: 'owner', anchor: 'owner-reports' },
+  today: { guide: 'doctor', anchor: 'doctor-day' }, encounter: { guide: 'doctor', anchor: 'doctor-day' }, pharmacy: { guide: 'pharmacy', anchor: 'pharmacy-day' }, settings: { guide: 'owner', anchor: 'owner-settings' },
 };
+/** The Calendar is everyone's home page, so Help from there opens your own part. */
+const HOME: Record<Guide, string> = { reception: 'frontdesk', doctor: 'doctor-day', junior: 'junior-day', pharmacy: 'pharmacy-day', owner: 'owner-reports' };
 
 /* ---------- small building blocks ---------- */
 const WHO = { reception: 'bg-clay-soft text-clay', junior: 'bg-sky-soft text-sky', doctor: 'bg-sage-soft text-sage', pharmacy: 'bg-amber-soft text-amber', patient: 'bg-ink/8 text-ink-2', owner: 'bg-ink text-white' } as const;
@@ -32,7 +34,7 @@ const Arrow = () => <span aria-hidden className="grid shrink-0 place-items-cente
 function Flow({ label, children }: { label: string; children: ReactNode[] }) {
   return <figure className="my-4 rounded-3xl bg-surface/50 p-3 md:p-4" aria-label={label}><div className="flex flex-col items-stretch gap-1 md:flex-row md:flex-wrap md:items-stretch">{children.flatMap((c, i) => (i ? [<Arrow key={`a${i}`} />, c] : [c]))}</div><figcaption className="mt-2 text-xs text-muted">{label}</figcaption></figure>;
 }
-const H2 = ({ id, children }: { id: string; children: ReactNode }) => <h2 id={id} className="serif mt-10 scroll-mt-6 text-2xl first:mt-0">{children}</h2>;
+const H2 = ({ id, children }: { id: string; children: ReactNode }) => <h2 id={id} className="serif mt-10 scroll-mt-24 text-2xl first:mt-0">{children}</h2>;
 const H3 = ({ children }: { children: ReactNode }) => <h3 className="mb-1.5 mt-6 text-md font-semibold">{children}</h3>;
 const P = ({ children }: { children: ReactNode }) => <p className="my-2 text-base leading-relaxed text-ink-2">{children}</p>;
 const Steps = ({ children }: { children: ReactNode[] }) => <ol className="my-3 space-y-2">{children.map((c, i) => <li key={i} className="flex gap-3 text-base leading-relaxed text-ink-2"><span className="mt-0.5 grid h-6 w-6 shrink-0 place-items-center rounded-full bg-ink text-xs font-bold text-white">{i + 1}</span><span className="min-w-0 flex-1">{c}</span></li>)}</ol>;
@@ -51,31 +53,33 @@ function Overview() {
     <Flow label="From the first call to the follow-up. Reception does steps 1, 2, 3 and 6.">
       <Step n={1} who="reception" title="Booking or walk-in">The patient is booked on the Calendar, or just walks in. A walk-in needs no booking.</Step>
       <Step n={2} who="reception" title="Check-in">Pick the visit type, note the complaints, take the consultation fee. The patient gets a token.</Step>
-      <Step n={3} who="reception" title="Waiting">The patient waits. You see them under Waiting on the Calendar.</Step>
+      <Step n={3} who="reception" title="Waiting">The patient waits. When the room is free, tap <b>Send in</b> beside the Calendar.</Step>
       <Step n={4} who="junior" title="Screening">Yes / No questions for the complaint, and the medical history.</Step>
       <Step n={5} who="doctor" title="Consultation">The doctor sees what was found, confirms, prescribes and plans.</Step>
-      <Step n={6} who="reception" title="Checkout">Hand over the lab slip, send the procedure quote, book the next visit, close the visit.</Step>
+      <Step n={6} who="reception" title="Post-consultation">Open the patient&rsquo;s name. Print the test slip, make the estimate, book the next visit, collect payment.</Step>
     </Flow>
-    <P>After Checkout the patient goes on to one or more of these:</P>
-    <Flow label="What happens after Checkout.">
+    <P>After that the patient goes on to one or more of these:</P>
+    <Flow label="What happens after the consultation.">
       <Step who="pharmacy" title="Pharmacy counter">The prescription is waiting. Medicines are paid for here.</Step>
       <Step who="reception" title="Tests">Reports come back later as photos. The doctor reviews, you tell the patient.</Step>
-      <Step who="reception" title="Procedure">Sessions are booked. Each is paid on the day, or from an advance.</Step>
+      <Step who="reception" title="Procedure">The patient agrees the estimate. Then you book sessions and collect payment.</Step>
       <Step who="reception" title="Follow-up">If the patient does not come back, you call from the Follow-ups page.</Step>
     </Flow>
 
     <H2 id="money">Where money is taken</H2>
-    <P>Payment is always taken where the thing is given. <b>Checkout does not take money.</b></P>
+    <P>Reception collects everything except medicines. <b>Collect payment</b> is at the bottom of every patient&rsquo;s drawer.</P>
     <div className="my-4 grid gap-3 md:grid-cols-3">
       <div className="rounded-2xl border border-line bg-surface/80 p-4"><div className="mb-1 text-xs font-semibold uppercase tracking-wider text-muted">Consultation fee</div><div className="font-semibold">At check-in</div><div className="mt-1 text-sm text-ink-2">Reception, on the Check-in screen. Cash, UPI or card. A free or waived visit takes nothing.</div></div>
       <div className="rounded-2xl border border-line bg-surface/80 p-4"><div className="mb-1 text-xs font-semibold uppercase tracking-wider text-muted">Medicines</div><div className="font-semibold">At the pharmacy counter</div><div className="mt-1 text-sm text-ink-2">The pharmacist bills the prescription and takes the money. Reception does not.</div></div>
-      <div className="rounded-2xl border border-line bg-surface/80 p-4"><div className="mb-1 text-xs font-semibold uppercase tracking-wider text-muted">Procedures</div><div className="font-semibold">On the day of each session</div><div className="mt-1 text-sm text-ink-2">Or ahead of time: the patient can pay for some sessions in advance (for example 2 of 6).</div></div>
+      <div className="rounded-2xl border border-line bg-surface/80 p-4"><div className="mb-1 text-xs font-semibold uppercase tracking-wider text-muted">Procedures and tests</div><div className="font-semibold">From the patient&rsquo;s drawer</div><div className="mt-1 text-sm text-ink-2">A procedure is collected once the patient agrees the estimate: all of it, or a part now and the rest later. Tests done at the clinic are collected the same way.</div></div>
     </div>
 
     <H2 id="words">Words you will see</H2>
     <Table head={['Word', 'What it means']} rows={[
-      ['Checkout', 'The list of patients the doctor has finished with, who still need something from reception.'],
-      ['Hand-off', 'A line on Checkout that only tells you where the patient pays next. It never stops you closing the visit.'],
+      ['Action bar', 'The column beside the Calendar: Send in, Post-consultation and Tasks.'],
+      ['Drawer', 'The panel that opens on the right when you tap a patient. Everything you can do for them is there, in any order.'],
+      ['Post-consultation', 'Patients the doctor has finished with, who still need something from reception.'],
+      ['Estimate', 'The price of a procedure on paper or WhatsApp, for the patient to agree before any session is booked.'],
       ['Advised / Started / Paid', 'A procedure plan moves through these. Advised: the doctor suggested it. Started: invoiced or a session done. Paid: every session is paid for.'],
       ['Course', 'A procedure over several sessions, for example 6 chemical peels, at the standard price, a custom price the doctor sets on the Rx pad, or a clinic package price.'],
       ['Procedure form', 'What is recorded at each session of a procedure (Before, During, After) and the products it uses. The owner sets it up once under Settings › Procedures & packages › Form. The doctor fills it from Open form; fields marked * must be filled before Mark done.'],
@@ -86,7 +90,7 @@ function Overview() {
       ['Needs extra care', 'A flag with a written reason, shown beside the patient’s name. Read the reason before you speak to them.'],
       ['Waive', 'Take no fee for a visit, with a reason. Only some people may do this.'],
       ['EMI awaiting settlement', 'The lender approved the payment, but its money has not reached the bank yet.'],
-      ['Drawer', 'The cash box. At the end of the day the cash counted should match what the app expects.'],
+      ['Cash drawer', 'The cash box. At the end of the day the cash counted should match what the app expects.'],
     ]} />
   </>);
 }
@@ -94,21 +98,30 @@ function Overview() {
 function Reception() {
   return (<>
     <H2 id="frontdesk">The Calendar</H2>
-    <P>This is your home page. The cards across the top are your lists for the day. Tap a card to see that list.</P>
-    <Table head={['Card', 'What is in it']} rows={[
-      ['Waiting', 'Checked in, waiting to be called. The longest wait is shown.'],
-      ['Not here yet', 'Booked for today and not arrived yet. Tap Check in when they arrive.'],
-      ['With doctor', 'In the consultation room now.'],
-      ['Checkout', 'Consultation completed, and something is still to arrange. This is where you work after the doctor.'],
-      ['Awaiting reports', 'The lab slip is given. They stay here until the reports are reviewed and the patient is told.'],
-      ['Completed', 'Completed for today.'],
-      ['All', 'Everyone for today in one list.'],
-      ['To do', 'Late arrivals and anything with money still due.'],
+    <P>This is your home page. The Calendar shows the day hour by hour. The <b>action bar</b> on the right shows who needs you now. <b>Tap a name anywhere and the patient&rsquo;s drawer opens.</b></P>
+    <Table head={['Action bar', 'What is in it']} rows={[
+      ['Send in', <>The next patient for each doctor, and how long they have waited. Tap <Btn>Send in</Btn> when the room is free. If it says <b>Room full</b>, wait until someone comes out.</>],
+      ['Queue', <>Everyone waiting, in order. From here you can send in someone else, tap <Btn>Make next</Btn>, or send a patient for screening.</>],
+      ['Post-consultation', 'Patients the doctor has finished with, longest wait first. A name leaves the list when nothing is pending for them.'],
+      ['Reports pending', 'Patients who went for tests. Tap the line to open the list and search by name or phone.'],
+      ['Tasks', 'Anything else for today, with a short reason: a procedure due, a report that came in, a payment due, sessions to send for approval.'],
     ]} />
+    <Tip>Sent in the wrong patient? Tap <b>Undo</b> in the message at the bottom of the screen.</Tip>
+
+    <H2 id="drawer">The patient&rsquo;s drawer</H2>
+    <P>Each line has its own button. Do them in any order; you never have to finish one before another. What you see depends on where the patient is:</P>
+    <Table head={['Patient is', 'What you can do']} rows={[
+      ['Booked', <>The large button checks them in and collects the fee. <Btn>More</Btn> has Send reminder, Move to another time, Mark no show and Cancel booking.</>],
+      ['Waiting', <>Send in, change the doctor, or print the fee receipt. <Btn>More</Btn> sends them for screening, or marks <b>Left without consultation</b>.</>],
+      ['With doctor', 'Nothing to do until the doctor finishes. You can still collect a payment.'],
+      ['Seen', 'Procedures, tests, the review visit and the prescription. See Post-consultation below.'],
+      ['Away for reports', <><Btn>Upload</Btn> each report when it arrives, <Btn>View</Btn> one already added, and <Btn>Check in</Btn> when the patient is back. Coming back with reports is free.</>],
+    ]} />
+    <P><Btn>Collect payment</Btn> and <Btn>Profile</Btn> are always at the bottom.</P>
 
     <H2 id="checkin">Check in a patient</H2>
     <Steps>{[
-      <>Tap the <Btn>+</Btn> button at the top right and choose <Btn>Check in a patient</Btn>. Or, for someone who was booked, tap <Btn>Check in</Btn> on their row under Not yet arrived.</>,
+      <>Tap <Btn>Check in</Btn> at the top left, or press F2. For someone who was booked, tap their name on the Calendar, then the large check-in button.</>,
       <>Find the patient by phone, name or ID. For someone new, type the name, a 10-digit phone, age and sex. Families often share a phone, so check the name and age.</>,
       <>Pick the <b>visit type</b>. The app suggests the right one. For example General / New, Renewal (free within 15 days of a paid visit), Free (procedure follow-up), Emergency, RMP/PMP card, Online.</>,
       <>Tap the patient&rsquo;s <b>complaints</b> (Rashes, Itching, Hair fall and so on). This sets up the questions the junior doctor will ask. Enter weight and the other readings if the screen asks.</>,
@@ -118,29 +131,25 @@ function Reception() {
     <Warn>A free review is allowed <b>once</b> after a paid consultation. If a second one is refused, the screen says so. Choose the paid consultation, or ask the owner to allow one more (the owner types a reason).</Warn>
     <Warn>If you see an amber <b>Needs extra care</b> chip next to a name, read the reason under it before you talk to the patient or their family.</Warn>
 
-    <H2 id="checkout">Checkout: after the doctor</H2>
-    <P>When the doctor finishes, the patient appears under <b>Checkout</b> with a count such as &ldquo;3 open&rdquo;. Work through the lines, then close the visit.</P>
-    <Flow label="Checkout in order. Close visit is last.">
-      <Step n={1} who="reception" title="Tests">Explain the tests to the patient, then tap <b>Explained</b>. Upload each report from the same side bar when it comes in.</Step>
-      <Step n={2} who="reception" title="Procedure">Tap <b>Estimate and payment</b> to make the estimate or invoice the treatment. Tap <b>Schedule</b> to book a session.</Step>
-      <Step n={3} who="reception" title="Review">Tap <b>Book visit</b>. The doctor&rsquo;s date is filled in.</Step>
-      <Step n={4} who="reception" title="Close visit">Tap <b>Close visit</b> when nothing above is open.</Step>
-    </Flow>
+    <H2 id="checkout">Post-consultation: after the doctor</H2>
+    <P>When the doctor finishes, the patient&rsquo;s name appears under <b>Post-consultation</b>. Tap it. The drawer shows only what this patient needs, in any order.</P>
     <Table head={['Line', 'What to do']} rows={[
-      ['Procedure', <>Price &amp; advance opens the price screen (see Procedures below). Schedule books the first session.</>],
-      ['Tests', 'Explained. Upload each report beside its test in the side bar when it arrives.'],
-      ['Follow-up', 'Book visit opens the booking screen for the date the doctor asked for. A Sunday or closed day is warned about.'],
-      ['Hand-off (grey)', 'Information only. It says the consultation was paid at check-in, medicines are at the pharmacy, and procedures are paid on the day.'],
+      ['Procedure, no estimate yet', <>Tap <Btn>Make estimate</Btn>, then print it or send it on WhatsApp.</>],
+      ['Procedure, estimate given', <>Tap <Btn>Patient agreed</Btn>, or <Btn>Declined</Btn> with a reason.</>],
+      ['Procedure, agreed', <>Tap <Btn>Book session 1</Btn> to pick the day, and <Btn>Collect &#8377;&hellip;</Btn> to take the money. Either can come first.</>],
+      ['Tests advised', <>Tap <Btn>Print slip</Btn> and explain the tests. This marks them explained, and the patient moves to Reports pending. To charge for tests, use <Btn>Collect payment</Btn>.</>],
+      ['Review', <>Tap <Btn>Book visit</Btn>. The doctor&rsquo;s date is filled in.</>],
+      ['Prescription', <>Already sent to the pharmacy. <Btn>Print</Btn> gives a paper copy.</>],
     ]} />
-    <P>A line that the patient does not want, or cannot do today, has a <Btn>&hellip;</Btn> menu: <b>Patient declined</b> (with a reason) or <b>Do later</b>. Either one clears the line, and the patient still appears in Follow-ups so nobody is forgotten.</P>
-    <Tip><b>Close visit</b> is grey until everything above is arranged or marked. <b>Close with a reason</b> (for a patient who left) is only for the owner or admin, and it is written to the log.</Tip>
+    <P>If the patient will not do something today, open the <Btn>&hellip;</Btn> menu on that line. <b>Not today</b> puts them on Follow-ups to be called in 3 days, a week or a month. <b>Patient declined</b> takes it off the list and stays in their record.</P>
+    <Tip>The visit closes by itself: once every line is done, booked, declined or set for later, the name leaves the list. If a patient left early, the owner can use <b>Close visit with a reason</b> in the drawer.</Tip>
 
     <H2 id="tests">Test reports</H2>
     <P>Tests are ordered together as one <b>order</b>. The doctor reviews the order once, when <b>every</b> report is in. A slow test, like a biopsy, is kept as its own order so it does not hold the others back.</P>
     <Flow label="Life of a test order. The patient never needs a login: you add the photo.">
-      <Step n={1} who="doctor" title="Doctor orders tests">Appear on Checkout as Tests.</Step>
-      <Step n={2} who="reception" title="Explained">Patient goes to the lab.</Step>
-      <Step n={3} who="reception" title="Add each result">On Test reports, tap the patient's row and add a photo, file or the values. Send to the doctor.</Step>
+      <Step n={1} who="doctor" title="Doctor orders tests">They appear in the patient&rsquo;s drawer as Tests advised.</Step>
+      <Step n={2} who="reception" title="Print slip">Explain the tests. The patient goes to the lab and moves to Reports pending.</Step>
+      <Step n={3} who="reception" title="Upload each report">In the patient&rsquo;s drawer or on Test reports, add a photo, a file or the values. Send to the doctor.</Step>
       <Step n={4} who="doctor" title="Doctor reviews">When all results are in, or earlier if the desk sends the received ones.</Step>
       <Step n={5} who="doctor" title="Review in the consultation">Keep open for the rest, or Complete, is the review. Nothing more for the desk.</Step>
     </Flow>
@@ -155,19 +164,20 @@ function Reception() {
     <H2 id="procedures">Procedures: price, advance, sessions</H2>
     <Flow label="A procedure course from advice to the last session.">
       <Step n={1} who="doctor" title="Advised">The doctor suggests the procedure.</Step>
-      <Step n={2} who="reception" title="Estimate (optional)">Send or print an estimate that is valid for 7, 15 or 30 days.</Step>
+      <Step n={2} who="reception" title="Estimate">Print it or send it on WhatsApp. It is valid for 7, 15 or 30 days. The patient agrees or declines.</Step>
       <Step n={3} who="reception" title="Payment">Collect bills the whole treatment once, for example 6 sessions in one line. The patient pays any part now and the rest over the months.</Step>
       <Step n={4} who="reception" title="Sessions">Sessions only use up the treatment: nothing more is billed. A treatment not paid for yet is invoiced whole when its first session is marked done.</Step>
     </Flow>
     <Steps>{[
-      <>Open the procedure from Checkout or the Treatment plans list. The price comes from the price list; nobody types a price. If the clinic has a <b>package</b> (a fixed price for a number of sessions), tap it.</>,
-      <>To send a quote, choose the validity and tap <Btn>Send on WhatsApp</Btn> or <Btn>Print</Btn>. The quote never shows consultation or medicine prices. A quote for a package keeps that price when the patient pays.</>,
+      <>Tap <Btn>Make estimate</Btn> in the patient&rsquo;s drawer, or open the procedure from the Treatment plans list. The price comes from the price list; nobody types a price. If the clinic has a <b>package</b> (a fixed price for a number of sessions), tap it.</>,
+      <>Choose how long it is valid and tap <Btn>Generate estimate</Btn> to print it, or <Btn>Send on WhatsApp</Btn>. It never shows consultation or medicine prices. An estimate for a package keeps that price when the patient pays.</>,
+      <>When the patient says yes, tap <Btn>Patient agreed</Btn>, choose how they agreed, and confirm the price. Now you can book sessions and collect.</>,
       <>Tap <Btn>Collect &#8377;&hellip;</Btn>, on the treatment, on the session, or on Bills &amp; payments. The invoice is made for you, with the treatment as one line for all its sessions. Take what the patient pays now; the rest stays due on the patient.</>,
       <>A discount is given on that screen, never on the price (see Taking a payment).</>,
     ]}</Steps>
     <Tip>If the patient stops, <b>Cancel</b> the procedure on the patient&rsquo;s Procedures. The sessions not done come off the bill, and money paid for them is kept as the patient&rsquo;s advance. <Btn>Refund</Btn> on Bills &amp; payments gives it back.</Tip>
     <P>The <b>Procedures</b> page has two tabs. <b>Sessions</b> shows a day by the hour; switch to <b>Week</b> to see a week, with the status of every session. Hours with no doctor show as a break or as <b>Unavailable</b>. <b>Treatment plans</b> lists every plan and where it stands.</P>
-    <P>Every session has a doctor, and the doctor approves every session. A session the doctor books for themselves is approved at once. Any other booking is <b>Not sent</b>. The Procedures menu, the <b>Week</b> button and the desk&rsquo;s Action panel show how many are waiting. Each week, open <b>Sessions</b>, switch to <b>Week</b>, check the week and press <Btn>Send for doctor approval</Btn>. This holds for the current week too: a booking in it waits as <b>Not sent</b> until the week is sent. Each doctor sees only their own sessions under <b>Needs your attention</b> and can approve, move or send them back with a note. The patient gets the reminder only after approval. Once a week has been sent, a new booking in it still waits as <b>Not sent</b> and the button shows again to send it; moving a session or changing its doctor goes to the doctor straight away.</P>
+    <P>Every session has a doctor, and the doctor approves every session. A session the doctor books for themselves is approved at once. Any other booking is <b>Not sent</b>. The Procedures menu, the <b>Week</b> button and the desk&rsquo;s action bar show how many are waiting. Each week, open <b>Sessions</b>, switch to <b>Week</b>, check the week and press <Btn>Send for doctor approval</Btn>. This holds for the current week too: a booking in it waits as <b>Not sent</b> until the week is sent. Each doctor sees only their own sessions under <b>Needs your attention</b> and can approve, move or send them back with a note. The patient gets the reminder only after approval. Once a week has been sent, a new booking in it still waits as <b>Not sent</b> and the button shows again to send it; moving a session or changing its doctor goes to the doctor straight away.</P>
     <P>To put a second doctor on a session as supervisor, open the session in the week and use <Btn>Change doctor</Btn> then <b>Supervised by</b>.</P>
 
     <H2 id="payments">Bills &amp; payments</H2>
@@ -214,7 +224,7 @@ function Reception() {
     <P>Only the doctor or owner can set a flag. You can see all flags. Put anything else about the patient, such as whose phone it is, in Notes.</P>
 
     <H2 id="booking">Calendar and bookings</H2>
-    <P>The <b>Calendar</b> shows each doctor&rsquo;s booking windows. Tap <Btn>Book</Btn>, find or register the patient, and pick a window. Each doctor has their own colour. The key at the bottom shows what each icon means; tap one to see only those patients. <b>Bookings</b> lists every booking: upcoming, not yet confirmed, past, no-shows and cancelled.</P>
+    <P>The <b>Calendar</b> shows each doctor&rsquo;s day hour by hour. Tap a free space, such as <b>+ 5 free</b>, then find or register the patient. Each doctor has their own colour. The key at the bottom shows what each icon means; tap one to see only those patients. To move or cancel a booking, tap the name and open <Btn>More</Btn>.</P>
 
     <H2 id="endofday">End of day</H2>
     <P>On <b>Reports</b>, switch to <Btn>End of day</Btn>. It is one page to read against the doctor&rsquo;s paper diary.</P>
@@ -237,7 +247,7 @@ function Doctor() {
       <>Under <b>Suggested</b>, tap the sets for the complaint, one tap each: medicines, advice, findings, tests. Nothing is added twice. A set marked &ldquo;auto&rdquo; is added for you.</>,
       <>Choose the <b>diagnosis</b>. Each section has its own <b>Templates</b> and <b>Load previous</b>; a template adds only what is missing and leaves your choices alone.</>,
       <>Add tests as chips. A slow test (like a biopsy) goes into its own order, or tap the order icon to split one.</>,
-      <>Plan the procedure or the review date, then <b>Complete</b>. The patient goes to reception for Checkout.</>,
+      <>Plan the procedure or the review date, then <b>Complete</b>. The patient goes back to reception, under Post-consultation.</>,
     ]}</Steps>
     <Tip>Saved your own set? Use &ldquo;Save only the medicines / advice / tests&rdquo; at the bottom. It waits as a draft until the owner approves it.</Tip>
     <H3>Reviewing test results</H3>
@@ -288,12 +298,13 @@ function Owner() {
 }
 
 const TOC: Record<Guide, [string, string][]> = {
-  reception: [['frontdesk', 'Calendar'], ['checkin', 'Check in'], ['checkout', 'Checkout'], ['tests', 'Test reports'], ['procedures', 'Procedures'], ['payments', 'Payments'], ['followups', 'Follow-ups'], ['patients', 'Patients'], ['booking', 'Booking'], ['endofday', 'End of day']],
+  reception: [['frontdesk', 'Calendar'], ['drawer', 'Patient drawer'], ['checkin', 'Check in'], ['checkout', 'Post-consultation'], ['tests', 'Test reports'], ['procedures', 'Procedures'], ['payments', 'Payments'], ['followups', 'Follow-ups'], ['patients', 'Patients'], ['booking', 'Booking'], ['endofday', 'End of day']],
   doctor: [['doctor-day', 'The consultation']], junior: [['junior-day', 'Screening']], pharmacy: [['pharmacy-day', 'Pharmacy counter']], owner: [['owner-settings', 'Settings'], ['owner-reports', 'Reports']],
 };
 
 const FAQ: [string, string][] = [
-  ['Close visit is grey', 'Something above it is still open. Look for a line with a button. If the patient will not do it today, use the … menu on that line: Patient declined, or Do later.'],
+  ['A patient stays under Post-consultation', 'Something is still pending for them. Tap the name and look for a line with a button. If they will not do it today, use the … menu on that line: Not today, or Patient declined.'],
+  ['Send in is grey', 'The doctor’s room is full. Send the next patient in when someone comes out.'],
   ['I cannot take a payment: the day is closed', 'The owner already closed today. Ask the owner. A mistake after closing is fixed by a refund.'],
   ['The screen refuses a second free review', 'One free review is allowed after a paid consultation. Choose the paid consultation, or ask the owner to allow one more.'],
   ['I cannot see prices', 'Your role does not have “See fees and payments”. This is on purpose for junior doctors. Ask the owner if you need it.'],
@@ -305,10 +316,11 @@ const FAQ: [string, string][] = [
 /** Plain-words guide to how the clinic runs, one place, reachable from any page in the menu under your name. */
 export function Help() {
   const { perms } = useOutletContext<any>(); const nav = useNavigate(); const [sp] = useSearchParams();
-  const from = (sp.get('from') ?? '').split('/')[0]; const ctx = CONTEXT[from];
-  const mine: Guide = can(perms, 'config.write') && !can(perms, 'visit.write') ? 'owner' : can(perms, 'visit.write') ? 'reception' : can(perms, 'encounter.complete') ? 'doctor' : can(perms, 'encounter.intake') ? 'junior' : can(perms, 'pharmacy.read') ? 'pharmacy' : 'reception';
+  const from = (sp.get('from') ?? '').split('/')[0];
+  const mine: Guide = perms.includes('*') || (can(perms, 'config.write') && !can(perms, 'visit.write')) ? 'owner' : can(perms, 'encounter.complete') ? 'doctor' : can(perms, 'visit.write') ? 'reception' : can(perms, 'encounter.intake') ? 'junior' : can(perms, 'pharmacy.read') ? 'pharmacy' : 'reception';
+  const ctx = from === 'dashboard' ? { guide: mine, anchor: HOME[mine] } : CONTEXT[from];
   const [guide, setGuide] = useState<Guide>(ctx?.guide ?? mine);
-  useEffect(() => { if (ctx?.anchor) setTimeout(() => document.getElementById(ctx.anchor)?.scrollIntoView({ behavior: 'smooth', block: 'start' }), 120); }, [ctx?.anchor, guide]);
+  useEffect(() => { if (ctx?.anchor) setTimeout(() => document.getElementById(ctx.anchor)?.scrollIntoView({ block: 'start' }), 120); }, [ctx?.anchor, guide]);
   const go = (id: string) => document.getElementById(id)?.scrollIntoView({ behavior: 'smooth', block: 'start' });
   return (
     <div className="max-w-4xl">
